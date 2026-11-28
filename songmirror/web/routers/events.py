@@ -24,7 +24,11 @@ def _validate_cursor(before, after):
 @router.get("/api/sync-history")
 def sync_history(request: Request, before: Cursor = None, after: Cursor = None):
     _validate_cursor(before, after)
+    current = request.app.state.sync.active_history() if before is None and after is None else None
     page = request.app.state.activity_history.list(before=before, after=after)
+    if current and any(run["started_at"] == current["started_at"] for run in page["runs"]):
+        current = None
+    page["current"] = current
     return JSONResponse(page, headers=_PRIVATE)
 
 
@@ -36,9 +40,9 @@ def _sync_run(request, run_id, **options):
 
 
 @router.get("/api/sync-history/{run_id}")
-def sync_run(request: Request, run_id: RunId, before: Cursor = None, after: Cursor = None):
+def sync_run(request: Request, run_id: RunId, before: Cursor = None, after: Cursor = None, warnings: bool = False):
     _validate_cursor(before, after)
-    return JSONResponse(_sync_run(request, run_id, before=before, after=after), headers=_PRIVATE)
+    return JSONResponse(_sync_run(request, run_id, before=before, after=after, warnings=warnings), headers=_PRIVATE)
 
 
 @router.get("/api/sync-history/{run_id}/log")

@@ -71,6 +71,8 @@ export interface Account {
   /** A browser session is selected, even if it needs to be renewed. */
   browser_mode?: boolean
   browser_renewable?: boolean
+  browser_session_updated_at?: number | null
+  browser_verification_warning?: string
   /** Whether this service can replay date-added order into an existing playlist.
    * False where the provider's writes can't express the repair safely (Deezer),
    * which greys out the transfer form's "preserve order" switch. */
@@ -226,6 +228,7 @@ export interface ChangeDiagnostic {
 export interface PassSummary {
   mode: string
   execute: boolean
+  started_at?: number
   /** A failed/preview pass may never record a duration. */
   duration_s: number | null
   ok: boolean
@@ -390,7 +393,7 @@ export interface SyncRun {
   job: string
   execute: boolean
   started_at: number
-  status: 'finished' | 'failed' | 'paused' | 'stopped'
+  status: 'finished' | 'issues' | 'failed' | 'paused' | 'stopped'
 }
 
 export interface HistoryPage {
@@ -400,6 +403,14 @@ export interface HistoryPage {
 
 export interface SyncRunPage extends HistoryPage {
   runs: SyncRun[]
+  current: ActiveSyncRun | null
+}
+
+export interface ActiveSyncRun {
+  job: string
+  execute: boolean
+  started_at: number
+  events: SyncEvent[]
 }
 
 export interface SyncRunLog extends SyncRun, HistoryPage {

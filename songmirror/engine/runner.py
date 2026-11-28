@@ -931,7 +931,11 @@ def run_pass(opts, should_continue=None):
             log_warn(f"sync source '{source_provider}' is not connected", indent="  ")
         return _summary(opts, [], pass_started)
     sync_playlists = getattr(opts, "sync_playlists", True)
-    src_by_name = source.list_playlists() if sync_playlists else {}
+    try:
+        src_by_name = source.list_playlists() if sync_playlists else {}
+    except TargetAuthError as exc:
+        log_warn(str(exc), tag=getattr(source, "tag", None) or source_provider)
+        raise
 
     wanted = (
         _playlist_name_filter(opts) if sync_playlists else set()
@@ -1163,7 +1167,10 @@ def run_pass(opts, should_continue=None):
                     + paint(tail, "grey"), indent="  ")
 
     if errors:
-        raise errors[0][1]
+        error = errors[0][1]
+        if isinstance(error, _SourceAuthError):
+            log_warn(str(error), tag=getattr(source, "tag", None) or source_provider)
+        raise error
 
     c = ctrl()
     if c == "run":

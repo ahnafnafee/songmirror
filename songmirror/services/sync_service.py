@@ -50,6 +50,7 @@ class SyncService:
         self._history = history
         self._running_job = None       # id of the job currently holding the lock, or None
         self._running_mode = None      # "preview" | "execute" while a pass runs
+        self._running_log = None
         self._active = set()           # ids running-or-queued, to coalesce duplicate triggers
         self._stopping = False
         self._last = {}                # job_id -> last summary
@@ -109,6 +110,8 @@ class SyncService:
                 self._interrupted.pop(job_id, None)
                 started_at = time.time()
                 run_log = SyncLog() if self._history is not None else None
+                if run_log is not None:
+                    self._running_log = (redact_text(job.name), started_at, execute, run_log)
                 summary = {"ok": False}
                 try:
                     if job.mode == "merge" and job.destination is not None:
@@ -129,7 +132,7 @@ class SyncService:
                         summary = await _run_pass_async(self._opts_for(job, execute),
                                                         should_continue=lambda: self._control)
                     summary = redact_data(summary)
-                    summary.update(job_id=job_id, job_name=job.name)
+                    summary.update(job_id=job_id, job_name=job.name, started_at=started_at)
                     aggregate = summary.get("aggregate") or {}
                     created_destination_id = aggregate.get("destination_playlist_id")
                     if (
@@ -154,7 +157,8 @@ class SyncService:
                     summary = {"interrupted": "stop"}
                     raise
                 except BaseException as e:  # a bad pass must never kill the scheduler
-                    summary = {"ok": False, "error": redact_text(repr(e)), "per_target": [], "job_id": job_id, "job_name": job.name}
+                    summary = {"ok": False, "error": redact_text(repr(e)), "per_target": [],
+                               "job_id": job_id, "job_name": job.name, "started_at": started_at}
                     self._last[job_id] = self._last_any = summary
                     failure = self._emit("warn", f"{job.name}: pass failed: {e!r}", "sync")
                     if run_log is not None:
@@ -164,6 +168,7 @@ class SyncService:
                         if run_log is not None:
                             await self._save_history(job.name, started_at, summary, execute, run_log)
                     finally:
+                        self._running_log = None
                         self._running_job = self._running_mode = None
         finally:
             self._active.discard(job_id)
@@ -171,14 +176,23 @@ class SyncService:
     async def _save_history(self, job, started_at, summary, execute, run_log):
         status = {"pause": "paused", "stop": "stopped"}.get(summary.get("interrupted"))
         if status is None:
-            failed = not summary.get("ok") or bool(summary.get("error")) or any(
-                target.get("failed") or target.get("error") for target in summary.get("per_target") or ()
-            )
-            status = "failed" if failed else "finished"
+            if summary.get("error") or not summary.get("ok"):
+                status = "failed"
+            elif any(target.get("failed") or target.get("error") for target in summary.get("per_target") or ()):
+                status = "issues"
+            else:
+                status = "finished"
         try:
             await asyncio.to_thread(self._history.save, job, started_at, status, execute, run_log)
         except Exception as exc:
             self._emit("warn", f"Could not save sync history: {exc}", "sync")
+
+    def active_history(self):
+        current = self._running_log
+        if current is None:
+            return None
+        job, started_at, execute, run_log = current
+        return {"job": job, "started_at": started_at, "execute": execute, "events": run_log.recent()}
 
     async def run_all(self, execute=False):
         """Run every enabled job once, sequentially — the Dashboard's 'Sync now'."""

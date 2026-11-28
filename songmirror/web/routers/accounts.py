@@ -21,6 +21,7 @@ from ...services.accounts import CONNECTORS
 from ...services.accounts.base import FULL_PEER_CAPABILITIES, ConnStatus, DeviceCode
 from ...services.account_profiles import ProfileLabelConflict
 from ...diagnostics import redact_text
+from ...soundcloud_web import BROWSER_VERIFICATION_MESSAGE
 from ..connection_attempts import COOKIE, TTL, with_query
 from ..profile_auth import COOKIE as OWNER_COOKIE
 
@@ -183,6 +184,14 @@ def _status_payload(request, profile):
             data["configured"] = bool(current)
             fields.append(data)
     provider_name = connector.name
+    browser_metadata = {}
+    if profile.provider == "soundcloud":
+        browser_metadata = connector.browser_session_metadata
+        if (connector.browser_active and status.state == "connected"
+                and request.app.state.activity_history.verification_needed(
+                    profile.id, browser_metadata.get("browser_session_updated_at"),
+                )):
+            browser_metadata["browser_verification_warning"] = BROWSER_VERIFICATION_MESSAGE
     visible = profile.show_in_accounts
     if visible is None:
         visible = (not profile.is_default or profile.label != provider_name or status.state != "unconfigured"
@@ -209,7 +218,7 @@ def _status_payload(request, profile):
         "callback_url": _callback_url(request, profile, connector),
         "authorization_pending": authorization_pending,
         **({"browser_mode": connector.browser_active} if profile.provider in {"soundcloud", "lastfm", "qqmusic"} else {}),
-        **({"browser_renewable": connector.browser_renewable} if profile.provider == "soundcloud" else {}),
+        **browser_metadata,
         **({"playlist_browser": playlist_browser} if playlist_browser else {}),
     }
 

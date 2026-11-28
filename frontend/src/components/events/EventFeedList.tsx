@@ -14,6 +14,7 @@ interface EventFeedListProps {
   ariaLabel: string
   newestFirst?: boolean
   accounts?: Account[] | null
+  showActionLabels?: boolean
 }
 
 /** The scrollable, auto-following list of event rows shared by the
@@ -22,7 +23,7 @@ interface EventFeedListProps {
  * chat-log pattern - but leaves their scroll position alone once they've
  * scrolled up to read older lines, surfacing a floating "jump to newest"
  * button instead of yanking them back down. */
-export function EventFeedList({ events, emptyTitle, emptyDescription, ariaLabel, newestFirst = false, accounts }: EventFeedListProps) {
+export function EventFeedList({ events, emptyTitle, emptyDescription, ariaLabel, newestFirst = false, accounts, showActionLabels }: EventFeedListProps) {
   useTranslation()
   const { containerRef, isAtBottom, newCount, scrollToBottom } = useStickToBottom<HTMLUListElement>(
     events.length,
@@ -57,6 +58,7 @@ export function EventFeedList({ events, emptyTitle, emptyDescription, ariaLabel,
             key={`${event.ts}:${event.kind}:${event.tag}:${event.message}:${i}`}
             event={event}
             account={accounts?.find((candidate) => candidate.id === event.tag)}
+            showActionLabel={showActionLabels}
           />
         ))}
       </ul>

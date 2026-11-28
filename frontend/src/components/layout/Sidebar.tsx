@@ -5,6 +5,7 @@ import {
   LuArrowLeftRight,
   LuGithub,
   LuHeart,
+  LuHistory,
   LuLayoutDashboard,
   LuLink2,
   LuListMusic,
@@ -34,6 +35,7 @@ const NAV_ITEMS: Array<{ to: string; label: string; end: boolean; icon: IconType
   { to: '/playlists', get label() { return t("Playlists") }, end: false, icon: LuListMusic },
   { to: '/sync', get label() { return t("Sync") }, end: false, icon: LuRefreshCw },
   { to: '/transfers', get label() { return t("Transfers") }, end: false, icon: LuArrowLeftRight },
+  { to: '/activity', get label() { return t("Activity") }, end: false, icon: LuHistory },
   { to: '/mappings', get label() { return t("Mappings") }, end: false, icon: LuMilestone },
   { to: '/settings', get label() { return t("Settings") }, end: false, icon: LuSettings2 },
 ]

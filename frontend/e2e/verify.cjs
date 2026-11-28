@@ -1899,6 +1899,83 @@ async function main() {
     }
 
     // -----------------------------------------------------------------
+    // A skipped SoundCloud session needs repair even when the profile check
+    // succeeded. Account dialogs must keep the rail and document scroll fixed.
+    {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+      const page = await context.newPage()
+      const soundcloud = {
+        id: 'soundcloud', provider: 'soundcloud', provider_name: 'SoundCloud',
+        label: 'SoundCloud', name: 'SoundCloud', auth_kind: 'oauth_redirect',
+        state: 'connected', fields: [], transferable: true, show_in_accounts: true,
+        browser_mode: true, browser_renewable: true, browser_session_updated_at: 10,
+      }
+      const jellyfin = ACCOUNTS.find(account => account.provider === 'jellyfin')
+      const servers = Array.from({ length: 24 }, (_, index) => ({
+        ...jellyfin, state: 'connected', id: `jellyfin-${index}`,
+        name: `Jellyfin ${index}`, label: `Jellyfin ${index}`,
+      }))
+      await installMocks(page, { accounts: [soundcloud, ...servers] })
+      await page.route('**/api/sync/status', route => route.fulfill({ json: {
+        running: false, last: { started_at: 25, ok: true, per_target: [{ name: 'Jellyfin' }] },
+        jobs: [{ last: { started_at: 20, ok: true, per_target: [{
+          name: 'SoundCloud', auth_error: true, error: 'SoundCloud requested browser verification.',
+        }] } }],
+      } }))
+      await page.route('**/api/accounts/soundcloud/soundcloud/browser', async route => {
+        const values = route.request().postDataJSON()
+        if (values.headers !== 'library fixture' || values.page_request !== 'page fixture') throw new Error('Unexpected refresh payload')
+        soundcloud.browser_session_updated_at = 30
+        await route.fulfill({ json: { state: 'connected', detail: null } })
+      })
+      const libraryUrl = 'https://soundcloud.com/you/sets'
+      await context.route(libraryUrl, route => route.fulfill({ contentType: 'text/html', body: '<title>SoundCloud fixture</title>' }))
+      await page.goto(BASE_URL + '/accounts')
+      await page.getByRole('heading', { name: 'Needs attention' }).waitFor()
+      const soundcloudCard = page.locator('[data-tour="account-card"]').filter({ has: page.getByRole('heading', { name: 'SoundCloud', exact: true }) })
+      await soundcloudCard.getByText('SoundCloud requested browser verification.').waitFor()
+      await soundcloudCard.getByRole('button', { name: 'Reconnect' }).click()
+      const repair = page.getByRole('dialog', { name: 'Connect SoundCloud' })
+      const [providerTab] = await Promise.all([
+        context.waitForEvent('page'), repair.getByRole('link', { name: 'Open SoundCloud' }).click(),
+      ])
+      await providerTab.waitForURL(libraryUrl)
+      await providerTab.close()
+      await repair.getByLabel('Raw request headers').fill('library fixture')
+      await repair.getByLabel('SoundCloud playlist page request').fill('page fixture')
+      await repair.getByRole('button', { name: 'Refresh browser session' }).click()
+      await repair.waitFor({ state: 'hidden' })
+      await page.getByRole('heading', { name: 'Needs attention' }).waitFor({ state: 'hidden' })
+
+      const deepCard = page.locator('[data-tour="account-card"]').filter({ has: page.getByRole('heading', { name: 'Jellyfin 23', exact: true }) })
+      const trigger = deepCard.getByRole('button', { name: 'Reconnect' })
+      await trigger.scrollIntoViewIfNeeded()
+      const shellPosition = () => page.evaluate(() => ({
+        y: window.scrollY, rail: document.querySelector('aside > div').getBoundingClientRect().top,
+        width: document.documentElement.clientWidth,
+      }))
+      const before = await shellPosition()
+      await trigger.click()
+      const dialog = page.getByRole('dialog', { name: 'Connect Jellyfin 23' })
+      await dialog.waitFor()
+      await page.waitForFunction(() => document.documentElement.style.overflowY === 'hidden')
+      await page.keyboard.press('Shift+Tab')
+      if (!(await dialog.evaluate(element => element.contains(document.activeElement)))) {
+        throw new Error('Shift+Tab escaped the account dialog')
+      }
+      const during = await shellPosition()
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+      await dialog.waitFor({ state: 'hidden' })
+      const after = await shellPosition()
+      if (!before.y || before.rail !== 0 || JSON.stringify(before) !== JSON.stringify(during)
+        || JSON.stringify(before) !== JSON.stringify(after)
+        || !(await trigger.evaluate(button => document.activeElement === button))) {
+        throw new Error('Opening an account dialog shifted the sidebar, viewport, or focus')
+      }
+      console.log('ok         SoundCloud browser repair and stable sidebar on a scrolled Accounts page')
+      await context.close()
+    }
+
     // "Needs a look" alerts are dismissable: one X per card, the count chip
     // follows, dismissals survive a reload, and a dismissal is FORGOTTEN once
     // that exact situation changes (a different held-count is a new problem,

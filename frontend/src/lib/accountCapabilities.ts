@@ -73,3 +73,6 @@ export function canParticipateInSync(account: Account): boolean {
 export function hasPlaylists(account: Account): boolean {
   return account.supports_playlists ?? true
 }
+export function needsSoundCloudVerification(detail?: string | null): boolean {
+  return detail?.startsWith('SoundCloud requested browser verification') ?? false
+}

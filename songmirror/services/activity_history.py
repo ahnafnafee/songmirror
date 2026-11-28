@@ -9,6 +9,7 @@ import time
 from collections import deque
 from contextlib import closing
 from datetime import UTC, datetime
+from itertools import islice
 from pathlib import Path
 
 from ..diagnostics import redact_text
@@ -21,6 +22,10 @@ RUNS_PER_PAGE = 20
 EVENTS_PER_PAGE = 50
 MAX_EVENTS = 2000
 MAX_MESSAGE = 1024
+_VERIFICATION_EVENT = """
+    json_extract(event, '$.kind') = 'warn'
+    AND instr(json_extract(event, '$.message'), 'SoundCloud requested browser verification.') > 0
+"""
 
 
 def parse_retention_days(value):
@@ -45,6 +50,8 @@ class SyncLog:
                  "message": event.message[:MAX_MESSAGE]}
         if (event.data or {}).get("dry") is True:
             entry["data"] = {"dry": True}
+        if event.kind == "summary" and event.tag == "sync" and "ok" in (event.data or {}):
+            entry["data"] = {"completed": bool(event.data["ok"] and not event.data.get("error"))}
         with self._lock:
             if len(self._events) == MAX_EVENTS or len(event.message) > MAX_MESSAGE:
                 self._truncated = True
@@ -53,6 +60,12 @@ class SyncLog:
     def snapshot(self):
         with self._lock:
             return list(self._events), self._truncated
+
+    def recent(self):
+        with self._lock:
+            events = list(islice(reversed(self._events), EVENTS_PER_PAGE))
+        events.reverse()
+        return events
 
 
 def _page(db, sql, args, column, limit, before, after):
@@ -83,7 +96,7 @@ class ActivityHistory:
         os.close(os.open(self.path, os.O_CREAT | os.O_WRONLY, 0o600))
         owner_only(self.path)
         with closing(self._connect()) as db, db:
-            db.executescript("""
+            db.executescript(f"""
                 CREATE TABLE IF NOT EXISTS sync_runs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, job TEXT NOT NULL,
                     started_at REAL NOT NULL, status TEXT NOT NULL,
@@ -95,6 +108,9 @@ class ActivityHistory:
                     seq INTEGER NOT NULL, event TEXT NOT NULL,
                     PRIMARY KEY (run_id, seq)
                 ) WITHOUT ROWID;
+                CREATE INDEX IF NOT EXISTS soundcloud_verification_by_account
+                    ON sync_run_events(json_extract(event, '$.tag'), run_id DESC)
+                    WHERE {_VERIFICATION_EVENT};
                 CREATE TABLE IF NOT EXISTS audit_entries (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL,
                     resource TEXT NOT NULL, action TEXT NOT NULL
@@ -153,13 +169,55 @@ class ActivityHistory:
 
     def list(self, *, before=None, after=None):
         with closing(self._connect()) as db:
+            db.execute("BEGIN")
             rows, cursors = _page(
                 db, "SELECT id, job, started_at, status, execute FROM sync_runs WHERE started_at >= ?",
                 (self._cutoff(),), "id", RUNS_PER_PAGE, before, after,
             )
-        return {"runs": [{**dict(row), "execute": bool(row["execute"])} for row in rows], **cursors}
+            runs = [self._run_record(db, row) for row in rows]
+        return {"runs": runs, **cursors}
 
-    def get(self, run_id, *, before=None, after=None, download=False):
+    @staticmethod
+    def _run_record(db, row):
+        run = {**dict(row), "execute": bool(row["execute"])}
+        if run["status"] != "failed":
+            return run
+        # Older versions used "failed" for target issues too. Only recover a
+        # partial outcome when the retained run reached completion or post-sync
+        # work and emitted its final summary. A structured outcome takes precedence.
+        end = db.execute(
+            "SELECT event FROM sync_run_events WHERE run_id = ? ORDER BY seq DESC LIMIT 1", (run["id"],),
+        ).fetchone()
+        final = json.loads(end["event"]) if end else {}
+        if (final.get("kind") == "summary" and final.get("tag") == "sync"
+                and final.get("message", "").endswith(": pass finished")
+                and "completed" not in (final.get("data") or {})):
+            post_sync = db.execute("""
+                SELECT 1 FROM sync_run_events
+                WHERE run_id = ? AND json_extract(event, '$.kind') = 'section'
+                AND json_extract(event, '$.message') IN ('Pass complete', 'Local downloads', 'Refresh local playlists')
+                LIMIT 1
+            """, (run["id"],)).fetchone()
+            if post_sync:
+                run["status"] = "issues"
+        return run
+
+    def verification_needed(self, account_id, captured_at):
+        # A read or an unrelated successful write can coexist with a challenge.
+        # Treat a fresh browser capture as the recovery signal.
+        try:
+            with closing(self._connect()) as db:
+                row = db.execute(f"""
+                    SELECT started_at FROM sync_run_events JOIN sync_runs ON sync_runs.id = run_id
+                    WHERE json_extract(event, '$.tag') = ? AND {_VERIFICATION_EVENT}
+                    ORDER BY run_id DESC LIMIT 1
+                """, (account_id,)).fetchone()
+            return bool(row and row["started_at"] >= max(self._cutoff(), captured_at or 0))
+        except (OSError, sqlite3.Error):
+            logging.getLogger(__name__).exception("Could not check saved SoundCloud verification warnings")
+            return False
+
+    def get(self, run_id, *, before=None, after=None, download=False, warnings=False):
         with closing(self._connect()) as db:
             # Read the run and its entries from the same snapshot if pruning
             # overlaps a request.
@@ -168,14 +226,17 @@ class ActivityHistory:
                              (run_id, self._cutoff())).fetchone()
             if row is None:
                 return None
+            run = self._run_record(db, row)
             sql = "SELECT seq, event FROM sync_run_events WHERE run_id = ?"
+            if warnings:
+                sql += " AND json_extract(event, '$.kind') = 'warn'"
             if download:
                 events = db.execute(sql + " ORDER BY seq", (run_id,)).fetchall()
                 cursors = {}
             else:
                 events, cursors = _page(db, sql, (run_id,), "seq", EVENTS_PER_PAGE, before, after)
                 events.reverse()
-        return {**dict(row), "execute": bool(row["execute"]), "truncated": bool(row["truncated"]),
+        return {**run, "truncated": bool(row["truncated"]),
                 "events": [json.loads(event["event"]) for event in events], **cursors}
 
 

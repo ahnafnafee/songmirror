@@ -4,6 +4,7 @@ import json
 import os
 import re
 import secrets
+from collections import defaultdict, deque
 from html import unescape
 
 import requests
@@ -349,11 +350,14 @@ class GaanaTarget(WebPlaylistAccountTarget):
         return added
 
     def remove(self, playlist, track):
+        if track.get("unavailable"):
+            return False
         current = self._owned_snapshot(playlist)
         key = str(track.get("id") or "")
         expected = [row["id"] for row in current["_tracks"]]
-        if expected.count(key) != 1:
+        if expected.count(key) != 1 or any(row["id"] == key and row.get("unavailable") for row in current["_tracks"]):
             # Gaana removes by track ID, with no identifier for one duplicate.
+            # A track with no returned catalog details also stays protected.
             return False
         visibility = current.get("_visibility")
         if visibility not in (0, 1):
@@ -412,8 +416,29 @@ class GaanaTarget(WebPlaylistAccountTarget):
                         [artist.get("name") for artist in (row.get("artist") or [])],
                         album=row.get("album_title"), seconds=row.get("duration"), isrc=row.get("isrc"))
                   for row in self._check_rows(body.get("tracks"), body.get("count"))]
-        if [item["id"] for item in tracks] != ordered_ids:
-            raise RuntimeError(f"{self.name} returned tracks that do not match the playlist order.")
+        error = f"{self.name} returned tracks that do not match the playlist order."
+        if not all(self.account_id_pattern.fullmatch(item) for item in ordered_ids):
+            raise RuntimeError(error)
+        original_count = playlist.get("trackcount")
+        if signed and original_count is not None and integer(original_count) != len(ordered_ids):
+            raise RuntimeError(error)
+        by_id = defaultdict(deque)
+        for item in tracks:
+            by_id[item["id"]].append(item)
+        # The signed-in detail's ordered IDs are authoritative when its own
+        # playlist total agrees. Catalog rows can omit unavailable recordings.
+        complete_ids = signed and integer(original_count) == len(ordered_ids)
+        tracks = []
+        for item in ordered_ids:
+            if by_id[item]:
+                tracks.append(by_id[item].popleft())
+            elif complete_ids:
+                tracks.append({"id": item, "name": "", "artist": "", "artists": [],
+                               "unavailable": True, "_metadata_incomplete": True})
+            else:
+                raise RuntimeError(error)
+        if any(by_id.values()):
+            raise RuntimeError(error)
         result = self._playlist(key, playlist.get("title"), tracks, count=len(ordered_ids),
                                 image=playlist.get("atw") or playlist.get("artwork"))
         if signed:

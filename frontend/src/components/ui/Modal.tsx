@@ -20,7 +20,23 @@ interface ModalProps {
 }
 
 const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+
+let scrollLocks = 0
+let previousRootOverflow = ''
+
+function lockPageScroll() {
+  const root = document.documentElement
+  if (scrollLocks === 0) {
+    previousRootOverflow = root.style.overflowY
+    root.style.overflowY = 'hidden'
+  }
+  scrollLocks += 1
+  return () => {
+    scrollLocks -= 1
+    if (scrollLocks === 0) root.style.overflowY = previousRootOverflow
+  }
+}
 
 /** Accessible modal dialog: focus moves in on open, Tab/Shift+Tab are
  * trapped inside while open, Escape and an overlay click both close it, and
@@ -48,34 +64,43 @@ export function Modal({ open, onClose, title, description, children, footer, wid
     if (!open) return
 
     const dialog = dialogRef.current
-    dialog?.focus()
+    const trigger = document.activeElement
+    const unlockPageScroll = lockPageScroll()
+    dialog?.focus({ preventScroll: true })
 
     function onKeyDown(e: KeyboardEvent) {
-      if (e.defaultPrevented) return
+      if (e.defaultPrevented || !dialog) return
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]')
+      if (dialogs.item(dialogs.length - 1) !== dialog) return
       if (e.key === 'Escape') {
         onCloseRef.current()
         return
       }
-      if (e.key !== 'Tab' || !dialog) return
-      const focusable = dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+      if (e.key !== 'Tab') return
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+        .filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible')
       if (focusable.length === 0) return
       const first = focusable[0]
       const last = focusable[focusable.length - 1]
-      if (e.shiftKey && document.activeElement === first) {
+      const active = document.activeElement
+      if (active === dialog || !dialog.contains(active)) {
+        e.preventDefault()
+        const next = e.shiftKey ? last : first
+        next.focus()
+      } else if (e.shiftKey && active === first) {
         e.preventDefault()
         last.focus()
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (!e.shiftKey && active === last) {
         e.preventDefault()
         first.focus()
       }
     }
 
     document.addEventListener('keydown', onKeyDown)
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
     return () => {
       document.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = prevOverflow
+      unlockPageScroll()
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true })
     }
   }, [open])
 
@@ -135,7 +160,7 @@ export function Modal({ open, onClose, title, description, children, footer, wid
           </button>
         </div>
 
-        <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 sm:px-6', footer ? 'pb-4' : 'pb-5 sm:pb-6')}>
+        <div className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6', footer ? 'pb-4' : 'pb-5 sm:pb-6')}>
           {children}
         </div>
 

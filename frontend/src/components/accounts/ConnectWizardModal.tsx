@@ -368,6 +368,7 @@ export function ConnectWizardModal({ account, editName = false, open, onClose, o
   const [savingName, setSavingName] = useState(false)
   const label = profileLabel.trim().replace(/\s+/g, ' ')
   const isLastfm = account.provider === 'lastfm'
+  const isSoundCloud = account.provider === 'soundcloud'
   const isDirectServer = ['emby', 'plex', 'mopidy', 'lyrion'].includes(account.provider)
   const description = isLastfm ? t("Choose what to connect")
     : account.provider === 'listenbrainz' ? t("Read loved recordings and playlists by username; add a user token to receive them.")
@@ -637,7 +638,12 @@ export function ConnectWizardModal({ account, editName = false, open, onClose, o
               </>
             )}
 
-            {!isLastfm && account.auth_kind === 'oauth_redirect' &&
+            {isSoundCloud && (
+              <NoQuotaModeSection account={account} onChanged={onChanged}
+                onConnected={() => setShowSuccess(true)} beforeConnect={saveName} />
+            )}
+
+            {!isLastfm && !(isSoundCloud && account.browser_mode) && account.auth_kind === 'oauth_redirect' &&
               (redirectInfo ? (
                 <RedirectStep info={redirectInfo} />
               ) : (
@@ -692,7 +698,7 @@ export function ConnectWizardModal({ account, editName = false, open, onClose, o
               </>
             )}
 
-            {['ytmusic', 'soundcloud', 'lastfm'].includes(account.provider) &&
+            {['ytmusic', 'lastfm'].includes(account.provider) &&
               <NoQuotaModeSection account={account} onChanged={onChanged} beforeConnect={saveName} />}
           </>
         )}
@@ -1008,9 +1014,10 @@ function HeaderPasteBox({ fields, onFilled }: { fields: AccountField[]; onFilled
 }
 
 /** Browser session setup sits below the provider's OAuth setup. */
-function NoQuotaModeSection({ account, onChanged, beforeConnect }: {
+function NoQuotaModeSection({ account, onChanged, onConnected, beforeConnect }: {
   account: Account
   onChanged: () => void
+  onConnected?: () => void
   beforeConnect: () => Promise<boolean>
 }) {
   useTranslation()
@@ -1042,7 +1049,7 @@ function NoQuotaModeSection({ account, onChanged, beforeConnect }: {
       const res = await (qqmusic ? api.enableQQMusicBrowserMode(account.id, playlistLink) : soundcloud
         ? api.enableSoundcloudBrowserMode(account.id, headers, pageRequest)
         : lastfm ? api.enableLastfmBrowserMode(account.id, headers) : api.enableYtmusicBrowserMode(account.id, headers))
-      if (res.state === 'connected') onChanged()
+      if (res.state === 'connected') (onConnected ?? onChanged)()
       else setError(res.detail || (qqmusic ? t("Could not enable no-quota mode.")
         : t("Could not enable no-quota mode with those headers.")))
     } catch (err) {
@@ -1068,7 +1075,7 @@ function NoQuotaModeSection({ account, onChanged, beforeConnect }: {
   }
 
   return (
-    <details className="group rounded-control border border-border bg-surface-2/40">
+    <details open={soundcloud && selected ? true : undefined} className="group rounded-control border border-border bg-surface-2/40">
       <summary className="flex cursor-pointer select-none items-center gap-2 px-3.5 py-2.5 text-sm font-medium text-text-2">
         <LuInfinity className="size-4 shrink-0 text-text-3" aria-hidden="true" />
         {t("No-quota mode")}
@@ -1105,14 +1112,20 @@ function NoQuotaModeSection({ account, onChanged, beforeConnect }: {
 
         {error && <p className="text-xs text-danger">{error}</p>}
 
-        {active ? (
+        {active && (
+          <p className="flex items-center gap-1.5 text-xs text-success">
+            <LuCheck className="size-3.5 shrink-0" aria-hidden="true" />
+            {t("No-quota mode is on.")}
+          </p>
+        )}
+        {soundcloud && (
           <>
-            <p className="flex items-center gap-1.5 text-xs text-success">
-              <LuCheck className="size-3.5 shrink-0" aria-hidden="true" />
-              {t("No-quota mode is on.")}
-            </p>
+            <LinkButton href="https://soundcloud.com/you/sets" target="_blank" rel="noopener noreferrer"
+              size="sm" variant="secondary" className="w-fit">{t('Open SoundCloud')}</LinkButton>
+            <p className="text-xs text-text-2">{t('Complete any verification in SoundCloud, then paste fresh requests here.')}</p>
           </>
-        ) : qqmusic ? (
+        )}
+        {active && !soundcloud ? null : qqmusic ? (
           <>
             <p className="text-xs text-text-2">
               <Trans i18nKey={"Open a public playlist in <link1>QQ Music</link1>, copy its address, and paste it below to check the connection."}
@@ -1126,12 +1139,11 @@ function NoQuotaModeSection({ account, onChanged, beforeConnect }: {
         ) : (
           <>
             <ol className="flex list-decimal flex-col gap-1.5 ps-5 text-[13px] leading-relaxed text-text-2 marker:font-mono marker:text-xs marker:text-text-3">
-              <li className="ps-1">
+              {!soundcloud && <li className="ps-1">
                 <Trans i18nKey={"Open <link1/> and sign in."} components={{ link1: lastfm
                   ? <GuideLink href="https://www.last.fm/home">last.fm/home</GuideLink>
-                  : soundcloud ? <GuideLink href="https://soundcloud.com/you/sets">soundcloud.com/you/sets</GuideLink>
-                    : <GuideLink href="https://music.youtube.com">music.youtube.com</GuideLink> }} />
-              </li>
+                  : <GuideLink href="https://music.youtube.com">music.youtube.com</GuideLink> }} />
+              </li>}
               <li className="ps-1">
                 <Trans i18nKey={"Open your browser's dev tools (<code1/>) and pick the <strong2>Network</strong2> tab."} components={{ code1: <Code>F12</Code>, strong2: <strong /> }} />
               </li>
@@ -1180,7 +1192,7 @@ function NoQuotaModeSection({ account, onChanged, beforeConnect }: {
             )}
             <Button size="sm" onClick={() => void enable()} loading={saving}
               disabled={!headers.trim() || (soundcloud && !pageRequest.trim())} className="w-fit">
-              {t("Enable no-quota mode")}
+              {soundcloud && selected ? t('Refresh browser session') : t("Enable no-quota mode")}
             </Button>
           </>
         )}
