@@ -1,13 +1,58 @@
-"""Server-Sent Events — the live sync feed."""
+"""Live sync events and completed-pass history."""
 
 import asyncio
 import json
 from dataclasses import asdict
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, HTTPException, Path, Query, Request
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
+
+from ...services.activity_history import format_sync_log
 
 router = APIRouter()
+_PRIVATE = {"Cache-Control": "no-store"}
+RunId = Annotated[int, Path(ge=1, le=2**63 - 1)]
+Cursor = Annotated[int | None, Query(ge=1, le=2**63 - 1)]
+
+
+def _validate_cursor(before, after):
+    if before is not None and after is not None:
+        raise HTTPException(status_code=422, detail="Use only one pagination cursor")
+
+
+@router.get("/api/sync-history")
+def sync_history(request: Request, before: Cursor = None, after: Cursor = None):
+    _validate_cursor(before, after)
+    page = request.app.state.activity_history.list(before=before, after=after)
+    return JSONResponse(page, headers=_PRIVATE)
+
+
+def _sync_run(request, run_id, **options):
+    run = request.app.state.activity_history.get(run_id, **options)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Sync run not found")
+    return run
+
+
+@router.get("/api/sync-history/{run_id}")
+def sync_run(request: Request, run_id: RunId, before: Cursor = None, after: Cursor = None):
+    _validate_cursor(before, after)
+    return JSONResponse(_sync_run(request, run_id, before=before, after=after), headers=_PRIVATE)
+
+
+@router.get("/api/sync-history/{run_id}/log")
+def download_sync_log(request: Request, run_id: RunId):
+    run = _sync_run(request, run_id, download=True)
+    return PlainTextResponse(format_sync_log(run), headers={
+        **_PRIVATE, "Content-Disposition": f'attachment; filename="songmirror-sync-{run_id}.log"',
+    })
+
+
+@router.get("/api/audit-log")
+def audit_log(request: Request, before: Cursor = None, after: Cursor = None):
+    _validate_cursor(before, after)
+    return JSONResponse(request.app.state.activity_history.audit_page(before=before, after=after), headers=_PRIVATE)
 
 
 def _fmt(event) -> str:

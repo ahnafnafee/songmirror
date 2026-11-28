@@ -31,7 +31,7 @@ async function main() {
     await context.route('**/api/**', async route => {
       const endpoint = new URL(route.request().url()).pathname
       const data = endpoint === '/api/settings'
-        ? { DISPLAY_NAME: 'Safe listener', DOWNLOAD_DIR: '', LOCAL_MIRROR_FORMAT: '', create_playlist_default_source: 'file' }
+        ? { DISPLAY_NAME: 'Safe listener', DOWNLOAD_DIR: '', LOCAL_MIRROR_FORMAT: '', create_playlist_default_source: 'file', ACTIVITY_HISTORY_DAYS: '14' }
         : endpoint === '/api/sync/status' ? { jobs: [], master: false } : []
       await route.fulfill({ json: data })
     })
@@ -47,6 +47,7 @@ async function main() {
     assert(!storage.includes('private-session') && !storage.includes('private-cookie'))
     assert(!storage.includes('songmirror-cache-v1:settings'))
     assert.equal(await page.getByLabel('Display name').inputValue(), 'Safe listener')
+    assert.equal(await page.getByRole('spinbutton', { name: /Activity retention/ }).inputValue(), '14')
     await context.close()
     console.log('ok settings cache removes old credential payloads and retains public settings')
   } finally {

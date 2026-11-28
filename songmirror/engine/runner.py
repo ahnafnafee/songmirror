@@ -11,6 +11,7 @@ import threading
 import time
 from collections import Counter
 from contextlib import nullcontext
+from contextvars import copy_context
 
 from dotenv import load_dotenv
 
@@ -1125,7 +1126,8 @@ def run_pass(opts, should_continue=None):
     # daemon so a Ctrl+C on the main thread can exit the process even while a
     # worker is mid-request; join in short slices so the interrupt is prompt.
     threads = [
-        threading.Thread(target=worker, args=(target, songs), name=f"{target.tag}-mirror", daemon=True)
+        threading.Thread(target=copy_context().run, args=(worker, target, songs),
+                         name=f"{target.tag}-mirror", daemon=True)
         for target, songs in target_songs
     ]
     for t in threads:

@@ -23,6 +23,7 @@ from contextlib import asynccontextmanager
 from ..engine import logs
 from ..engine.config import DEFAULT_INTERVAL, parse_args, parse_interval
 from ..engine.runner import run_pass
+from .activity_history import SyncLog
 from .syncs import SyncStore
 from .folders import download_directory
 from ..diagnostics import redact_data, redact_text
@@ -40,12 +41,13 @@ def next_boundary_delay(now, interval):
 
 
 class SyncService:
-    def __init__(self, settings, bus, syncs=None, profiles=None, folders=None):
+    def __init__(self, settings, bus, syncs=None, profiles=None, folders=None, *, history=None):
         self._settings = settings
         self._bus = bus
         self._syncs = syncs or SyncStore()
         self._profiles = profiles
         self._folders = folders
+        self._history = history
         self._running_job = None       # id of the job currently holding the lock, or None
         self._running_mode = None      # "preview" | "execute" while a pass runs
         self._active = set()           # ids running-or-queued, to coalesce duplicate triggers
@@ -105,21 +107,27 @@ class SyncService:
                 self._running_job, self._running_mode = job_id, ("execute" if execute else "preview")
                 self._control = "run"
                 self._interrupted.pop(job_id, None)
+                started_at = time.time()
+                run_log = SyncLog() if self._history is not None else None
+                summary = {"ok": False}
                 try:
                     if job.mode == "merge" and job.destination is not None:
                         detail = (
                             f"{len(job.sources)} source{'s' if len(job.sources) != 1 else ''} → "
                             f"{job.destination.name or job.destination.playlist_id}"
                         )
-                        self._emit(
+                        start = self._emit(
                             "section",
                             f"{job.name}: aggregate pass started ({'execute' if execute else 'dry run'}; {detail})",
                             "sync",
                         )
                     else:
-                        self._emit("section", f"{job.name}: pass started ({'execute' if execute else 'dry run'})", "sync")
-                    summary = await _run_pass_async(self._opts_for(job, execute),
-                                                    should_continue=lambda: self._control)
+                        start = self._emit("section", f"{job.name}: pass started ({'execute' if execute else 'dry run'})", "sync")
+                    if run_log is not None:
+                        run_log.append(start)
+                    with logs.capture_events(run_log.append if run_log is not None else None):
+                        summary = await _run_pass_async(self._opts_for(job, execute),
+                                                        should_continue=lambda: self._control)
                     summary = redact_data(summary)
                     summary.update(job_id=job_id, job_name=job.name)
                     aggregate = summary.get("aggregate") or {}
@@ -137,19 +145,40 @@ class SyncService:
                     self._last[job_id] = self._last_any = summary
                     if summary.get("interrupted"):
                         self._interrupted[job_id] = "paused" if summary["interrupted"] == "pause" else "stopped"
-                        self._emit("note", f"{job.name}: pass {self._interrupted[job_id]}", "sync")
+                        end = self._emit("note", f"{job.name}: pass {self._interrupted[job_id]}", "sync")
                     else:
-                        self._emit("summary", f"{job.name}: pass finished", "sync", summary)
+                        end = self._emit("summary", f"{job.name}: pass finished", "sync", summary)
+                    if run_log is not None:
+                        run_log.append(end)
                 except asyncio.CancelledError:
+                    summary = {"interrupted": "stop"}
                     raise
                 except BaseException as e:  # a bad pass must never kill the scheduler
                     summary = {"ok": False, "error": redact_text(repr(e)), "per_target": [], "job_id": job_id, "job_name": job.name}
                     self._last[job_id] = self._last_any = summary
-                    self._emit("warn", f"{job.name}: pass failed: {e!r}", "sync")
+                    failure = self._emit("warn", f"{job.name}: pass failed: {e!r}", "sync")
+                    if run_log is not None:
+                        run_log.append(failure)
                 finally:
-                    self._running_job = self._running_mode = None
+                    try:
+                        if run_log is not None:
+                            await self._save_history(job.name, started_at, summary, execute, run_log)
+                    finally:
+                        self._running_job = self._running_mode = None
         finally:
             self._active.discard(job_id)
+
+    async def _save_history(self, job, started_at, summary, execute, run_log):
+        status = {"pause": "paused", "stop": "stopped"}.get(summary.get("interrupted"))
+        if status is None:
+            failed = not summary.get("ok") or bool(summary.get("error")) or any(
+                target.get("failed") or target.get("error") for target in summary.get("per_target") or ()
+            )
+            status = "failed" if failed else "finished"
+        try:
+            await asyncio.to_thread(self._history.save, job, started_at, status, execute, run_log)
+        except Exception as exc:
+            self._emit("warn", f"Could not save sync history: {exc}", "sync")
 
     async def run_all(self, execute=False):
         """Run every enabled job once, sequentially — the Dashboard's 'Sync now'."""
@@ -286,4 +315,6 @@ class SyncService:
             return parse_interval(DEFAULT_INTERVAL)
 
     def _emit(self, kind, message, tag, data=None):
-        self._bus.publish(logs.Event(time.time(), kind, tag, message, data))
+        event = logs.Event(time.time(), kind, tag, message, data)
+        self._bus.publish(event)
+        return event

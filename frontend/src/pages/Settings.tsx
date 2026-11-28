@@ -32,6 +32,7 @@ const DEFAULTS: SettingsMap = {
   DISPLAY_NAME: '',
   DOWNLOAD_DIR: '',
   LOCAL_MIRROR_FORMAT: '',
+  ACTIVITY_HISTORY_DAYS: '7',
   create_playlist_default_source: 'file',
 }
 
@@ -87,7 +88,7 @@ export default function Settings() {
   const sectionKeys =
     section === 'downloads'
       ? ['DOWNLOAD_DIR', 'LOCAL_MIRROR_FORMAT']
-      : ['DISPLAY_NAME', 'create_playlist_default_source']
+      : ['DISPLAY_NAME', 'create_playlist_default_source', 'ACTIVITY_HISTORY_DAYS']
   const dirty = Boolean(form && settings && sectionKeys.some((key) => form[key] !== settingsForm(settings)[key]))
 
   async function save() {
@@ -205,6 +206,17 @@ export default function Settings() {
                   { value: 'text', label: t('Text') },
                   { value: 'url', label: t('URL') },
                 ]}
+              />
+            </SettingsGroup>
+            <SettingsGroup label={t('Activity history')}>
+              <TextField
+                type="number"
+                min={1}
+                step={1}
+                required
+                label={t('Activity retention (days)')}
+                value={form.ACTIVITY_HISTORY_DAYS}
+                onChange={(e) => setField('ACTIVITY_HISTORY_DAYS', e.target.value)}
               />
             </SettingsGroup>
             </>

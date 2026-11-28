@@ -9,6 +9,7 @@ from ...services.accounts.playlist_browser import PLAYLIST_WEB_KEYS
 from ...services.account_profiles import PROVIDER_KEYS
 from ...services.folders import download_directory
 from ...services.settings import VALID_CREATE_PLAYLIST_DEFAULT_SOURCES
+from ...services.activity_history import DEFAULT_DAYS, RETENTION_KEY, parse_retention_days
 
 router = APIRouter()
 
@@ -49,13 +50,13 @@ _DEPLOYMENT_CREDENTIAL_KEYS = {
 CONFIG_KEYS = ("DISPLAY_NAME", "SYNC_MODE", "SYNC_SOURCE", "SYNC_INTERVAL", "PROVIDERS", "MAX_ADDS",
                "MAX_REMOVALS", "PLAYLISTS", "DOWNLOAD_DIR", "LOCAL_MIRROR_FORMAT",
                "create_playlist_default_source")
-PUBLIC_KEYS = frozenset(CONFIG_KEYS) | {"AUTO_SYNC", "LOCAL_MIRROR_ORDER",
+PUBLIC_KEYS = frozenset(CONFIG_KEYS) | {RETENTION_KEY, "AUTO_SYNC", "LOCAL_MIRROR_ORDER",
     "LOCAL_MIRROR_AUDIO_PROVIDERS", "LOCAL_MIRROR_BITRATE", "LOCAL_LIBRARY_DIR"}
 
 # HTTP fields are deliberately narrower than provider environment-isolation
 # keys: executable, loader, storage and security-policy options belong to the
 # host startup environment. Internal connector state can still be persisted.
-WRITABLE_KEYS = (frozenset(CONFIG_KEYS) | {"AUTO_SYNC"} | {
+WRITABLE_KEYS = (frozenset(CONFIG_KEYS) | {RETENTION_KEY, "AUTO_SYNC"} | {
     field.key for cls in CONNECTORS.values() for field in cls.config_fields
 } | SECRET_KEYS) - _DEPLOYMENT_CREDENTIAL_KEYS - {"LASTFM_SESSION_APP_KEY", "LASTFM_AUTH_PENDING"}
 MANAGED_KEYS = WRITABLE_KEYS | PLAYLIST_WEB_KEYS | {
@@ -74,6 +75,7 @@ def get_settings(request: Request):
         if key not in out and os.getenv(key):
             out[key] = os.getenv(key)
     out["DOWNLOAD_DIR"] = download_directory(request.app.state.settings)
+    out[RETENTION_KEY] = str(parse_retention_days(out.get(RETENTION_KEY)) or DEFAULT_DAYS)
     out.pop("DOWNLOAD_DIR_CONFIRMED", None)
     return out
 
@@ -83,6 +85,11 @@ def put_settings(request: Request, values: dict = Body(...)):
     if set(values) - WRITABLE_KEYS or any(not isinstance(value, str) or "\0" in value for value in values.values()):
         raise HTTPException(status_code=422, detail="Only supported string settings can be updated.")
     values.pop("DOWNLOAD_DIR_CONFIRMED", None)
+    if RETENTION_KEY in values:
+        days = parse_retention_days(values[RETENTION_KEY])
+        if days is None:
+            raise HTTPException(status_code=422, detail="Activity history retention must be a positive whole number of days.")
+        values[RETENTION_KEY] = str(days)
     if "LOCAL_MIRROR_FORMAT" in values and values["LOCAL_MIRROR_FORMAT"] not in {
         "", "mp3", "flac", "opus", "ogg", "m4a", "wav",
     }:
@@ -107,4 +114,6 @@ def put_settings(request: Request, values: dict = Body(...)):
     if credential_keys.intersection(values):
         request.app.state.connection_attempts.clear()
     request.app.state.settings.save(values)
+    if RETENTION_KEY in values:
+        request.app.state.activity_history.prune()
     return {"ok": True}

@@ -7,7 +7,7 @@ engine directly.
 
 import asyncio
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -23,10 +23,12 @@ from ..services.playlist_backups import PlaylistBackupService, PlaylistBackupSto
 from ..services.playlists import LinkStore
 from ..services.resolve_cache import ResolveCacheStore
 from ..services.settings import SettingsStore
+from ..services.activity_history import RETENTION_KEY, ActivityHistory
 from ..services.sync_service import SyncService
 from ..services.syncs import SyncStore
 from ..services.transfers import TransferService
 from .access_log import install_oauth_access_log_filter
+from .audit import AuditMutations
 from .connection_attempts import ConnectionAttempts
 from .profile_auth import ProfileAuth, router as profile_auth_router
 from .security import RequestSecurity
@@ -57,7 +59,10 @@ def create_app(settings=None, bus=None, sync_service=None, links=None, transfers
     bus = bus or EventBus()
     account_profiles = account_profiles or AccountProfileStore(settings)
     syncs = syncs or SyncStore(dir=Path(settings.env_path).parent, profiles=account_profiles)
-    sync_service = sync_service or SyncService(settings, bus, syncs, profiles=account_profiles, folders=folder_browser)
+    activity_history = ActivityHistory(settings.data_dir, retention=lambda: settings.get(RETENTION_KEY))
+    sync_service = sync_service or SyncService(
+        settings, bus, syncs, profiles=account_profiles, folders=folder_browser, history=activity_history,
+    )
     links = links or LinkStore(dir=Path(settings.env_path).parent, profiles=account_profiles)
     transfers = transfers or TransferService(settings, bus, sync_service, profiles=account_profiles)
     resolve_cache = resolve_cache or ResolveCacheStore(
@@ -76,6 +81,11 @@ def create_app(settings=None, bus=None, sync_service=None, links=None, transfers
         sync=sync_service,
         profiles=account_profiles,
     )
+
+    async def prune_history():
+        while True:
+            await asyncio.to_thread(activity_history.prune)
+            await asyncio.sleep(3600)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -96,13 +106,18 @@ def create_app(settings=None, bus=None, sync_service=None, links=None, transfers
         if imports_service is not None:
             await imports_service.recover_orphaned_jobs()
             await imports_service.cleanup_old_jobs()
+        history_cleanup = asyncio.create_task(prune_history())
         try:
             yield
         finally:
+            history_cleanup.cancel()
+            with suppress(asyncio.CancelledError):
+                await history_cleanup
             await playlist_backups.shutdown()
             await sync_service.shutdown()
 
     app = FastAPI(title="SongMirror", lifespan=lifespan)
+    app.add_middleware(AuditMutations, history=activity_history)
     app.add_middleware(RequestSecurity, settings=settings, profile_auth=profile_auth)
     app.state.connection_attempts = ConnectionAttempts()
     app.state.profile_auth = profile_auth
@@ -111,6 +126,7 @@ def create_app(settings=None, bus=None, sync_service=None, links=None, transfers
     app.state.account_profiles = account_profiles
     app.state.bus = bus
     app.state.sync = sync_service
+    app.state.activity_history = activity_history
     app.state.syncs = syncs
     app.state.links = links
     app.state.transfers = transfers

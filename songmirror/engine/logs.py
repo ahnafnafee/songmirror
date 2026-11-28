@@ -10,6 +10,8 @@ import os
 import sys
 import threading
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
 from ..diagnostics import redact_data, redact_text
@@ -48,6 +50,7 @@ class Event:
 
 
 _sink = None
+_capture = ContextVar("log_capture", default=None)
 
 
 def set_sink(fn):
@@ -56,14 +59,30 @@ def set_sink(fn):
     _sink = fn
 
 
+@contextmanager
+def capture_events(callback):
+    token = _capture.set(callback)
+    try:
+        yield
+    finally:
+        _capture.reset(token)
+
+
 def _emit(kind, message, tag, data=None):
     fn = _sink
-    if fn is None:
+    capture = _capture.get()
+    if fn is None and capture is None:
         return
     try:
-        fn(Event(time.time(), kind, tag or "", str(message), data))
+        event = Event(time.time(), kind, tag or "", str(message), data)
     except Exception:
-        pass  # a broken sink must never break a sync
+        return
+    for callback in (capture, fn):
+        if callback is not None:
+            try:
+                callback(event)
+            except Exception:
+                pass  # a broken sink must never break a sync
 
 
 def paint(text, *styles):
