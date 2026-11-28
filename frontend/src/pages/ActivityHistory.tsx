@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { LuDownload } from 'react-icons/lu'
+import { LuChevronDown, LuDownload } from 'react-icons/lu'
 import { NavLink, useMatch } from 'react-router-dom'
 
 import { api, errorMessage } from '@/api'
@@ -15,6 +15,7 @@ import type { Account, ActiveSyncRun, AuditEntry, HistoryPage, SyncRun } from '@
 
 const STATUS = {
   get finished() { return t('Finished') },
+  get issues() { return t('Completed with issues') },
   get failed() { return t('Failed') },
   get paused() { return t('Paused') },
   get stopped() { return t('Stopped') },
@@ -38,6 +39,27 @@ const ACTION = {
   get queued() { return t('Queued') },
   get disconnected() { return t('Disconnected') },
 } satisfies Record<AuditEntry['action'], string>
+
+const STATUS_COLOUR = {
+  finished: 'bg-success-soft text-success',
+  issues: 'bg-warning-soft text-warning',
+  failed: 'bg-danger-soft text-danger',
+  paused: 'bg-warning-soft text-warning',
+  stopped: 'bg-inset text-text-2',
+  running: 'bg-info-soft text-info',
+} satisfies Record<SyncRun['status'] | 'running', string>
+
+const ACTION_COLOUR = {
+  added: 'bg-success-soft text-success',
+  updated: 'bg-info-soft text-info',
+  queued: 'bg-warning-soft text-warning',
+  removed: 'bg-danger-soft text-danger',
+  disconnected: 'bg-danger-soft text-danger',
+} satisfies Record<AuditEntry['action'], string>
+
+function ActivityLabel({ colour, children }: { colour: string; children: string }) {
+  return <span className={cn('w-fit rounded-chip px-2 py-0.5 text-xs font-semibold', colour)}>{children}</span>
+}
 
 function activityTime(ts: number) {
   return formatDateTime(ts * 1000, { dateStyle: 'medium', timeStyle: 'short' })
@@ -115,16 +137,31 @@ function LoadMessage({ error, retry }: { error?: string; retry: () => void }) {
   )
 }
 
-function RunLog({ id, accounts }: { id: number; accounts: Account[] | null }) {
-  const load = useCallback((query: string, signal: AbortSignal) => api.getSyncRun(id, query, signal), [id])
+function RunLog({ run, accounts }: { run: SyncRun; accounts: Account[] | null }) {
+  const [warnings, setWarnings] = useState(run.status === 'issues' || run.status === 'failed')
+  const load = useCallback((query: string, signal: AbortSignal) => {
+    const params = new URLSearchParams(query)
+    if (warnings) params.set('warnings', 'true')
+    return api.getSyncRun(run.id, params.size ? `?${params}` : '', signal)
+  }, [run.id, warnings])
   const { query, data, error, setQuery, retry } = useHistoryPage(load)
-  if (!data) return <LoadMessage error={error} retry={retry} />
   return (
     <div className="flex flex-col gap-2">
-      {data.truncated && <p className="text-xs text-text-2">{t('Only the most recent log entries are shown.')}</p>}
-      <EventFeedList key={query} events={data.events} accounts={accounts} ariaLabel={t('Sync history')}
-        emptyTitle={t('No activity yet')} emptyDescription="" />
-      <PageButtons label={t('Sync log')} query={query} page={data} empty={!data.events.length} onPage={setQuery} />
+      <div className="flex flex-wrap gap-2">
+        {[false, true].map((onlyWarnings) => (
+          <Button key={String(onlyWarnings)} size="sm" variant={warnings === onlyWarnings ? 'secondary' : 'ghost'}
+            aria-pressed={warnings === onlyWarnings}
+            onClick={() => { if (warnings !== onlyWarnings) { setQuery(''); retry(); setWarnings(onlyWarnings) } }}>
+            {onlyWarnings ? t('Warnings') : t('All events')}
+          </Button>
+        ))}
+      </div>
+      {data ? <>
+        {data.truncated && <p className="text-xs text-text-2">{t('Only the most recent log entries are shown.')}</p>}
+        <EventFeedList key={query} events={data.events} accounts={accounts} ariaLabel={t('Sync history')}
+          emptyTitle={warnings ? t('No warnings in this run.') : t('No activity yet')} emptyDescription="" showActionLabels />
+        <PageButtons label={t('Sync log')} query={query} page={data} empty={!data.events.length} onPage={setQuery} />
+      </> : <LoadMessage error={error} retry={retry} />}
     </div>
   )
 }
@@ -132,14 +169,15 @@ function RunLog({ id, accounts }: { id: number; accounts: Account[] | null }) {
 function CurrentRun({ run, accounts }: { run: ActiveSyncRun; accounts: Account[] | null }) {
   return (
     <section aria-label={t('Live sync activity')} className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface p-3">
-      <div>
-        <h2 className="break-words text-sm font-semibold text-text">{run.job}</h2>
-        <p className="text-xs text-text-2">
-          {activityTime(run.started_at)}{' · '}{run.execute ? t('Sync') : t('Preview')}{' · '}{t('Running')}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="break-words text-sm font-semibold text-text">{run.job}</h2>
+          <p className="text-xs text-text-2">{activityTime(run.started_at)}{' · '}{run.execute ? t('Sync') : t('Preview')}</p>
+        </div>
+        <ActivityLabel colour={STATUS_COLOUR.running}>{t('Running')}</ActivityLabel>
       </div>
       <EventFeedList events={run.events} accounts={accounts} ariaLabel={t('Live sync activity')}
-        emptyTitle={t('No activity yet')} emptyDescription="" />
+        emptyTitle={t('No activity yet')} emptyDescription="" showActionLabels />
     </section>
   )
 }
@@ -169,12 +207,17 @@ function RunHistory() {
               <div className="flex min-w-0 items-center gap-2">
                 <button type="button" aria-expanded={run.id === selected}
                   onClick={() => setSelected(run.id === selected ? null : run.id)}
-                  className={cn('min-w-0 flex-1 rounded-control px-2 py-1.5 text-start hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent',
+                  className={cn('flex min-w-0 flex-1 flex-wrap items-center gap-2 rounded-control px-2 py-2 text-start hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent',
                     run.id === selected && 'bg-inset')}>
-                  <span className="block break-words text-sm font-semibold text-text">{run.job}</span>
-                  <span className="block text-xs text-text-2">
-                    {activityTime(run.started_at)}{' · '}{run.execute ? t('Sync') : t('Preview')}{' · '}{STATUS[run.status]}
+                  <LuChevronDown aria-hidden="true" className={cn('size-4 shrink-0 -rotate-90 text-text-3 transition-transform rtl:rotate-90',
+                    run.id === selected && 'rotate-0 rtl:rotate-0')} />
+                  <span className="min-w-0 flex-1 basis-32">
+                    <span className="block break-words text-sm font-semibold text-text">{run.job}</span>
+                    <span className="block text-xs text-text-2">
+                      {activityTime(run.started_at)}{' · '}{run.execute ? t('Sync') : t('Preview')}
+                    </span>
                   </span>
+                  <ActivityLabel colour={STATUS_COLOUR[run.status]}>{STATUS[run.status]}</ActivityLabel>
                 </button>
                 <a href={api.syncRunDownloadUrl(run.id)} download
                   aria-label={t('Download sync log')} title={t('Download sync log')}
@@ -184,7 +227,7 @@ function RunHistory() {
                 </a>
               </div>
               {run.id === selected && (
-                <div className="mt-2"><RunLog id={run.id} accounts={listedAccounts} /></div>
+                <div className="mt-2"><RunLog run={run} accounts={listedAccounts} /></div>
               )}
             </li>
           ))}
@@ -207,7 +250,10 @@ function AuditLog() {
         <ul className="divide-y divide-border rounded-card border border-border bg-surface">
           {data.entries.map((entry) => (
             <li key={entry.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 px-3 py-2">
-              <span className="text-sm font-semibold text-text">{RESOURCE[entry.resource]}{' · '}{ACTION[entry.action]}</span>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-text">{RESOURCE[entry.resource]}</span>
+                <ActivityLabel colour={ACTION_COLOUR[entry.action]}>{ACTION[entry.action]}</ActivityLabel>
+              </span>
               <span className="text-xs text-text-2">{activityTime(entry.ts)}</span>
             </li>
           ))}

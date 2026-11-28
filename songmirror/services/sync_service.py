@@ -176,10 +176,12 @@ class SyncService:
     async def _save_history(self, job, started_at, summary, execute, run_log):
         status = {"pause": "paused", "stop": "stopped"}.get(summary.get("interrupted"))
         if status is None:
-            failed = not summary.get("ok") or bool(summary.get("error")) or any(
-                target.get("failed") or target.get("error") for target in summary.get("per_target") or ()
-            )
-            status = "failed" if failed else "finished"
+            if summary.get("error") or not summary.get("ok"):
+                status = "failed"
+            elif any(target.get("failed") or target.get("error") for target in summary.get("per_target") or ()):
+                status = "issues"
+            else:
+                status = "finished"
         try:
             await asyncio.to_thread(self._history.save, job, started_at, status, execute, run_log)
         except Exception as exc:

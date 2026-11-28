@@ -45,12 +45,16 @@ export default function Accounts() {
       const target = pass.per_target?.find((entry) => entry.name === account.name)
       if (!target) continue
       const refreshed = pass.started_at !== undefined && (account.browser_session_updated_at ?? 0) > pass.started_at
-      if (!refreshed && target.auth_error && needsSoundCloudVerification(target.error)) {
-        return { ...account, state: 'expired', detail: target.error ?? null }
+      const challenge = [target.error, ...(target.failures ?? []).map((failure) => failure.error)]
+        .find(needsSoundCloudVerification)
+      if (!refreshed && challenge) {
+        return { ...account, state: 'expired', detail: challenge }
       }
       break
     }
-    return account
+    return account.browser_verification_warning
+      ? { ...account, state: 'expired', detail: account.browser_verification_warning }
+      : account
   })
   const reconnect = shownAccounts.filter(({ state }) => state === 'expired' || state === 'error')
   const unconfigured = shownAccounts.filter(({ state }) => state === 'unconfigured')

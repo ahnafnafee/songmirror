@@ -72,6 +72,7 @@ export interface Account {
   browser_mode?: boolean
   browser_renewable?: boolean
   browser_session_updated_at?: number | null
+  browser_verification_warning?: string
   /** Whether this service can replay date-added order into an existing playlist.
    * False where the provider's writes can't express the repair safely (Deezer),
    * which greys out the transfer form's "preserve order" switch. */
@@ -392,7 +393,7 @@ export interface SyncRun {
   job: string
   execute: boolean
   started_at: number
-  status: 'finished' | 'failed' | 'paused' | 'stopped'
+  status: 'finished' | 'issues' | 'failed' | 'paused' | 'stopped'
 }
 
 export interface HistoryPage {

@@ -185,13 +185,61 @@ def test_history_records_only_the_pass_with_redacted_events(monkeypatch, tmp_pat
 
     history = ActivityHistory(tmp_path)
     row, = history.list()["runs"]
-    assert row["status"] == "failed"
+    assert row["status"] == "issues"
     assert row["execute"] is False
     log = history.get(row["id"])
     assert [entry["kind"] for entry in log["events"]] == ["section", "add", "warn", "summary"]
     assert log["events"][1]["data"] == {"dry": True}
     assert log["events"][2]["message"] == "Authorization: [redacted]"
     assert not log["truncated"]
+
+
+def test_history_recovers_legacy_partial_runs_and_pages_warnings(tmp_path):
+    import time
+
+    from songmirror.engine.logs import Event
+    from songmirror.services.activity_history import ActivityHistory, SyncLog
+
+    now = time.time()
+    history = ActivityHistory(tmp_path)
+    for name, data in (("Legacy", None), ("Failure", {"ok": False})):
+        log = SyncLog()
+        log.append(Event(now, "section", "local", "Local downloads"))
+        log.append(Event(now, "warn", "tidal", "Playlist was incomplete"))
+        log.append(Event(now, "summary", "sync", f"{name}: pass finished", data))
+        history.save(name, now, "failed", True, log)
+
+    failed, legacy = history.list()["runs"]
+    assert failed["status"] == "failed"
+    assert legacy["status"] == "issues"
+    details = history.get(legacy["id"], warnings=True)
+    assert details["status"] == "issues"
+    assert [event["message"] for event in details["events"]] == ["Playlist was incomplete"]
+
+
+def test_history_verification_is_scoped_to_the_account_and_capture(tmp_path):
+    import time
+
+    from songmirror.engine.logs import Event
+    from songmirror.services.activity_history import ActivityHistory, SyncLog
+    from songmirror.soundcloud_web import BROWSER_VERIFICATION_MESSAGE
+
+    now = time.time()
+    warning = BROWSER_VERIFICATION_MESSAGE
+    account = "profile_default_soundcloud"
+    history = ActivityHistory(tmp_path)
+    challenged = SyncLog()
+    challenged.append(Event(now - 10, "warn", account, f"Create failed: {warning}"))
+    challenged.append(Event(now - 9, "summary", account, "Earlier writes succeeded"))
+    history.save("Challenged", now - 12, "issues", True, challenged)
+    assert history.verification_needed(account, now - 15)
+    assert not history.verification_needed(account, now - 5)
+    assert not history.verification_needed("profile_other", None)
+
+    clean = SyncLog()
+    clean.append(Event(now, "summary", account, "Playlist completed"))
+    history.save("Separate playlist", now - 1, "finished", True, clean)
+    assert history.verification_needed(account, None)
 
 
 def test_history_pages_runs_and_events(monkeypatch, tmp_path):

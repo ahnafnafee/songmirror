@@ -24,6 +24,10 @@ _renewal_failure = {}
 _proactive_attempt = {}
 _RENEW_AFTER = 50 * 60
 _PROACTIVE_RETRY = 15 * 60
+BROWSER_VERIFICATION_MESSAGE = (
+    "SoundCloud requested browser verification. Complete it on soundcloud.com "
+    "and paste a fresh SoundCloud library request."
+)
 
 
 class BrowserVerificationRequired(SoundCloudAuthError):
@@ -66,10 +70,7 @@ def _request(method, url, *, authorization, body=None):
     except HTTPError as exc:
         with exc:
             if _browser_verification_required(exc):
-                raise BrowserVerificationRequired(
-                    "SoundCloud requested browser verification. Complete it on soundcloud.com "
-                    "and paste a fresh SoundCloud library request."
-                ) from None
+                raise BrowserVerificationRequired(BROWSER_VERIFICATION_MESSAGE) from None
             return api_result(exc.code, exc.headers, lambda: json.load(exc))
     except (OSError, URLError) as exc:
         raise SoundCloudTransient("Could not reach SoundCloud's web API") from exc
