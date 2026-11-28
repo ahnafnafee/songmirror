@@ -934,7 +934,7 @@ def run_pass(opts, should_continue=None):
     try:
         src_by_name = source.list_playlists() if sync_playlists else {}
     except TargetAuthError as exc:
-        log_warn(str(exc), tag=source.tag)
+        log_warn(str(exc), tag=getattr(source, "tag", None) or source_provider)
         raise
 
     wanted = (
@@ -1169,7 +1169,7 @@ def run_pass(opts, should_continue=None):
     if errors:
         error = errors[0][1]
         if isinstance(error, _SourceAuthError):
-            log_warn(str(error), tag=source.tag)
+            log_warn(str(error), tag=getattr(source, "tag", None) or source_provider)
         raise error
 
     c = ctrl()
