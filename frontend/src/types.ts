@@ -385,6 +385,39 @@ export interface ScheduleRequest {
  * UI doesn't need to render today but may display opportunistically. */
 export type EventKind = 'add' | 'remove' | 'hold' | 'repair' | 'miss' | 'download' | 'note' | 'warn' | 'summary' | 'section'
 
+export interface SyncRun {
+  id: number
+  job: string
+  execute: boolean
+  started_at: number
+  status: 'finished' | 'failed' | 'paused' | 'stopped'
+}
+
+export interface HistoryPage {
+  older: number | null
+  newer: number | null
+}
+
+export interface SyncRunPage extends HistoryPage {
+  runs: SyncRun[]
+}
+
+export interface SyncRunLog extends SyncRun, HistoryPage {
+  events: SyncEvent[]
+  truncated: boolean
+}
+
+export interface AuditEntry {
+  id: number
+  ts: number
+  resource: 'settings' | 'account' | 'sync' | 'playlist' | 'tracks' | 'link' | 'transfer' | 'backup'
+  action: 'added' | 'updated' | 'removed' | 'queued' | 'disconnected'
+}
+
+export interface AuditPage extends HistoryPage {
+  entries: AuditEntry[]
+}
+
 export interface SyncEvent {
   ts: number
   kind: EventKind

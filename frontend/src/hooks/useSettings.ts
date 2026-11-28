@@ -7,6 +7,7 @@ const PUBLIC_KEYS = new Set([
   'MAX_ADDS', 'MAX_REMOVALS', 'PLAYLISTS', 'DOWNLOAD_DIR', 'LOCAL_MIRROR_FORMAT',
   'create_playlist_default_source', 'AUTO_SYNC', 'LOCAL_MIRROR_ORDER',
   'LOCAL_MIRROR_AUDIO_PROVIDERS', 'LOCAL_MIRROR_BITRATE', 'LOCAL_LIBRARY_DIR',
+  'ACTIVITY_HISTORY_DAYS',
 ])
 
 function isSettings(value: unknown): value is Settings {

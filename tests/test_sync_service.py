@@ -1,18 +1,19 @@
 """SyncService serializes passes and records outcomes (per named job)."""
 
 import asyncio
+import time
 
 from songmirror.services.events import EventBus
 from songmirror.services.settings import SettingsStore
 from songmirror.services.syncs import SyncJob, SyncStore
 
 
-def _svc(tmp_path, bus):
+def _svc(tmp_path, bus, *, history=None):
     import songmirror.services.sync_service as m
 
     store = SyncStore(dir=tmp_path)
     job = store.upsert(SyncJob(name="J"))
-    return m.SyncService(SettingsStore(dir=tmp_path), bus, store), job.id
+    return m.SyncService(SettingsStore(dir=tmp_path), bus, store, history=history), job.id
 
 
 def test_group_authorities_reach_engine_options(tmp_path):
@@ -145,3 +146,113 @@ def test_run_job_records_failure(monkeypatch, tmp_path):
         assert svc.status()["running"] is False
 
     asyncio.run(scenario())
+
+
+def test_history_records_only_the_pass_with_redacted_events(monkeypatch, tmp_path):
+    from threading import Event
+
+    from songmirror.engine import logs
+    from songmirror.services import sync_service
+    from songmirror.services.activity_history import ActivityHistory
+
+    started, release = Event(), Event()
+
+    def fake_pass(opts, should_continue=None):
+        started.set()
+        assert release.wait(5)
+        logs.log_add("Located the track", tag="tidal", dry=True)
+        logs.log_warn("Authorization: Bearer token-hidden-by-redaction", tag="tidal")
+        return {"ok": True, "per_target": [{"failed": 1}]}
+
+    async def scenario():
+        bus = EventBus()
+        bus.bind_loop(asyncio.get_running_loop())
+        svc, jid = _svc(tmp_path, bus, history=ActivityHistory(tmp_path))
+        task = asyncio.create_task(svc.run_job(jid, False))
+        try:
+            assert await asyncio.to_thread(started.wait, 5)
+            logs.log_note("Unrelated activity", tag="spotify")
+        finally:
+            release.set()
+        await task
+
+    monkeypatch.setattr(sync_service, "run_pass", fake_pass)
+    asyncio.run(scenario())
+
+    history = ActivityHistory(tmp_path)
+    row, = history.list()["runs"]
+    assert row["status"] == "failed"
+    assert row["execute"] is False
+    log = history.get(row["id"])
+    assert [entry["kind"] for entry in log["events"]] == ["section", "add", "warn", "summary"]
+    assert log["events"][1]["data"] == {"dry": True}
+    assert log["events"][2]["message"] == "Authorization: [redacted]"
+    assert not log["truncated"]
+
+
+def test_history_pages_runs_and_events(monkeypatch, tmp_path):
+    from songmirror.engine.logs import Event
+    from songmirror.services import activity_history
+
+    monkeypatch.setattr(activity_history, "RUNS_PER_PAGE", 2)
+    monkeypatch.setattr(activity_history, "EVENTS_PER_PAGE", 1)
+    monkeypatch.setattr(activity_history, "MAX_EVENTS", 2)
+    monkeypatch.setattr(activity_history, "MAX_MESSAGE", 8)
+    history = activity_history.ActivityHistory(tmp_path)
+    log = activity_history.SyncLog()
+    log.append(Event(1, "note", "", "old"))
+    log.append(Event(2, "note", "", "remaining too long"))
+    log.append(Event(3, "note", "", "latest", {"payload": "not stored"}))
+    for i in range(3):
+        history.save(f"Job {i}", time.time(), "finished", True, log)
+
+    first = history.list()
+    newer, older = first["runs"]
+    assert (newer["job"], older["job"]) == ("Job 2", "Job 1")
+    second = history.list(before=first["older"])
+    assert [row["job"] for row in second["runs"]] == ["Job 0"]
+    assert second["older"] is None
+    assert history.list(after=second["newer"]) == first
+    saved = history.get(newer["id"])
+    assert saved["truncated"]
+    assert [entry["message"] for entry in saved["events"]] == ["latest"]
+    previous = history.get(newer["id"], before=saved["older"])
+    assert [entry["message"] for entry in previous["events"]] == ["remainin"]
+    assert history.get(newer["id"], after=previous["newer"]) == saved
+    saved = history.get(newer["id"], download=True)
+    assert [entry["message"] for entry in saved["events"]] == ["remainin", "latest"]
+    assert "data" not in saved["events"][-1]
+
+
+def test_expiration_prunes_runs_events_and_audit(monkeypatch, tmp_path):
+    from contextlib import closing
+    from types import SimpleNamespace
+
+    from songmirror.engine.logs import Event
+    from songmirror.services import activity_history
+
+    day = 86400
+    now = 30 * day
+    clock = SimpleNamespace(time=lambda: now - 8 * day)
+    monkeypatch.setattr(activity_history, "time", clock)
+    days = ""
+    history = activity_history.ActivityHistory(tmp_path, retention=lambda: days)
+    log = activity_history.SyncLog()
+    log.append(Event(clock.time(), "note", "", "An archived event"))
+    history.save("Old run", clock.time(), "finished", True, log)
+    history.record_action("account", "added")
+    clock.time = lambda: now
+    assert history.list()["runs"] == []
+    assert history.audit_page()["entries"] == []
+    days = "14"
+    old, = history.list()["runs"]
+    assert len(history.audit_page()["entries"]) == 1
+    days = "7"
+    history.prune()
+    days = "14"
+    assert history.get(old["id"]) is None
+    assert history.audit_page()["entries"] == []
+    with closing(history._connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM sync_run_events").fetchone()[0] == 0
+    history.save("New run", now, "finished", True, log)
+    assert history.list()["runs"][0]["id"] > old["id"]

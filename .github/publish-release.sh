@@ -28,15 +28,12 @@ if release=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
   fi
   [[ $(jq -r '.targetCommitish' <<< "$release") == "$GITHUB_SHA" || "$remote_tag" == "$GITHUB_SHA" ]]
 else
-  notes=$(cat -- "$RELEASE_NOTES")
-  printf -v notes '%s\n\n## Download and verify\n\nThe source archive includes a Sigstore provenance bundle. [Verification instructions](https://github.com/%s/blob/%s/docs/releases.md).' \
-    "$notes" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
   start=()
   if [[ -n "$RELEASE_PREVIOUS_TAG" ]]; then
     start=(--notes-start-tag "$RELEASE_PREVIOUS_TAG")
   fi
   gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-    --title "$RELEASE_TITLE" --generate-notes --draft "${start[@]}" --notes "$notes"
+    --title "$RELEASE_TITLE" --generate-notes --draft "${start[@]}" --notes-file "$RELEASE_NOTES"
 fi
 
 gh release upload "$RELEASE_TAG" "$RELEASE_ARCHIVE" "$bundle" --repo "$GITHUB_REPOSITORY" --clobber

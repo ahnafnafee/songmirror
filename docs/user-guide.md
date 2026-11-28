@@ -175,6 +175,8 @@ SongMirror keeps your playlists identical everywhere without manual re-adding, o
 - 🧭 **Editable match history** — browse, correct, and delete every cached track match per service from the **Mappings** page, including the "no match" results that would otherwise stay unmatched forever.
 - 🐳 **Runs anywhere** — one `docker compose up -d` for the browser app, or plain CLI + cron / Task Scheduler.
 
+Open **Dashboard → Activity history** for completed sync runs with downloadable logs and an audit log of actions such as settings updates, account additions, and transfer requests. Both views keep seven days by default. Change the retention window under **Settings → General → Activity history**. Logs start recording after you install the update.
+
 > [!IMPORTANT]
 > **Self-hosted and private by design.** Keep the web port on a trusted network. Enable [owner sign-in](profile-auth.md) to protect access to your playlists, connected accounts, and sync settings.
 
@@ -304,6 +306,8 @@ Removal writes remain opt-in and capped. Enable **Mirror removals** for the job 
 ### Bidirectional (N-way) sync
 
 By default one provider is the source of truth and edits flow one way. In **N-way mode** every selected provider is a peer: add or remove a track on any one and the change propagates to the others.
+
+For differently named playlists, save a **Bidirectional (N-way)** pairing under **Playlists → Pairings** and include both accounts in a bidirectional job. When you filter the job by playlist name, enter the pairing name or any of its playlists' names. SongMirror remembers the playlist IDs after creation, so renaming a playlist keeps it paired. A one-way pairing runs only in a one-way job with the same source.
 
 Bidirectional sync is impossible statelessly, so each logical playlist's canonical membership is snapshotted after every clean pass. Each pass diffs every provider against that snapshot, unions the changes, and reconciles everyone to the result:
 

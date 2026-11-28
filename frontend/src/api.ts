@@ -6,6 +6,7 @@ import type {
   FolderPickerConfig,
   FolderListing,
   Account,
+  AuditPage,
   ClearUnmatchedResponse,
   ConnectResponse,
   ImportJob,
@@ -38,6 +39,8 @@ import type {
   StartTransferResponse,
   SyncJob,
   SyncJobUpsertRequest,
+  SyncRunLog,
+  SyncRunPage,
   SyncStatus,
   TrackDecision,
   TransferControlResponse,
@@ -213,6 +216,13 @@ export const api = {
   // Sync (global: run-all + the auto-sync master switch)
   runSync: (execute: boolean) => request<RunResponse>(`/api/sync/run?execute=${execute ? 1 : 0}`, { method: 'POST' }),
   getSyncStatus: () => request<SyncStatus>('/api/sync/status'),
+  getSyncHistory: (query: string, signal: AbortSignal) =>
+    request<SyncRunPage>(`/api/sync-history${query}`, { signal }),
+  getSyncRun: (id: number, query: string, signal: AbortSignal) =>
+    request<SyncRunLog>(`/api/sync-history/${id}${query}`, { signal }),
+  syncRunDownloadUrl: (id: number) => `/api/sync-history/${id}/log`,
+  getAuditLog: (query: string, signal: AbortSignal) =>
+    request<AuditPage>(`/api/audit-log${query}`, { signal }),
   setSchedule: (body: ScheduleRequest) => request<SyncStatus>('/api/sync/schedule', json(body)),
 
   // Sync jobs (named, multiple — each an independent sync configuration)

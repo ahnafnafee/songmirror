@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import re
+import time
 from urllib.parse import urlencode
 
 import pytest
@@ -12,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from songmirror.engine.logs import Event
 from songmirror.services.settings import SettingsStore
+from songmirror.services.activity_history import SyncLog
 from songmirror.web import create_app, profile_auth
 from songmirror.web.routers.events import events
 from songmirror.web.security import RequestSecurity
@@ -99,6 +101,53 @@ def test_registered_routes_require_a_session_unless_explicitly_public(app):
                 result = client.request(method, path, headers=HEADERS)
                 assert result.status_code == 401, (method, template)
                 assert result.headers["x-songmirror-auth-required"] == "1"
+
+
+def test_sync_history_download_requires_owner_sign_in(app):
+    history = app.state.activity_history
+    log = SyncLog()
+    log.append(Event(time.time(), "warn", "tidal", "Retrying playlist lookup"))
+    history.save("Spotify and TIDAL", time.time(), "finished", True, log)
+    run = history.list()["runs"][0]
+    url = f"/api/sync-history/{run['id']}"
+    with TestClient(app) as client:
+        for path in ("/api/sync-history", url, url + "/log", "/api/audit-log"):
+            assert client.get(path).status_code == 401
+        assert _sign_in(client).status_code == 204
+        assert client.get("/api/sync-history").json()["runs"] == [run]
+        assert client.get(url).json()["events"][0]["tag"] == "tidal"
+        download = client.get(url + "/log")
+        assert download.status_code == 200
+        assert download.headers["cache-control"] == "no-store"
+        assert download.headers["content-disposition"] == f'attachment; filename="songmirror-sync-{run["id"]}.log"'
+        assert "[warn tidal] Retrying playlist lookup" in download.text
+        assert client.get(f"/api/sync-history/{run['id'] + 1}/log").status_code == 404
+        assert client.get("/api/sync-history/9223372036854775808/log").status_code == 422
+        assert client.get("/api/sync-history?before=1&after=2").status_code == 422
+
+
+def test_activity_audits_successful_mutations_and_saves_retention(app, monkeypatch):
+    from songmirror.services import activity_history
+
+    monkeypatch.setattr(activity_history, "RUNS_PER_PAGE", 1)
+    with TestClient(app) as client:
+        assert _sign_in(client).status_code == 204
+        assert client.get("/api/settings").json()["ACTIVITY_HISTORY_DAYS"] == "7"
+        assert client.put("/api/settings", json={"ACTIVITY_HISTORY_DAYS": "0"}, headers=HEADERS).status_code == 422
+        assert client.put("/api/settings", json={
+            "ACTIVITY_HISTORY_DAYS": "14", "DISPLAY_NAME": "private value",
+        }, headers=HEADERS).status_code == 200
+        assert client.get("/api/settings").json()["ACTIVITY_HISTORY_DAYS"] == "14"
+        assert client.post("/api/accounts", json={"provider": "tidal", "label": "private account"}, headers=HEADERS).status_code == 200
+        audit = client.get("/api/audit-log")
+        assert audit.headers["cache-control"] == "no-store"
+        assert "private" not in audit.text
+        last, = audit.json()["entries"]
+        assert (last["resource"], last["action"]) == ("account", "added")
+        page = client.get("/api/audit-log", params={"before": audit.json()["older"]})
+        first, = page.json()["entries"]
+        assert (first["resource"], first["action"]) == ("settings", "updated")
+        assert page.json()["older"] is None
 
 
 def test_sign_in_issues_secure_cookie_and_sign_out_revokes_it(app):

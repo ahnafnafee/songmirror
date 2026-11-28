@@ -1,14 +1,17 @@
 import { t, useTranslation } from '@/i18n'
+import { useState } from 'react'
 import { FeatureGuide } from '@/components/onboarding/FeatureGuide'
 import { Hero } from '@/components/dashboard/Hero'
 import { LiveFeed } from '@/components/dashboard/LiveFeed'
 import { NeedsALook } from '@/components/dashboard/NeedsALook'
 import { OngoingTransfers } from '@/components/dashboard/OngoingTransfers'
 import { SyncControlCard } from '@/components/dashboard/SyncControlCard'
+import { ActivityHistory } from '@/components/dashboard/ActivityHistory'
 import { SyncsPanel } from '@/components/dashboard/SyncsPanel'
 import { YourServices } from '@/components/dashboard/YourServices'
 import { WhatsNew } from '@/components/dashboard/WhatsNew'
 import { Card } from '@/components/ui/Card'
+import { Button } from '@/components/ui/Button'
 import { useAccounts } from '@/hooks/useAccounts'
 import { useSettings } from '@/hooks/useSettings'
 import { useSyncs } from '@/hooks/useSyncs'
@@ -24,6 +27,7 @@ export default function Dashboard() {
   const { status, error, refresh } = useSyncStatus()
   const { settings } = useSettings()
   const { syncs, refresh: refreshSyncs } = useSyncs()
+  const [showHistory, setShowHistory] = useState(false)
   const listedAccounts = accounts?.filter(isListedAccount) ?? null
 
   function refreshAll() {
@@ -53,8 +57,17 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.65fr_1fr] lg:items-start">
         <Card className="flex flex-col gap-3 overflow-hidden p-4 sm:p-5">
-          <h2 className="text-[15px] font-extrabold text-text">{t("Recent activity")}</h2>
-          <LiveFeed accounts={listedAccounts} syncs={syncs} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[15px] font-extrabold text-text">{showHistory ? t('Activity history') : t('Recent activity')}</h2>
+            <Button size="sm" variant="secondary" aria-expanded={showHistory}
+              aria-controls="sync-history-panel" onClick={() => setShowHistory((value) => !value)}>
+              {showHistory ? t('Live sync activity') : t('Activity history')}
+            </Button>
+          </div>
+          <div hidden={showHistory}><LiveFeed accounts={listedAccounts} syncs={syncs} /></div>
+          <div id="sync-history-panel" hidden={!showHistory}>
+            {showHistory && <ActivityHistory accounts={listedAccounts} />}
+          </div>
         </Card>
         <YourServices accounts={listedAccounts} status={status} />
       </div>
