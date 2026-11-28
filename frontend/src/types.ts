@@ -400,6 +400,14 @@ export interface HistoryPage {
 
 export interface SyncRunPage extends HistoryPage {
   runs: SyncRun[]
+  current: ActiveSyncRun | null
+}
+
+export interface ActiveSyncRun {
+  job: string
+  execute: boolean
+  started_at: number
+  events: SyncEvent[]
 }
 
 export interface SyncRunLog extends SyncRun, HistoryPage {

@@ -50,6 +50,7 @@ class SyncService:
         self._history = history
         self._running_job = None       # id of the job currently holding the lock, or None
         self._running_mode = None      # "preview" | "execute" while a pass runs
+        self._running_log = None
         self._active = set()           # ids running-or-queued, to coalesce duplicate triggers
         self._stopping = False
         self._last = {}                # job_id -> last summary
@@ -109,6 +110,8 @@ class SyncService:
                 self._interrupted.pop(job_id, None)
                 started_at = time.time()
                 run_log = SyncLog() if self._history is not None else None
+                if run_log is not None:
+                    self._running_log = (redact_text(job.name), started_at, execute, run_log)
                 summary = {"ok": False}
                 try:
                     if job.mode == "merge" and job.destination is not None:
@@ -164,6 +167,7 @@ class SyncService:
                         if run_log is not None:
                             await self._save_history(job.name, started_at, summary, execute, run_log)
                     finally:
+                        self._running_log = None
                         self._running_job = self._running_mode = None
         finally:
             self._active.discard(job_id)
@@ -179,6 +183,13 @@ class SyncService:
             await asyncio.to_thread(self._history.save, job, started_at, status, execute, run_log)
         except Exception as exc:
             self._emit("warn", f"Could not save sync history: {exc}", "sync")
+
+    def active_history(self):
+        current = self._running_log
+        if current is None:
+            return None
+        job, started_at, execute, run_log = current
+        return {"job": job, "started_at": started_at, "execute": execute, "events": run_log.recent()}
 
     async def run_all(self, execute=False):
         """Run every enabled job once, sequentially — the Dashboard's 'Sync now'."""

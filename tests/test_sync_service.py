@@ -158,9 +158,9 @@ def test_history_records_only_the_pass_with_redacted_events(monkeypatch, tmp_pat
     started, release = Event(), Event()
 
     def fake_pass(opts, should_continue=None):
+        logs.log_add("Located the track", tag="tidal", dry=True)
         started.set()
         assert release.wait(5)
-        logs.log_add("Located the track", tag="tidal", dry=True)
         logs.log_warn("Authorization: Bearer token-hidden-by-redaction", tag="tidal")
         return {"ok": True, "per_target": [{"failed": 1}]}
 
@@ -172,9 +172,13 @@ def test_history_records_only_the_pass_with_redacted_events(monkeypatch, tmp_pat
         try:
             assert await asyncio.to_thread(started.wait, 5)
             logs.log_note("Unrelated activity", tag="spotify")
+            current = svc.active_history()
+            assert current["job"] == "J" and current["execute"] is False
+            assert [entry["kind"] for entry in current["events"]] == ["section", "add"]
         finally:
             release.set()
         await task
+        assert svc.active_history() is None
 
     monkeypatch.setattr(sync_service, "run_pass", fake_pass)
     asyncio.run(scenario())
@@ -203,6 +207,7 @@ def test_history_pages_runs_and_events(monkeypatch, tmp_path):
     log.append(Event(1, "note", "", "old"))
     log.append(Event(2, "note", "", "remaining too long"))
     log.append(Event(3, "note", "", "latest", {"payload": "not stored"}))
+    assert [entry["message"] for entry in log.recent()] == ["latest"]
     for i in range(3):
         history.save(f"Job {i}", time.time(), "finished", True, log)
 

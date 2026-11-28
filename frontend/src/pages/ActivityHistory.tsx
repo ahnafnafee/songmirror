@@ -11,7 +11,7 @@ import { t, useTranslation } from '@/i18n'
 import { isListedAccount } from '@/lib/accountCapabilities'
 import { cn } from '@/lib/cn'
 import { formatDateTime } from '@/lib/format'
-import type { Account, AuditEntry, HistoryPage, SyncRun } from '@/types'
+import type { Account, ActiveSyncRun, AuditEntry, HistoryPage, SyncRun } from '@/types'
 
 const STATUS = {
   get finished() { return t('Finished') },
@@ -44,19 +44,38 @@ function activityTime(ts: number) {
 }
 
 // Holding a single page in state avoids retaining every page the owner visits.
-function useHistoryPage<T>(load: (query: string, signal: AbortSignal) => Promise<T>) {
+function useHistoryPage<T>(load: (query: string, signal: AbortSignal) => Promise<T>, refreshMs = 0) {
   const [query, setQuery] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<{ query: string; data?: T; error?: string }>()
 
   useEffect(() => {
     const controller = new AbortController()
-    load(query, controller.signal).then(
-      (data) => { if (!controller.signal.aborted) setResult({ query, data }) },
-      (error) => { if (!controller.signal.aborted) setResult({ query, error: errorMessage(error) }) },
-    )
-    return () => controller.abort()
-  }, [load, query, attempt])
+    let timer: number | undefined
+
+    async function loadPage() {
+      try {
+        const data = await load(query, controller.signal)
+        if (!controller.signal.aborted) setResult({ query, data })
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setResult((previous) => previous?.query === query && previous.data
+            ? previous
+            : { query, error: errorMessage(error) })
+        }
+      } finally {
+        if (refreshMs && !query && !controller.signal.aborted) {
+          timer = window.setTimeout(loadPage, refreshMs)
+        }
+      }
+    }
+
+    void loadPage()
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
+  }, [load, query, attempt, refreshMs])
 
   return {
     query,
@@ -105,8 +124,23 @@ function RunLog({ id, accounts }: { id: number; accounts: Account[] | null }) {
       {data.truncated && <p className="text-xs text-text-2">{t('Only the most recent log entries are shown.')}</p>}
       <EventFeedList key={query} events={data.events} accounts={accounts} ariaLabel={t('Sync history')}
         emptyTitle={t('No activity yet')} emptyDescription="" />
-      <PageButtons label={t('Activity')} query={query} page={data} empty={!data.events.length} onPage={setQuery} />
+      <PageButtons label={t('Sync log')} query={query} page={data} empty={!data.events.length} onPage={setQuery} />
     </div>
+  )
+}
+
+function CurrentRun({ run, accounts }: { run: ActiveSyncRun; accounts: Account[] | null }) {
+  return (
+    <section aria-label={t('Live sync activity')} className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface p-3">
+      <div>
+        <h2 className="break-words text-sm font-semibold text-text">{run.job}</h2>
+        <p className="text-xs text-text-2">
+          {activityTime(run.started_at)}{' · '}{run.execute ? t('Sync') : t('Preview')}{' · '}{t('Running')}
+        </p>
+      </div>
+      <EventFeedList events={run.events} accounts={accounts} ariaLabel={t('Live sync activity')}
+        emptyTitle={t('No activity yet')} emptyDescription="" />
+    </section>
   )
 }
 
@@ -114,11 +148,21 @@ function RunHistory() {
   const { accounts } = useAccounts()
   const listedAccounts = accounts?.filter(isListedAccount) ?? null
   const [selected, setSelected] = useState<number | null>(null)
-  const { query, data, error, setQuery, retry } = useHistoryPage(api.getSyncHistory)
+  const { query, data, error, setQuery, retry } = useHistoryPage(api.getSyncHistory, 5000)
+
+  useEffect(() => {
+    if (query.startsWith('?after=') && data?.newer === null) setQuery('')
+  }, [query, data?.newer, setQuery])
+
   if (!data) return <LoadMessage error={error && t('Could not load sync history: {{error}}', { error })} retry={retry} />
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {data.runs.length === 0 ? <p className="text-sm text-text-3">{t('No activity yet')}</p> : (
+      {data.current && <CurrentRun key={data.current.started_at} run={data.current} accounts={listedAccounts} />}
+      {data.runs.length === 0 ? (
+        <p className="text-sm text-text-3">
+          {query ? t('No activity yet') : t('Completed syncs and previews appear here automatically.')}
+        </p>
+      ) : (
         <ul className="divide-y divide-border rounded-card border border-border bg-surface">
           {data.runs.map((run) => (
             <li key={run.id} className="min-w-0 p-2 sm:px-3">
@@ -157,7 +201,9 @@ function AuditLog() {
   if (!data) return <LoadMessage error={error} retry={retry} />
   return (
     <div className="flex flex-col gap-2">
-      {data.entries.length === 0 ? <p className="text-sm text-text-3">{t('No activity yet')}</p> : (
+      {data.entries.length === 0 ? (
+        <p className="text-sm text-text-3">{t('Settings changes, account additions, and other actions appear here.')}</p>
+      ) : (
         <ul className="divide-y divide-border rounded-card border border-border bg-surface">
           {data.entries.map((entry) => (
             <li key={entry.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 px-3 py-2">
@@ -178,8 +224,8 @@ export default function ActivityHistory() {
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      <h1 className="text-xl font-bold tracking-tight text-text sm:text-[22px]">{t('Activity history')}</h1>
-      <nav aria-label={t('Activity history')} className="flex flex-wrap gap-5 border-b border-border">
+      <h1 className="text-xl font-bold tracking-tight text-text sm:text-[22px]">{t('Activity')}</h1>
+      <nav aria-label={t('Activity')} className="flex flex-wrap gap-5 border-b border-border">
         {[
           { to: '/activity', label: t('Sync history') },
           { to: '/activity/audit', label: t('Audit log') },

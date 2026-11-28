@@ -175,7 +175,7 @@ SongMirror keeps your playlists identical everywhere without manual re-adding, o
 - 🧭 **Editable match history** — browse, correct, and delete every cached track match per service from the **Mappings** page, including the "no match" results that would otherwise stay unmatched forever.
 - 🐳 **Runs anywhere** — one `docker compose up -d` for the browser app, or plain CLI + cron / Task Scheduler.
 
-Open **Activity history** from the left sidebar for completed sync runs with downloadable logs and an audit log of actions such as settings updates, account additions, and transfer requests. Both views keep seven days by default. Change the retention window under **Settings → General → Activity history**. Logs start recording after you install the update.
+Open **Activity** from the left sidebar to follow the current sync, download completed run logs, or browse an audit log of settings updates, account additions, transfer requests, and other changes. Both views keep seven days by default. Change the retention window under **Settings → General → Activity history**. Logs start recording after you install the update.
 
 > [!IMPORTANT]
 > **Self-hosted and private by design.** Keep the web port on a trusted network. Enable [owner sign-in](profile-auth.md) to protect access to your playlists, connected accounts, and sync settings.

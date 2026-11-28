@@ -103,18 +103,26 @@ def test_registered_routes_require_a_session_unless_explicitly_public(app):
                 assert result.headers["x-songmirror-auth-required"] == "1"
 
 
-def test_sync_history_download_requires_owner_sign_in(app):
+def test_sync_history_download_requires_owner_sign_in(app, monkeypatch):
     history = app.state.activity_history
     log = SyncLog()
     log.append(Event(time.time(), "warn", "tidal", "Retrying playlist lookup"))
     history.save("Spotify and TIDAL", time.time(), "finished", True, log)
     run = history.list()["runs"][0]
+    current = {"job": "Running sync", "started_at": run["started_at"] + 1,
+               "execute": True, "events": []}
+    monkeypatch.setattr(app.state.sync, "active_history", lambda: current)
     url = f"/api/sync-history/{run['id']}"
     with TestClient(app) as client:
         for path in ("/api/sync-history", url, url + "/log", "/api/audit-log"):
             assert client.get(path).status_code == 401
         assert _sign_in(client).status_code == 204
-        assert client.get("/api/sync-history").json()["runs"] == [run]
+        page = client.get("/api/sync-history").json()
+        assert page["runs"] == [run]
+        assert page["current"] == current
+        assert client.get(f"/api/sync-history?before={run['id']}").json()["current"] is None
+        current["started_at"] = run["started_at"]
+        assert client.get("/api/sync-history").json()["current"] is None
         assert client.get(url).json()["events"][0]["tag"] == "tidal"
         download = client.get(url + "/log")
         assert download.status_code == 200

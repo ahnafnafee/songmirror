@@ -9,6 +9,7 @@ import time
 from collections import deque
 from contextlib import closing
 from datetime import UTC, datetime
+from itertools import islice
 from pathlib import Path
 
 from ..diagnostics import redact_text
@@ -53,6 +54,12 @@ class SyncLog:
     def snapshot(self):
         with self._lock:
             return list(self._events), self._truncated
+
+    def recent(self):
+        with self._lock:
+            events = list(islice(reversed(self._events), EVENTS_PER_PAGE))
+        events.reverse()
+        return events
 
 
 def _page(db, sql, args, column, limit, before, after):
