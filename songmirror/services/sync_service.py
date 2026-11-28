@@ -132,7 +132,7 @@ class SyncService:
                         summary = await _run_pass_async(self._opts_for(job, execute),
                                                         should_continue=lambda: self._control)
                     summary = redact_data(summary)
-                    summary.update(job_id=job_id, job_name=job.name)
+                    summary.update(job_id=job_id, job_name=job.name, started_at=started_at)
                     aggregate = summary.get("aggregate") or {}
                     created_destination_id = aggregate.get("destination_playlist_id")
                     if (
@@ -157,7 +157,8 @@ class SyncService:
                     summary = {"interrupted": "stop"}
                     raise
                 except BaseException as e:  # a bad pass must never kill the scheduler
-                    summary = {"ok": False, "error": redact_text(repr(e)), "per_target": [], "job_id": job_id, "job_name": job.name}
+                    summary = {"ok": False, "error": redact_text(repr(e)), "per_target": [],
+                               "job_id": job_id, "job_name": job.name, "started_at": started_at}
                     self._last[job_id] = self._last_any = summary
                     failure = self._emit("warn", f"{job.name}: pass failed: {e!r}", "sync")
                     if run_log is not None:

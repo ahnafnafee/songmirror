@@ -55,11 +55,16 @@ class SoundCloudConnector(Connector):
         return Path(self._store.get("SOUNDCLOUD_WEB_SESSION_FILE") or self._store.data_dir / WEB_SESSION_FILENAME)
 
     @property
-    def browser_renewable(self):
+    def browser_session_metadata(self):
         try:
-            return self.browser_active and bool(read_private(self._web_file).get("renewal_cookies"))
+            session = read_private(self._web_file) if self.browser_active else {}
         except SoundCloudError:
-            return False
+            session = {}
+        captured_at = session.get("captured_at")
+        return {
+            "browser_renewable": bool(session.get("renewal_cookies")),
+            "browser_session_updated_at": captured_at if type(captured_at) in (int, float) and 0 < captured_at < 1e12 else None,
+        }
 
     def enable_browser(self, raw, page_request=""):
         try:

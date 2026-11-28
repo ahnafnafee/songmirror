@@ -7,6 +7,7 @@ import { LuCircleAlert, LuTriangleAlert, LuX } from 'react-icons/lu'
 import type { IconType } from 'react-icons'
 
 import type { Account, ChangeDiagnostic, ChangeDiagnosticCategory, SyncStatus } from '@/types'
+import { needsSoundCloudVerification } from '@/lib/accountCapabilities'
 import { cn } from '@/lib/cn'
 
 import { BUTTON_BASE_CLASSES, BUTTON_SIZE_CLASSES, BUTTON_VARIANT_CLASSES } from '../ui/buttonStyles'
@@ -36,10 +37,6 @@ interface NeedsLookItem {
   details?: string[]
   action?: { label: string; to: string }
   soundCloudVerification?: boolean
-}
-
-function needsSoundCloudVerification(detail?: string | null) {
-  return detail?.startsWith('SoundCloud requested browser verification') ?? false
 }
 
 function diagnosticDetails(rows: ChangeDiagnostic[]): string[] {

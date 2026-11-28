@@ -186,6 +186,7 @@ def test_browser_session_is_isolated_and_switches_back_to_existing_oauth(
         rows = {account["id"]: account for account in client.get("/api/accounts").json()}
         assert rows[second.id]["browser_mode"] is True
         assert rows[second.id]["browser_renewable"] is True
+        assert rows[second.id]["browser_session_updated_at"] > 0
         assert rows["profile_default_soundcloud"]["state"] == "unconfigured"
         assert "correct" not in str(rows)
 

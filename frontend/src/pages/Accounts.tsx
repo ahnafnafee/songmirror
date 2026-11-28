@@ -13,7 +13,8 @@ import { ServiceLogo } from '@/components/ui/ServiceLogo'
 import type { ServiceId } from '@/components/ui/ServiceLogo'
 import { LoadingStatus, Skeleton } from '@/components/ui/Skeleton'
 import { useAccounts } from '@/hooks/useAccounts'
-import { isListedAccount } from '@/lib/accountCapabilities'
+import { useSyncStatus } from '@/hooks/useSyncStatus'
+import { isListedAccount, needsSoundCloudVerification } from '@/lib/accountCapabilities'
 import type { Account } from '@/types'
 
 const PROVIDERS = [
@@ -30,11 +31,27 @@ const PROVIDERS = [
 export default function Accounts() {
   useTranslation()
   const { accounts, loading, error, refresh } = useAccounts()
+  const { status } = useSyncStatus()
   const [adding, setAdding] = useState(false)
   const [setup, setSetup] = useState<Account | null>(null)
   const [addError, setAddError] = useState<string | null>(null)
   const [updating, setUpdating] = useState<string[]>([])
-  const shownAccounts = accounts?.filter(isListedAccount) ?? []
+  const recentPasses = [status?.last, ...(status?.jobs ?? []).map((job) => job.last)]
+    .filter((pass) => pass != null)
+    .sort((a, b) => (b.started_at ?? 0) - (a.started_at ?? 0))
+  const shownAccounts = (accounts?.filter(isListedAccount) ?? []).map((account): Account => {
+    if (account.provider !== 'soundcloud' || !account.browser_mode || account.state !== 'connected') return account
+    for (const pass of recentPasses) {
+      const target = pass.per_target?.find((entry) => entry.name === account.name)
+      if (!target) continue
+      const refreshed = pass.started_at !== undefined && (account.browser_session_updated_at ?? 0) > pass.started_at
+      if (!refreshed && target.auth_error && needsSoundCloudVerification(target.error)) {
+        return { ...account, state: 'expired', detail: target.error ?? null }
+      }
+      break
+    }
+    return account
+  })
   const reconnect = shownAccounts.filter(({ state }) => state === 'expired' || state === 'error')
   const unconfigured = shownAccounts.filter(({ state }) => state === 'unconfigured')
   const connected = shownAccounts.filter(({ state }) => state === 'connected')
@@ -110,7 +127,7 @@ export default function Accounts() {
       ) : shownAccounts.length > 0 ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {attentionCount > 0 && (
-            <h2 className="col-span-full text-base font-bold text-text">{t("Needs a look")}</h2>
+            <h2 className="col-span-full text-base font-bold text-text">{t('Needs attention')}</h2>
           )}
           {[...reconnect, ...unconfigured, ...connected].map((account, index) => (
             <Fragment key={account.id}>

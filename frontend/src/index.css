@@ -298,6 +298,10 @@
   }
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 html,
 body {
   /* Defense in depth against sideways page scroll on narrow viewports.

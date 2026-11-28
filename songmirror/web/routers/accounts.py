@@ -209,7 +209,7 @@ def _status_payload(request, profile):
         "callback_url": _callback_url(request, profile, connector),
         "authorization_pending": authorization_pending,
         **({"browser_mode": connector.browser_active} if profile.provider in {"soundcloud", "lastfm", "qqmusic"} else {}),
-        **({"browser_renewable": connector.browser_renewable} if profile.provider == "soundcloud" else {}),
+        **(connector.browser_session_metadata if profile.provider == "soundcloud" else {}),
         **({"playlist_browser": playlist_browser} if playlist_browser else {}),
     }
 
