@@ -1,0 +1,68 @@
+name: Assign linked issues
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Run only this base-branch script, including for pull requests from forks.
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { owner, repo } = context.repo
+            const { title, body, user } = context.payload.pull_request
+            const assignee = user.login
+            const repository = `${owner}/${repo}`
+
+            // Use GitHub's autolinks, which also exclude code examples and HTML comments.
+            const { data: html } = await github.rest.markdown.render({
+              text: [title, body].filter(Boolean).join('\n\n'),
+              mode: 'gfm',
+              context: repository,
+            })
+            const issueLinks = /<a\b[^>]*?\shref="(?:https?:\/\/github\.com)?\/([^/"?#]+)\/([^/"?#]+)\/issues\/([1-9]\d*)\/?(?:[?#][^"]*)?"/gi
+            const issueNumbers = new Set()
+            for (const [, linkOwner, linkRepo, issueNumber] of html.matchAll(issueLinks)) {
+              const number = Number(issueNumber)
+              if (Number.isSafeInteger(number) &&
+                  `${linkOwner}/${linkRepo}`.toLowerCase() === repository.toLowerCase()) {
+                issueNumbers.add(number)
+              }
+            }
+
+            for (const issue_number of issueNumbers) {
+              const params = { owner, repo, issue_number }
+              let issue
+              try {
+                const response = await github.rest.issues.get(params)
+                issue = response.data
+              } catch (error) {
+                if (error.status !== 404 && error.status !== 410) throw error
+                core.info(`Issue #${issue_number} is no longer available`)
+                continue
+              }
+              if (issue.state !== 'open' || issue.pull_request ||
+                  issue.assignees.some(({ login }) => login === assignee)) continue
+
+              try {
+                const { data: updated } = await github.rest.issues.addAssignees({
+                  ...params,
+                  assignees: [assignee],
+                })
+                if (updated.assignees.some(({ login }) => login === assignee)) {
+                  core.info(`Assigned #${issue_number} to @${assignee}`)
+                } else {
+                  core.warning(`GitHub did not assign #${issue_number} to @${assignee}`)
+                }
+              } catch (error) {
+                if (error.status !== 422) throw error
+                core.warning(`GitHub rejected the assignment of #${issue_number} to @${assignee}`)
+              }
+            }
