@@ -7,7 +7,7 @@ from ...listenbrainz import ListenBrainz
 from ..logs import log_warn
 from ..matching import score_candidate
 from .base import MirrorTarget, TargetCapabilityError
-from .provider_utils import source_playlist_details
+from .provider_utils import chunks, source_playlist_details
 
 
 def _playlist_track(row):
@@ -97,7 +97,27 @@ class ListenBrainzTarget(MirrorTarget):
         return playlist.get("public")
 
     def playlist_tracks(self, playlist):
-        return [_playlist_track(row) for row in self._api.playlist(playlist["id"]).get("track") or []]
+        tracks = [_playlist_track(row) for row in self._api.playlist(playlist["id"]).get("track") or []]
+        incomplete = [track for track in tracks if track["_metadata_incomplete"]]
+        mbids = list(dict.fromkeys(track["recording_mbid"] for track in incomplete))
+        metadata = {}
+        for batch in chunks(mbids, 50):
+            try:
+                metadata.update(self._api.recording_metadata(batch))
+            except RuntimeError:
+                log_warn("ListenBrainz could not fill in some playlist track metadata.", tag=self.tag)
+                break
+        for track in incomplete:
+            item = metadata.get(track["recording_mbid"])
+            if not isinstance(item, dict):
+                continue
+            for field, section in (("name", "recording"), ("artist", "artist")):
+                details = item.get(section)
+                value = details.get("name") if isinstance(details, dict) else None
+                if not track[field] and isinstance(value, str):
+                    track[field] = value.strip()
+            track["_metadata_incomplete"] = not track["name"] or not track["artist"]
+        return tracks
 
     def create(self, sp_playlist):
         name, description = source_playlist_details(sp_playlist)

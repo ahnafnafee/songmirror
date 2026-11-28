@@ -152,6 +152,12 @@ class ListenBrainz:
             raise TargetTransientError("ListenBrainz returned incomplete recording data; matching was stopped.")
         return body
 
+    def recording_metadata(self, mbids):
+        return self._authorized_json(
+            "get", "/1/metadata/recording/", token_optional=True,
+            params={"recording_mbids": ",".join(mbids), "inc": "artist"},
+        )
+
     def set_feedback(self, target_id, score):
         from .engine.targets.base import TargetTransientError
         from .engine.track_references import normalize_track_reference

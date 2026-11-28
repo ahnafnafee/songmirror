@@ -9,6 +9,7 @@ import sys
 from contextlib import contextmanager, nullcontext
 from tempfile import TemporaryDirectory
 from threading import local
+from time import sleep
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
@@ -16,10 +17,11 @@ import requests
 from playwright.sync_api import Error as BrowserError, sync_playwright
 
 from ...browser_session import urls_in
+from ..logs import log_warn
 from ..matching import normalize_isrc
 from .base import MirrorTarget, TargetAuthError, TargetCapabilityError, TargetDirectoryIncompleteError, TargetTransientError
 from .music_server import integer, resolve_catalog_track, rows
-from .provider_utils import source_playlist_details
+from .provider_utils import chunks, source_playlist_details
 
 PLAYER_URL = "https://play.anghami.com/playlists"
 GATEWAY_URL = "https://coussa.anghami.com/gateway.php"
@@ -28,6 +30,7 @@ _INCOMPLETE = "Anghami returned an incomplete playlist. Sync was stopped."
 _INVALID_SEARCH = "Anghami returned invalid catalog search results."
 _TOKEN = re.compile(r"[A-Za-z0-9_~.+:/=-]{16,4096}")
 _OPERATIONS = {"GETplaylists", "GETplaylistdata", "search", "PUTplaylist", "UPDATEplaylist"}
+_APPEND_BATCH = 20
 
 _WEB_REQUEST = """
 async ({operation, params, form, gateway, imported}) => {
@@ -293,9 +296,10 @@ class AnghamiWebTarget(MirrorTarget):
         if len(member_sections) > 1:
             raise TargetDirectoryIncompleteError(_INCOMPLETE)
         items = rows(member_sections[0].get("data"), _INCOMPLETE) if member_sections else []
-        count = integer(body.get("PlaylistCount"))
-        if count is None and not items and expected == 0:
-            count = 0
+        raw_count = body.get("PlaylistCount")
+        count = integer(raw_count)
+        if raw_count is None and expected == len(items):
+            count = expected
         if count != len(items) or (expected is not None and expected != count):
             raise TargetDirectoryIncompleteError(_INCOMPLETE)
         name = body.get("name") or body.get("title")
@@ -352,17 +356,49 @@ class AnghamiWebTarget(MirrorTarget):
         if [entry["id"] for entry in actual] != expected:
             raise TargetDirectoryIncompleteError("Anghami did not confirm the expected playlist track order.")
 
+    def _confirm_append(self, playlist, previous, batch):
+        for delay in (0, 0.35, 0.75):
+            if delay:
+                sleep(delay)
+            try:
+                self._verify(playlist["id"], previous + batch)
+                return batch
+            except TargetDirectoryIncompleteError:
+                pass
+        # Refresh the directory before interpreting omitted counts and
+        # delayed membership. Only count entries verified on the same playlist.
+        actual = [entry["id"] for entry in self._owned(playlist)["_tracks"]]
+        appended = actual[len(previous):]
+        appended_ids = set(appended)
+        if actual[:len(previous)] != previous or appended != [key for key in batch if key in appended_ids]:
+            raise TargetDirectoryIncompleteError("Anghami did not confirm the expected playlist track order.")
+        return appended
+
     def add(self, playlist, track_ids):
         desired = list(dict.fromkeys(_id(key) for key in track_ids))
         with self._api.connection():
             current = self._owned(playlist)
             ordered = [entry["id"] for entry in current["_tracks"]]
             existing = set(ordered)
-            added = [key for key in desired if key not in existing]
-            for key in added:
-                self._api.request("PUTplaylist", form={"playlistid": current["id"], "action": "append", "songID": key})
-            if added:
-                self._verify(current["id"], ordered + added)
+            pending = [key for key in desired if key not in existing]
+            added = []
+            for batch in chunks(pending, _APPEND_BATCH):
+                attempted = []
+                rejected = False
+                for key in batch:
+                    attempted.append(key)
+                    try:
+                        self._api.request("PUTplaylist", form={"playlistid": current["id"], "action": "append", "songID": key})
+                    except TargetCapabilityError:
+                        rejected = True
+                        break
+                confirmed = self._confirm_append(playlist, ordered, attempted)
+                added.extend(confirmed)
+                ordered.extend(confirmed)
+                if rejected or len(confirmed) < len(batch):
+                    log_warn(f"Anghami confirmed {len(added)} of {len(pending)} additions; "
+                             "remaining tracks will be retried on the next pass.", tag=self.tag)
+                    break
             return added
 
     def remove(self, playlist, track):

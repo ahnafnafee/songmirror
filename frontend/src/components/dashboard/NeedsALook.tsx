@@ -7,8 +7,10 @@ import { LuCircleAlert, LuTriangleAlert, LuX } from 'react-icons/lu'
 import type { IconType } from 'react-icons'
 
 import type { Account, ChangeDiagnostic, ChangeDiagnosticCategory, SyncStatus } from '@/types'
+import { cn } from '@/lib/cn'
 
 import { BUTTON_BASE_CLASSES, BUTTON_SIZE_CLASSES, BUTTON_VARIANT_CLASSES } from '../ui/buttonStyles'
+import { LinkButton } from '../ui/LinkButton'
 
 /** Enough held-back removals to see the pattern without turning a summary card
  * into a track listing; the remainder is reported as a count. */
@@ -33,6 +35,11 @@ interface NeedsLookItem {
   /** Specifics behind the headline count — rendered verbatim, one line each. */
   details?: string[]
   action?: { label: string; to: string }
+  soundCloudVerification?: boolean
+}
+
+function needsSoundCloudVerification(detail?: string | null) {
+  return detail?.startsWith('SoundCloud requested browser verification') ?? false
 }
 
 function diagnosticDetails(rows: ChangeDiagnostic[]): string[] {
@@ -72,6 +79,7 @@ function buildItems(accounts: Account[] | null, status: SyncStatus | null): Need
         title: t("{{aName}} sign-in expired", { aName: a.name }),
         description: a.detail || t("Reconnect to resume the syncs that touch it."),
         action: { label: t("Reconnect"), to: '/accounts' },
+        soundCloudVerification: needsSoundCloudVerification(a.detail),
       })
     } else if (a.state === 'error') {
       items.push({
@@ -80,6 +88,7 @@ function buildItems(accounts: Account[] | null, status: SyncStatus | null): Need
         title: t("{{aName}} connection error", { aName: a.name }),
         description: a.detail || t("Passes skip this service until the error clears."),
         action: { label: t("Fix"), to: '/accounts' },
+        soundCloudVerification: needsSoundCloudVerification(a.detail),
       })
     } else if (a.state === 'unconfigured') {
       items.push({
@@ -124,6 +133,7 @@ function buildItems(accounts: Account[] | null, status: SyncStatus | null): Need
       description: target.error,
       details: [t("Other destinations and post-sync work continued.")],
       action: { label: t("Reconnect"), to: '/accounts' },
+      soundCloudVerification: needsSoundCloudVerification(target.error),
     })
   }
 
@@ -267,6 +277,7 @@ function buildItems(accounts: Account[] | null, status: SyncStatus | null): Need
       description:
         t("The catalog evidence was not strong enough to call two releases the same recording. SongMirror kept the existing copy and made no destructive change."),
       details,
+      action: { label: t('Mappings'), to: '/mappings' },
     })
   }
 
@@ -407,7 +418,8 @@ export function NeedsALook({ accounts, status }: { accounts: Account[] | null; s
         {visible.map((item) => (
           <div
             key={item.key}
-            className="flex items-center gap-3 rounded-card border border-border border-s-[3px] border-s-warning bg-surface p-4 shadow-sm"
+            className={cn('flex items-center gap-3 rounded-card border border-border border-s-[3px] border-s-warning bg-surface p-4 shadow-sm',
+              item.soundCloudVerification && 'flex-wrap')}
           >
             {/* Solid bg-warning + text-surface (not the soft-tinted bg-warning-soft
                 text-warning used elsewhere), matching the app's other solid chips
@@ -433,13 +445,22 @@ export function NeedsALook({ accounts, status }: { accounts: Account[] | null; s
                 </ul>
               )}
             </div>
-            {item.action && (
-              <Link
-                to={item.action.to}
-                className={`${BUTTON_BASE_CLASSES} ${BUTTON_SIZE_CLASSES.sm} ${BUTTON_VARIANT_CLASSES.primary} shrink-0`}
-              >
-                {item.action.label}
-              </Link>
+            {(item.soundCloudVerification || item.action) && (
+              <div className={item.soundCloudVerification ? 'order-last flex w-full flex-wrap gap-2 ps-11' : 'shrink-0'}>
+                {item.soundCloudVerification && (
+                  <LinkButton href="https://soundcloud.com/you/sets" target="_blank" rel="noopener noreferrer" size="sm">
+                    {t('Open SoundCloud')}
+                  </LinkButton>
+                )}
+                {item.action && (
+                  <Link
+                    to={item.action.to}
+                    className={`${BUTTON_BASE_CLASSES} ${BUTTON_SIZE_CLASSES.sm} ${BUTTON_VARIANT_CLASSES[item.soundCloudVerification ? 'secondary' : 'primary']}`}
+                  >
+                    {item.action.label}
+                  </Link>
+                )}
+              </div>
             )}
             <button
               type="button"

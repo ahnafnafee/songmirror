@@ -101,6 +101,26 @@ def target_for(server, token=TOKEN):
     return ListenBrainzTarget(client=listenbrainz.ListenBrainz("listener", session=server, token=token))
 
 
+def test_playlist_track_metadata_is_filled_from_its_recording_mbid():
+    recording = mbid("missing metadata")
+    playlist_id = mbid("playlist")
+
+    class MetadataEndpoint(FakeListenBrainz):
+        def get(self, url, *, headers, params=None, **kwargs):
+            if url.endswith("/1/metadata/recording/"):
+                assert params == {"recording_mbids": recording, "inc": "artist"}
+                return reply({recording: {"recording": {"name": "Verified title"},
+                                           "artist": {"name": "Verified artist"}}})
+            return super().get(url, headers=headers, params=params, **kwargs)
+
+    target = target_for(MetadataEndpoint([{"id": playlist_id, "title": "Mix", "tracks": [(recording, "")]}]))
+    saved, = target.playlist_tracks({"id": playlist_id})
+    assert saved["id"] == f"mbid:{recording}"
+    assert saved["name"] == "Verified title"
+    assert saved["artist"] == "Artist"
+    assert saved["_metadata_incomplete"] is False
+
+
 def test_browse_reads_every_page_and_needs_the_token_for_private_playlists():
     server = FakeListenBrainz([
         {"id": mbid("a"), "title": "Mine", "tracks": []},

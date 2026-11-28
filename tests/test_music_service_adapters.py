@@ -410,6 +410,38 @@ def test_gaana_checks_the_public_track_ids_instead_of_the_editorial_total():
         target.fetch_playlist("key")
 
 
+def test_gaana_uses_verified_signed_membership_when_catalog_rows_are_missing():
+    playlist = {"playlist_id": "91", "title": "Mix", "trackids": "101,102,103", "trackcount": 3}
+    body = {"count": 2, "playlist": playlist, "tracks": [
+        {"track_id": "103", "track_title": "Third"},
+        {"track_id": "101", "track_title": "First"},
+    ]}
+    contradictory = {"count": 1, "playlist": {**playlist, "trackids": "101"}, "tracks": [body["tracks"][1]]}
+    wire = Wire(body, {**body, "playlist": {**playlist, "trackcount": 4}}, contradictory)
+    target = GaanaTarget(session=wire, web_session={"token": "fixture"})
+    saved = target._read("91", signed=True)
+    assert [row["id"] for row in saved["_tracks"]] == ["101", "102", "103"]
+    assert saved["_tracks"][1]["unavailable"] is True
+    with pytest.raises(RuntimeError, match="playlist order"):
+        target._read("91", signed=True)
+    with pytest.raises(RuntimeError, match="playlist order"):
+        target._read("91", signed=True)
+
+
+def test_gaana_appends_without_losing_unavailable_ordered_members():
+    before = {"playlist_id": "91", "title": "Mix", "trackids": "101", "trackcount": 1}
+    after = {**before, "trackids": "101,102", "trackcount": 2}
+    wire = Wire(
+        {"playlist": [before]},
+        {"playlist": before, "count": 0, "tracks": []},
+        {"Status": 1},
+        {"playlist": after, "count": 1, "tracks": [{"track_id": "102", "track_title": "Added"}]},
+    )
+    target = GaanaTarget(session=wire, web_session={"token": "fixture"})
+    assert target.add({"id": "91", "_account_playlist": True}, ["102"]) == ["102"]
+    assert target.remove({"id": "91", "_account_playlist": True}, {"id": "101", "unavailable": True}) is False
+
+
 def test_jiosaavn_fetches_all_pages_in_order_and_detects_repeated_pages():
     song = {"id": "one", "title": "First &amp; Best", "more_info": {"duration": "120"}}
     page = {"id": "42", "type": "playlist", "title": "Mix", "list_count": "2", "list": [song]}
@@ -777,15 +809,22 @@ def test_partial_collection_is_never_returned_as_a_shorter_playlist():
         target.playlist_tracks({"id": "2"})
 
 
-def test_anghami_web_playlist_writes_exclude_recommendations_and_require_ownership():
+def test_anghami_web_playlist_writes_exclude_recommendations_and_require_ownership(monkeypatch):
     from contextlib import nullcontext
 
-    from songmirror.engine.targets.anghami_web import AnghamiWebTarget
+    from songmirror.engine.targets import anghami_web
+
+    monkeypatch.setattr(anghami_web, "_APPEND_BATCH", 2)
+    monkeypatch.setattr(anghami_web, "sleep", lambda _delay: None)
 
     class Player:
         connection = staticmethod(nullcontext)
         members = []
         owned = True
+        include_detail_count = True
+        accept_limit = None
+        reject_id = None
+        append_requests = []
 
         def request(self, operation, *, params=None, form=None):
             if operation == "GETplaylists":
@@ -794,7 +833,7 @@ def test_anghami_web_playlist_writes_exclude_recommendations_and_require_ownersh
                 ]}]}
             if operation == "GETplaylistdata":
                 return {"playlistid": int(params["playlistid"]), "name": "Private Mix", "canedit": self.owned,
-                        "PlaylistCount": len(self.members), "sections": [
+                        **({"PlaylistCount": len(self.members)} if self.include_detail_count else {}), "sections": [
                             {"type": "song", "show_recommendations": 0,
                              "data": [{"id": key, "title": key, "artist": "Artist"} for key in self.members]},
                             {"type": "song", "suggestionstoadd": 1,
@@ -805,19 +844,31 @@ def test_anghami_web_playlist_writes_exclude_recommendations_and_require_ownersh
                 return {"playlist": {"id": 91}}
             assert self.owned and form["playlistid"] == "91"
             if form["action"] == "append":
-                self.members.append(form["songID"])
+                self.append_requests.append(form["songID"])
+                if form["songID"] == self.reject_id:
+                    raise TargetCapabilityError("Anghami rejected the web-player request.")
+                if self.accept_limit is None or len(self.members) < self.accept_limit:
+                    self.members.append(form["songID"])
             else:
                 assert form["action"] == "delete"
                 self.members.remove(form["songid"])
             return {"status": "ok"}
 
     transport = Player()
-    target = AnghamiWebTarget(transport)
+    target = anghami_web.AnghamiWebTarget(transport)
     playlist = target.create({"name": "Private Mix"})
     assert playlist["_private"]
+    transport.include_detail_count = False
     assert target.add(playlist, ["101", "102", "103"]) == ["101", "102", "103"]
     assert target.remove(playlist, {"id": "102"})
     assert [row["id"] for row in target.playlist_tracks(target.fetch_playlist("91"))] == ["101", "103"]
+    transport.accept_limit = 3
+    assert target.add(playlist, ["104", "105", "106"]) == ["104"]
+    assert transport.append_requests[-2:] == ["104", "105"]
+    transport.accept_limit = None
+    transport.reject_id = "108"
+    assert target.add(playlist, ["107", "108", "109"]) == ["107"]
+    assert transport.append_requests[-2:] == ["107", "108"]
     transport.owned = False
     with pytest.raises(TargetCapabilityError, match="confirm ownership"):
         target.add(playlist, ["104"])

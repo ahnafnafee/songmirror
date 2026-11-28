@@ -1219,6 +1219,7 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
             "evidence": f"left this provider, whose catalog no longer offers it; kept on {target.name}",
         })
     for existing, unresolved in uncertain_matches:
+        existing_name = existing.get("name") or str(target.track_id(existing) or "")
         existing_artist = track_artist(existing)
         unresolved_artist = track_artist(unresolved)
         change_diagnostics.append({
@@ -1227,7 +1228,7 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
             "provider": target.name,
             "count": 1,
             "evidence": (
-                f'kept "{existing.get("name", "")}" — {existing_artist}; '
+                f'kept "{existing_name}"{f" — {existing_artist}" if existing_artist else ""}; '
                 f'unresolved source track "{unresolved.get("name", "")}" — {unresolved_artist}'
             ),
         })
