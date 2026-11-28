@@ -9,8 +9,8 @@ import tomllib
 
 SCRIPT = ".github/release_notes.py"
 NOTES = ".github/release-notes"
+REPOSITORY = "https://github.com/ahnafnafee/songmirror"
 SUBJECT = re.compile(r"^(\w+)(?:\([^)]+\))?(!)?:\s+(.+)$")
-BREAKING = re.compile(r"(?:^|\n)BREAKING[ -]CHANGE:\s+")
 MERGE = re.compile(r"^Merge pull request #\d+\b")
 VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 
@@ -32,12 +32,10 @@ def subject_of(message):
     return "" if subject.startswith("Merge ") else subject
 
 
-def bump(version, messages):
+def bump(version, messages, *, major_requested):
     subjects = [SUBJECT.fullmatch(subject_of(message)) for message in messages]
     major, minor, patch = version
-    if any(BREAKING.search(message) for message in messages) or any(
-        match and match[2] for match in subjects
-    ):
+    if major_requested:
         return major + 1, 0, 0
     if any(match and match[1] == "feat" for match in subjects):
         return major, minor + 1, 0
@@ -64,7 +62,8 @@ def release_history(revision):
     history = [(first, tag_of(version))]
     parent = first
     for commit in git("rev-list", "--first-parent", "--reverse", f"{first}..{revision}").splitlines():
-        version = bump(version, commits(f"{parent}..{commit}"))
+        trailers = git("show", "-s", "--format=%(trailers:key=Release-As,valueonly)", commit)
+        version = bump(version, commits(f"{parent}..{commit}"), major_requested=trailers.casefold() == "major")
         history.append((commit, tag_of(version)))
         parent = commit
     return history
@@ -117,6 +116,39 @@ def default_notes(tag, messages):
     return ordered[0], f"SongMirror {tag} includes these updates.\n\n{highlights}"
 
 
+def installation_notes(tag, revision):
+    archive = f"songmirror-{tag}.tar.gz"
+    download = f"{REPOSITORY}/releases/download/{tag}/{archive}"
+    docs = f"{REPOSITORY}/blob/{revision}/docs"
+    return f"""## Download and verify
+
+- [Source archive for {tag}]({download})
+- [Sigstore provenance bundle]({download}.sigstore.json)
+
+[Verify the archive]({docs}/releases.md#verify-a-release) before building it.
+
+## Deploy with Docker Compose
+
+Extract the archive and run these commands in the `songmirror-{tag}` directory to build and start this release. For source builds, leave `SONGMIRROR_IMAGE` unset or point it to a taggable image name, such as `songmirror:{tag}`.
+
+```sh
+mkdir -p data downloads
+docker compose up -d --build
+```
+
+Open http://localhost:8888 and connect your music services. The [container image guide]({docs}/docker-image.md) covers using the prebuilt image.
+
+## Update an existing installation
+
+Keep your Compose project name, `.env`, any local Compose overrides, and your existing data and download mounts. If you use the current published image, run this from your existing Compose directory:
+
+```sh
+docker compose up -d --pull always
+```
+
+If you pinned `SONGMIRROR_IMAGE`, set it to the desired image tag or digest before pulling. If you build from source, fetch and check out `{tag}` or extract this release's archive and reuse the same persistent mounts. Use a taggable image name in `SONGMIRROR_IMAGE` or remove the setting before running `docker compose up -d --build`."""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision")
@@ -135,7 +167,7 @@ def main():
         headline, notes = default_notes(tag, commits(f"{base}..{revision}"))
     headline = " ".join(headline.replace("`", "").split())
     title = f"SongMirror {tag} — {headline}"
-    args.notes.write_text(notes + "\n", encoding="utf-8")
+    args.notes.write_text(f"{notes}\n\n{installation_notes(tag, revision)}\n", encoding="utf-8")
     with args.output.open("a", encoding="utf-8") as output:
         print(f"tag={tag}\ntitle={title}\nprevious_tag={previous_tag}", file=output)
     print(tag)

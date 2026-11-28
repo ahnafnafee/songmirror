@@ -58,24 +58,31 @@ def test_first_release_uses_project_version_and_curated_headline(repo):
         "title": "SongMirror v0.1.0 — Better Shazam to Spotify playlist imports",
         "previous_tag": "",
     }
-    assert body == "Import a Shazam CSV into Spotify.\n"
+    assert body.startswith("Import a Shazam CSV into Spotify.\n\n## Download and verify\n")
+    assert "/releases/download/v0.1.0/songmirror-v0.1.0.tar.gz)" in body
+    assert "/releases/download/v0.1.0/songmirror-v0.1.0.tar.gz.sigstore.json)" in body
+    assert f"/blob/{git(repo, 'rev-parse', 'HEAD')}/docs/releases.md#verify-a-release)" in body
+    assert "## Deploy with Docker Compose" in body and "docker compose up -d --build" in body
+    assert "## Update an existing installation" in body and "docker compose up -d --pull always" in body
 
 
-def test_versions_follow_mainline_and_use_the_highest_bump_in_a_merge(repo):
+def test_versions_bump_automatically_and_require_a_mainline_major_request(repo):
     git(repo, "tag", "v0.1.0")
     git(repo, "commit", "--allow-empty", "-m", "fix(spotify): preserve album credits (#123)")
     patch_commit = git(repo, "rev-parse", "HEAD")
     assert metadata(repo)[0]["tag"] == "v0.1.1"
     git(repo, "switch", "-c", "feat/import-search")
-    git(repo, "commit", "--allow-empty", "-m", "feat: add album search")
+    git(repo, "commit", "--allow-empty", "-m", "feat!: add album search", "-m", "Release-As: major")
     git(repo, "commit", "--allow-empty", "-m", "feat: filter recordings by venue")
     git(repo, "switch", "main")
     git(repo, "merge", "--no-ff", "-m", "Merge pull request #124", "-m", "feat: expand import search",
         "feat/import-search")
     assert metadata(repo)[0]["tag"] == "v0.2.0"
     git(repo, "tag", "v0.2.0")
-    git(repo, "commit", "--allow-empty", "-m", "fix: replace obsolete playlist identifiers",
+    git(repo, "commit", "--allow-empty", "-m", "fix!: replace obsolete playlist identifiers",
         "-m", "BREAKING CHANGE: playlist identifiers have changed.")
+    assert metadata(repo)[0]["tag"] == "v0.2.1"
+    git(repo, "commit", "--allow-empty", "-m", "chore: request a major release", "-m", "Release-As: major")
     assert metadata(repo)[0]["tag"] == "v1.0.0"
     values, body = metadata(repo, patch_commit)
     assert values == {
@@ -84,3 +91,5 @@ def test_versions_follow_mainline_and_use_the_highest_bump_in_a_merge(repo):
         "previous_tag": "v0.1.0",
     }
     assert "(#123)" not in body and "Shazam CSV" not in body
+    assert "/releases/download/v0.1.1/songmirror-v0.1.1.tar.gz)" in body
+    assert f"/blob/{patch_commit}/docs/docker-image.md)" in body
