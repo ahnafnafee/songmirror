@@ -4,6 +4,7 @@ import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { ProfileShell } from './components/layout/ProfileShell'
 import { BUTTON_BASE_CLASSES, BUTTON_SIZE_CLASSES, BUTTON_VARIANT_CLASSES } from './components/ui/buttonStyles'
 import Accounts from './pages/Accounts'
+import ActivityHistory from './pages/ActivityHistory'
 import Dashboard from './pages/Dashboard'
 import PlaylistCreation from './pages/PlaylistCreation'
 import Playlists from './pages/Playlists'
@@ -22,6 +23,8 @@ export default function App() {
         <Route path="/playlists" element={<Playlists />} />
         <Route path="/sync" element={<Sync />} />
         <Route path="/transfers" element={<Transfers />} />
+        <Route path="/activity" element={<ActivityHistory />} />
+        <Route path="/activity/audit" element={<ActivityHistory />} />
         <Route path="/playlists/create/*" element={<PlaylistCreation />} />
         <Route path="/imports" element={<Navigate to="/playlists/create/history" replace />} />
         <Route path="/create-playlist" element={<LegacyCreationRedirect />} />

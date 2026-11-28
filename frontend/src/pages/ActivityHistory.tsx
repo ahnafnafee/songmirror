@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { LuDownload } from 'react-icons/lu'
+import { NavLink, useMatch } from 'react-router-dom'
 
 import { api, errorMessage } from '@/api'
 import { EventFeedList } from '@/components/events/EventFeedList'
 import { Button } from '@/components/ui/Button'
 import { BUTTON_BASE_CLASSES, BUTTON_SIZE_CLASSES, BUTTON_VARIANT_CLASSES } from '@/components/ui/buttonStyles'
+import { useAccounts } from '@/hooks/useAccounts'
 import { t, useTranslation } from '@/i18n'
+import { isListedAccount } from '@/lib/accountCapabilities'
 import { cn } from '@/lib/cn'
 import { formatDateTime } from '@/lib/format'
 import type { Account, AuditEntry, HistoryPage, SyncRun } from '@/types'
@@ -107,38 +110,44 @@ function RunLog({ id, accounts }: { id: number; accounts: Account[] | null }) {
   )
 }
 
-function RunHistory({ accounts }: { accounts: Account[] | null }) {
+function RunHistory() {
+  const { accounts } = useAccounts()
+  const listedAccounts = accounts?.filter(isListedAccount) ?? null
   const [selected, setSelected] = useState<number | null>(null)
   const { query, data, error, setQuery, retry } = useHistoryPage(api.getSyncHistory)
   if (!data) return <LoadMessage error={error && t('Could not load sync history: {{error}}', { error })} retry={retry} />
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {data.runs.length === 0 ? <p className="text-sm text-text-3">{t('No activity yet')}</p> : (
-        <ul className="thin-scrollbar max-h-72 divide-y divide-border overflow-y-auto rounded-card border border-border">
+        <ul className="divide-y divide-border rounded-card border border-border bg-surface">
           {data.runs.map((run) => (
-            <li key={run.id} className="flex min-w-0 items-center gap-2 px-2 py-1.5">
-              <button type="button" aria-pressed={run.id === selected}
-                onClick={() => setSelected(run.id === selected ? null : run.id)}
-                className={cn('min-w-0 flex-1 rounded-control px-2 py-1.5 text-start hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent',
-                  run.id === selected && 'bg-inset')}>
-                <span className="block break-words text-sm font-semibold text-text">{run.job}</span>
-                <span className="block text-xs text-text-2">
-                  {activityTime(run.started_at)}{' · '}{run.execute ? t('Sync') : t('Preview')}{' · '}{STATUS[run.status]}
-                </span>
-              </button>
-              <a href={api.syncRunDownloadUrl(run.id)} download
-                aria-label={t('Download sync log')} title={t('Download sync log')}
-                className={cn(BUTTON_BASE_CLASSES, BUTTON_SIZE_CLASSES.sm, BUTTON_VARIANT_CLASSES.ghost, 'shrink-0')}>
-                <LuDownload className="size-4" aria-hidden="true" />
-                <span className="hidden sm:inline">{t('Download')}</span>
-              </a>
+            <li key={run.id} className="min-w-0 p-2 sm:px-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <button type="button" aria-expanded={run.id === selected}
+                  onClick={() => setSelected(run.id === selected ? null : run.id)}
+                  className={cn('min-w-0 flex-1 rounded-control px-2 py-1.5 text-start hover:bg-inset focus-visible:outline-2 focus-visible:outline-accent',
+                    run.id === selected && 'bg-inset')}>
+                  <span className="block break-words text-sm font-semibold text-text">{run.job}</span>
+                  <span className="block text-xs text-text-2">
+                    {activityTime(run.started_at)}{' · '}{run.execute ? t('Sync') : t('Preview')}{' · '}{STATUS[run.status]}
+                  </span>
+                </button>
+                <a href={api.syncRunDownloadUrl(run.id)} download
+                  aria-label={t('Download sync log')} title={t('Download sync log')}
+                  className={cn(BUTTON_BASE_CLASSES, BUTTON_SIZE_CLASSES.sm, BUTTON_VARIANT_CLASSES.ghost, 'shrink-0')}>
+                  <LuDownload className="size-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">{t('Download')}</span>
+                </a>
+              </div>
+              {run.id === selected && (
+                <div className="mt-2"><RunLog id={run.id} accounts={listedAccounts} /></div>
+              )}
             </li>
           ))}
         </ul>
       )}
       <PageButtons label={t('Sync history')} query={query} page={data} empty={!data.runs.length}
         onPage={(next) => { setSelected(null); setQuery(next) }} />
-      {selected !== null && <RunLog key={selected} id={selected} accounts={accounts} />}
     </div>
   )
 }
@@ -149,7 +158,7 @@ function AuditLog() {
   return (
     <div className="flex flex-col gap-2">
       {data.entries.length === 0 ? <p className="text-sm text-text-3">{t('No activity yet')}</p> : (
-        <ul className="thin-scrollbar max-h-80 divide-y divide-border overflow-y-auto rounded-card border border-border">
+        <ul className="divide-y divide-border rounded-card border border-border bg-surface">
           {data.entries.map((entry) => (
             <li key={entry.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 px-3 py-2">
               <span className="text-sm font-semibold text-text">{RESOURCE[entry.resource]}{' · '}{ACTION[entry.action]}</span>
@@ -163,20 +172,32 @@ function AuditLog() {
   )
 }
 
-export function ActivityHistory({ accounts }: { accounts: Account[] | null }) {
+export default function ActivityHistory() {
   useTranslation()
-  const [audit, setAudit] = useState(false)
+  const showAudit = Boolean(useMatch('/activity/audit'))
+
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant={audit ? 'ghost' : 'secondary'} aria-pressed={!audit} onClick={() => setAudit(false)}>
-          {t('Sync history')}
-        </Button>
-        <Button size="sm" variant={audit ? 'secondary' : 'ghost'} aria-pressed={audit} onClick={() => setAudit(true)}>
-          {t('Audit log')}
-        </Button>
-      </div>
-      {audit ? <AuditLog /> : <RunHistory accounts={accounts} />}
+    <div className="flex min-w-0 flex-col gap-5">
+      <h1 className="text-xl font-bold tracking-tight text-text sm:text-[22px]">{t('Activity history')}</h1>
+      <nav aria-label={t('Activity history')} className="flex flex-wrap gap-5 border-b border-border">
+        {[
+          { to: '/activity', label: t('Sync history') },
+          { to: '/activity/audit', label: t('Audit log') },
+        ].map(({ to, label }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end
+            className={({ isActive }) => cn(
+              '-mb-px inline-flex min-h-11 items-center border-b-2 px-1 text-sm font-medium transition-colors',
+              isActive ? 'border-accent text-accent' : 'border-transparent text-text-3 hover:border-border-strong hover:text-text',
+            )}
+          >
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+      {showAudit ? <AuditLog /> : <RunHistory />}
     </div>
   )
 }
