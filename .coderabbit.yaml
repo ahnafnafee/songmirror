@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  auto_approvals:
+    enabled: false
+  review_progress: false
+  poem: false
+  assess_linked_issues: true
+  related_issues: true
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    drafts: false
+  path_instructions:
+    - path: "songmirror/engine/**"
+      instructions: |
+        Prioritize changes that could lose playlist data, write to the wrong
+        account, or retry a partial write incorrectly. Flag missing coverage
+        for those paths when it would catch a regression.
+    - path: ".github/workflows/**"
+      instructions: |
+        Check token scope, fork safety, and handling of untrusted issue and
+        pull request input.

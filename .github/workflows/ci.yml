@@ -50,6 +50,9 @@ jobs:
           # pnpm store + Playwright browsers are restored/saved as separate,
           # success-gated steps below (see ci-cache-safety rule).
 
+      - name: Test issue automation
+        run: node --test .github/issue-triage.test.cjs
+
       - name: Resolve pnpm store path
         id: pnpm-store
         run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
