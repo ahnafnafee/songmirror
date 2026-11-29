@@ -1,4 +1,7 @@
 const TYPE_LABELS = ['bug', 'enhancement', 'documentation', 'question']
+const STALE_AFTER = 90 * 24 * 60 * 60 * 1000
+const NEVER_TRIAGE = ['duplicate', 'invalid', 'wontfix']
+const STALE_EXEMPT = ['keep-open', 'security', 'good first issue', 'help wanted', 'in progress']
 const SECURITY = /\b(?:vulnerabilit(?:y|ies)|security (?:report|issue|bypass)|CVE-\d{4}|credential (?:leak|exposure))\b/i
 const PROVIDERS = [
   ['Spotify', /\bspotify\b/i], ['Apple Music', /\bapple music\b/i],
@@ -22,6 +25,7 @@ const LABEL_DETAILS = {
   question: { color: 'd876e3', description: 'A question about the project' },
   security: { color: 'b60205', description: 'Potential security issue for a maintainer to review' },
   'needs-triage': { color: 'fbca04', description: 'Issue awaiting an initial maintainer review' },
+  stale: { color: 'ededed', description: 'Open issue with no activity for at least 90 days' },
 }
 const REPLY_MARKER = '<!-- songmirror-triage:diagnostics -->'
 
@@ -64,10 +68,18 @@ function neededDetails(title, body, fields) {
   return requests
 }
 
+function namesOf(issue) {
+  return (issue.labels ?? []).map(label => (typeof label === 'string' ? label : label.name).toLowerCase())
+}
+
+function eligible(issue) {
+  return issue.state !== 'closed' && !issue.locked && !issue.pull_request && issue.user?.type !== 'Bot' &&
+    !namesOf(issue).some(label => NEVER_TRIAGE.includes(label))
+}
+
 function planIssue(issue) {
-  const known = (issue.labels ?? []).map(label => (typeof label === 'string' ? label : label.name).toLowerCase())
-  if (issue.state === 'closed' || issue.locked || issue.pull_request || issue.user?.type === 'Bot' ||
-      known.some(label => ['duplicate', 'invalid', 'wontfix'].includes(label))) return { labels: [], requests: [] }
+  if (!eligible(issue)) return { labels: [], requests: [] }
+  const known = namesOf(issue)
   const title = issue.title ?? ''
   const body = (issue.body ?? '').replace(/<!--[\s\S]*?-->/g, '')
   if (known.includes('security') || SECURITY.test(title) || SECURITY.test(body)) {
@@ -83,6 +95,16 @@ function planIssue(issue) {
     ...AREAS.filter(([, pattern]) => pattern.test(areas)).slice(0, 2).map(([name]) => 'area: ' + name),
   ].filter(name => !known.includes(name.toLowerCase()))
   return { labels, requests: type === 'bug' ? neededDetails(title, body, fields) : [] }
+}
+
+function planMaintenance(issue, now, labels = planIssue(issue).labels) {
+  const updated = Date.parse(issue.updated_at)
+  const known = [...namesOf(issue), ...labels]
+  if (eligible(issue) && !issue.assignees?.length && !issue.milestone &&
+      now - updated >= STALE_AFTER && !known.some(label => label === 'stale' || STALE_EXEMPT.includes(label))) {
+    labels.push('stale')
+  }
+  return labels
 }
 
 async function ensureLabel(issues, repo, name) {
@@ -106,15 +128,61 @@ async function ensureLabel(issues, repo, name) {
   }
 }
 
+async function sweep({ github, context, core }, dryRun) {
+  const issues = github.rest.issues
+  const repo = context.repo
+  const now = Date.now()
+  const seen = new Set()
+  let changed = 0
+  // Sort by creation so label updates cannot move issues between pages.
+  for await (const { data } of github.paginate.iterator(issues.listForRepo, {
+    ...repo, state: 'open', sort: 'created', direction: 'asc', per_page: 100,
+  })) {
+    for (const issue of data) {
+      if (seen.has(issue.number)) continue
+      seen.add(issue.number)
+      let labels = planMaintenance(issue, now)
+      if (!labels.length) continue
+      if (!dryRun) {
+        const issueParams = { ...repo, issue_number: issue.number }
+        const { data: current } = await issues.get(issueParams)
+        labels = planMaintenance(current, now)
+        if (!labels.length) continue
+        for (const name of labels) await ensureLabel(issues, repo, name)
+        await issues.addLabels({ ...issueParams, labels })
+      }
+      changed += 1
+      core.info(`#${issue.number} ${dryRun ? 'would add' : 'added'}: ${labels.join(', ')}`)
+    }
+  }
+  core.info(`${changed} issue(s) ${dryRun ? 'would change' : 'updated'}`)
+}
+
 async function handle({ github, context, core }) {
   const manual = context.eventName === 'workflow_dispatch'
-  const issueNumber = Number(manual ? context.payload.inputs?.issue_number : context.payload.issue?.number)
+  const dryRun = manual && context.payload.inputs?.dry_run !== 'false'
+  const issueNumber = Number(manual ? context.payload.inputs?.issue_number ?? 0 : context.payload.issue?.number)
+  if (context.eventName === 'schedule' || (manual && issueNumber === 0)) {
+    return sweep({ github, context, core }, dryRun)
+  }
   if (!Number.isSafeInteger(issueNumber) || issueNumber < 1) throw new Error('Expected a positive issue number')
   const issueParams = { ...context.repo, issue_number: issueNumber }
   const issues = github.rest.issues
+  const comment = context.eventName === 'issue_comment'
+  if (comment && (context.payload.issue?.pull_request || context.payload.comment?.user?.type === 'Bot')) return
   const { data: issue } = await issues.get(issueParams)
+  if (!manual && context.payload.sender?.type !== 'Bot' && issue.state === 'open' && !issue.pull_request &&
+      namesOf(issue).includes('stale')) {
+    try {
+      await issues.removeLabel({ ...issueParams, name: 'stale' })
+    } catch (error) {
+      if (error.status !== 404) throw error
+    }
+  }
+  if (comment) return
   const { labels, requests } = planIssue(issue)
-  if (manual && context.payload.inputs?.dry_run !== 'false') {
+  if (manual) planMaintenance(issue, Date.now(), labels)
+  if (dryRun) {
     core.info(JSON.stringify({ issue: issueNumber, labels, requests }, null, 2))
     return
   }
@@ -136,4 +204,4 @@ async function handle({ github, context, core }) {
   })
 }
 
-module.exports = { planIssue, handle }
+module.exports = { planIssue, planMaintenance, handle }
