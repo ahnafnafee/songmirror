@@ -1971,37 +1971,47 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
     # another. Apply only unambiguous, retired, provider-proven transitions from
     # trusted reads. Persist the repaired baseline and newly learned identities
     # atomically, after every provider read has succeeded.
-    baseline_repairs = {}
+    retired_by_source = {}
+    related = {}
     for src, changes in rebindings.items():
         if src in collapsed:
             continue
-        current = cur[src]
-        ambiguous = {
-            old: news for old, news in changes.items()
-            if len(news) > 1 and old in prev.get(src, set()) and old not in current
-        }
-        if ambiguous:
-            # Several unchanged physical entries claiming different new hard
-            # identities for one retired baseline id is an identity split, not
-            # proof that the user deleted OLD. Treat this source as untrusted for
-            # the pass: otherwise +A/+B/-OLD would propagate destructively.
-            collapsed.add(src)
-            read_anomalies += len(ambiguous)
+        retired = {old: news for old, news in changes.items()
+                   if old in prev.get(src, set()) and old not in cur[src]}
+        retired_by_source[src] = retired
+        for old, news in retired.items():
+            related.setdefault(old, set()).update(news)
+            for cid in news:
+                related.setdefault(cid, set()).add(old)
+        splits = [old for old, news in retired.items() if len(news) > 1]
+        if splits:
+            conflicting_cids.update(splits)
+            read_anomalies += len(splits)
             diagnostics.append({
                 "category": "ambiguous_identity", "playlist": name,
-                "provider": peer_names.get(src, src), "count": len(ambiguous),
-                "evidence": "one retired identity split into multiple provider-proven identities; changes ignored",
+                "provider": peer_names.get(src, src), "count": len(splits),
+                "evidence": "a retired identity has multiple current recordings; their membership is held",
             })
-            choices = sum(len(news) for news in ambiguous.values())
+            choices = sum(len(retired[old]) for old in splits)
             log_warn(
-                f"{name}: {src} exposed {len(ambiguous)} ambiguous stable identity split(s) "
-                f"across {choices} candidates — ignoring its changes this pass",
+                f"{name}: {src} exposed {len(splits)} ambiguous stable identity split(s) "
+                f"across {choices} candidates - holding the affected recordings",
                 tag="sync",
             )
-            continue
-        remap = {old: next(iter(news)) for old, news in changes.items()
-                 if len(news) == 1 and old in prev.get(src, set()) and old not in current
-                 and old not in conflicting_cids and not (news & conflicting_cids)}
+
+    # Resolve the affected IDs across all peers before applying any repairs.
+    # A transition on another peer can share an endpoint with a split.
+    pending = list(conflicting_cids)
+    while pending:
+        for cid in related.get(pending.pop(), ()):
+            if cid not in conflicting_cids:
+                conflicting_cids.add(cid)
+                pending.append(cid)
+
+    baseline_repairs = {}
+    for src, retired in retired_by_source.items():
+        remap = {old: next(iter(news)) for old, news in retired.items()
+                 if old not in conflicting_cids}
         if remap:
             prev[src] = {remap.get(cid, cid) for cid in prev[src]}
             baseline_repairs[src] = prev[src]
@@ -2019,7 +2029,8 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                       "playlist": name, "provider": src},
             )
     if execute:
-        trusted_learning = {src: mapping for src, mapping in learned_identities.items()
+        trusted_learning = {src: {tid: cid for tid, cid in mapping.items() if cid not in conflicting_cids}
+                            for src, mapping in learned_identities.items()
                             if src not in collapsed}
         if baseline_repairs or trusted_learning:
             archive.set_reconcile_identities(

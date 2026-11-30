@@ -1875,10 +1875,12 @@ def test_stable_physical_hard_rebinding_does_not_emit_a_removal(tmp_path):
     conn.close()
 
 
-def test_ambiguous_stable_identity_split_holds_the_entire_source_delta(tmp_path):
+@pytest.mark.parametrize("overlapping_repair", [False, True])
+@pytest.mark.parametrize("reverse_order", [False, True])
+def test_ambiguous_stable_identity_split_preserves_disputed_membership_and_bindings(tmp_path, overlapping_repair, reverse_order):
     # Two unchanged provider entries can historically share one canonical id,
     # then later expose different provider-proven ids. That is not enough
-    # evidence to interpret OLD as a user deletion: fail closed instead of
+    # evidence to interpret OLD as a user deletion: hold the disputed identities instead of
     # propagating +A/+B/-OLD to every established peer.
     conn = archive.connect(str(tmp_path / "ambiguous-rebinding.db"))
     for src in ("spotify", "tidal"):
@@ -1901,7 +1903,13 @@ def test_ambiguous_stable_identity_split_holds_the_entire_source_delta(tmp_path)
             "artist": "Artist", "duration_ms": 240_000, "isrc": "B", "added_at": "2020",
         },
     ], lambda norm: f"tidal-{norm['isrc']}")
-    peers = [spotify, tidal]
+    # A second peer may independently update a stable recording to one of
+    # the split candidates. Its old binding must survive in either peer order.
+    if overlapping_repair:
+        archive.set_playlist_state(conn, "mix", "spotify", {"i:PRIOR"})
+        archive.set_identities(conn, "spotify", {"spotify-old": "i:PRIOR"})
+        spotify._tracks[0]["isrc"] = "A"
+    peers = [tidal, spotify] if reverse_order else [spotify, tidal]
 
     stats = reconcile(peers, "Mix", {p.source: {"id": p.source} for p in peers},
                       _caches(*(p.source for p in peers)), conn,
@@ -1911,7 +1919,10 @@ def test_ambiguous_stable_identity_split_holds_the_entire_source_delta(tmp_path)
     assert stats["added"] == 0 and stats["removed"] == 0
     assert spotify.added == [] and spotify.removed == []
     assert tidal.added == [] and tidal.removed == []
-    assert archive.get_playlist_state(conn, "mix", "spotify") == {"i:OLD"}
+    spotify_baseline = "i:PRIOR" if overlapping_repair else "i:OLD"
+    assert archive.get_playlist_state(conn, "mix", "spotify") == {spotify_baseline}
+    if overlapping_repair:
+        assert archive.get_identities(conn, "spotify", ["spotify-old"]) == {"spotify-old": "i:PRIOR"}
     assert archive.get_playlist_state(conn, "mix", "tidal") == {"i:OLD"}
     assert archive.get_identities(conn, "tidal", ["tidal-one", "tidal-two"]) == {
         "tidal-one": "i:OLD", "tidal-two": "i:OLD"}

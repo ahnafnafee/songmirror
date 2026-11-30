@@ -1055,7 +1055,7 @@
   "The playlist kept its name but received a new provider ID. SongMirror discarded that side’s stale baseline and rebuilt it from the replacement instead of treating the smaller read as a deletion.": "プレイリストはその名前を維持しましたが、新しいプロバイダー ID を受け取りました。 SongMirror は、小さい読み取りを削除として扱うのではなく、その側の古いベースラインを破棄し、置換から再構築しました。",
   "the provider": "プロバイダー",
   "The provider returned a repeated playlist cursor": "プロバイダーが繰り返しプレイリスト カーソルを返しました",
-  "The read was incomplete or one old identity split ambiguously. Its apparent removals were excluded from the merge, no baseline advanced, and the next pass will read the provider again.": "読み取りが不完全か、1 つの古い ID があいまいに分割されました。明らかな削除はマージから除外され、ベースラインは進められず、次のパスでプロバイダーが再度読み取られます。",
+  "SongMirror skips changes from an incomplete read. When a recording’s identity is uncertain, it holds changes to the affected recordings and checks again on the next sync.": "SongMirror は読み取りが不完全な場合、その変更をスキップします。録音を特定できない場合は、該当する録音の変更を保留し、次回の同期で再確認します。",
   "The rest of the pass finished. These were left exactly as they were and are retried next pass.": "残りのパスは終了しました。これらはそのまま残されており、次のパスで再試行されます。",
   "The same source-local absence appeared in two consecutive complete reads, so it is now a removal candidate—not an identity repair. It still was not deleted because removal mirroring is off or the cap held it.": "同じソースローカルの不在が 2 つの連続した完全読み取りで出現したため、現在は ID 修復ではなく削除候補になっています。削除ミラーリングがオフになっているか、キャップが保持しているため、まだ削除されていません。",
   "The server returned invalid {{providerId}} playlist data.": "サーバーは無効な {{providerId}} プレイリスト データを返しました。",

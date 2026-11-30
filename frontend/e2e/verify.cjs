@@ -240,7 +240,7 @@ function syncStatusFixture(syncsData) {
         },
         {
           name: 'Apple Music', added: 3, removed: 0, missing: 2, held: 1, deferred: 0, created: 1, skipped: 0,
-          removals_skipped: 3, unconfirmed_absences: 2, confirmed_absences: 1, read_anomalies: 1,
+          removals_skipped: 3, unconfirmed_absences: 2, confirmed_absences: 1, read_anomalies: 2,
           held_removals: [
             { target: 'Apple Music', playlist: 'Road Trip 2025', track: 'First Read Only', artist: 'Signal', reason: 'awaiting confirmation', category: 'unconfirmed_absence', source: 'Qobuz', evidence: 'one trusted snapshot; two are required' },
             { target: 'Apple Music', playlist: 'Road Trip 2025', track: 'Second First Read', artist: 'Signal', reason: 'awaiting confirmation', category: 'unconfirmed_absence', source: 'Qobuz', evidence: 'one trusted snapshot; two are required' },
@@ -250,6 +250,7 @@ function syncStatusFixture(syncsData) {
             { category: 'uncertain_match', playlist: 'Road Trip 2025', provider: 'Apple Music', count: 1, evidence: 'kept "Enemy (From Arcane)" — Imagine Dragons; unresolved source track "Enemy (with JID) - from Arcane" — Imagine Dragons' },
             { category: 'unconfirmed_absence', playlist: 'Road Trip 2025', provider: 'Qobuz', count: 2, evidence: 'missing from one trusted snapshot; a second trusted snapshot is required' },
             { category: 'incomplete_read', playlist: 'Some Old Mix', provider: 'YouTube Music', count: 1, evidence: 'read 8 of 10 baseline identities; changes ignored' },
+            { category: 'ambiguous_identity', playlist: 'Liked Songs', provider: 'Spotify', count: 1, evidence: 'a retired identity has multiple current recordings; their membership is held' },
             { category: 'confirmed_absence', playlist: 'Road Trip 2025', provider: 'Qobuz', count: 1, evidence: 'missing from two consecutive trusted snapshots on this provider' },
             { category: 'confirmed_removal_disabled', playlist: 'Road Trip 2025', provider: 'Apple Music', count: 1, evidence: 'the absence was confirmed, but removal mirroring is disabled' },
           ],
@@ -2009,7 +2010,8 @@ async function main() {
         && needsLookText.includes('Enemy (From Arcane)')
         && needsLookText.includes('Enemy (with JID) - from Arcane')
       const firstReadExplained = needsLookText.includes('2 playlist absences awaiting verification') && needsLookText.includes('not treated as a deletion')
-      const anomalyExplained = needsLookText.includes('1 provider read signal rejected as unsafe') && needsLookText.includes('changes ignored')
+      const anomalyExplained = needsLookText.includes('2 provider read signals rejected as unsafe')
+        && needsLookText.includes('changes ignored') && needsLookText.includes('their membership is held')
       const confirmedExplained = needsLookText.includes('1 confirmed removal candidate kept') && needsLookText.includes('two consecutive complete reads')
       const deferredExplained = needsLookText.includes('3 additions deferred by the cap') && needsLookText.includes('YouTube Music: 3 waiting')
       const identityNotWarning = !needsLookText.includes('identity migrations need attention')

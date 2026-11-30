@@ -1055,7 +1055,7 @@
   "The playlist kept its name but received a new provider ID. SongMirror discarded that side’s stale baseline and rebuilt it from the replacement instead of treating the smaller read as a deletion.": "재생 목록은 이름을 유지했지만 새로운 공급자 ID를 받았습니다. SongMirror는 해당 쪽의 오래된 기준을 폐기하고 더 작은 읽기를 삭제로 처리하는 대신 교체에서 다시 작성했습니다.",
   "the provider": "제공자",
   "The provider returned a repeated playlist cursor": "공급자가 반복 재생 목록 커서를 반환했습니다.",
-  "The read was incomplete or one old identity split ambiguously. Its apparent removals were excluded from the merge, no baseline advanced, and the next pass will read the provider again.": "읽기가 불완전했거나 하나의 오래된 ID가 모호하게 분할되었습니다. 명백한 제거는 병합에서 제외되었으며 기준선이 고급화되지 않았으며 다음 단계에서는 공급자를 다시 읽습니다.",
+  "SongMirror skips changes from an incomplete read. When a recording’s identity is uncertain, it holds changes to the affected recordings and checks again on the next sync.": "SongMirror는 불완전하게 읽은 데이터의 변경 사항을 건너뜁니다. 녹음을 확실히 식별할 수 없으면 해당 녹음의 변경 사항을 보류하고 다음 동기화 때 다시 확인합니다.",
   "The rest of the pass finished. These were left exactly as they were and are retried next pass.": "나머지 패스가 끝났습니다. 이것들은 그대로 남아 있었고 다음 패스에서 재시도되었습니다.",
   "The same source-local absence appeared in two consecutive complete reads, so it is now a removal candidate—not an identity repair. It still was not deleted because removal mirroring is off or the cap held it.": "동일한 소스-로컬 부재가 두 번의 연속 전체 읽기에서 나타났으므로 이제 ID 복구가 아닌 제거 후보입니다. 제거 미러링이 꺼져 있거나 캡이 고정되어 있기 때문에 여전히 삭제되지 않았습니다.",
   "The server returned invalid {{providerId}} playlist data.": "서버가 잘못된 {{providerId}} 재생 목록 데이터를 반환했습니다.",

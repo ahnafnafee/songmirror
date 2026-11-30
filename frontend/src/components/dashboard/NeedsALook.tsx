@@ -218,7 +218,7 @@ function buildItems(accounts: Account[] | null, status: SyncStatus | null): Need
       icon: LuCircleAlert,
       title: t("{{count, number}} provider read signal rejected as unsafe", { count: readAnomalyTotal, defaultValue_one: "{{count, number}} provider read signal rejected as unsafe", defaultValue_other: "{{count, number}} provider read signals rejected as unsafe" }),
       description:
-        t("The read was incomplete or one old identity split ambiguously. Its apparent removals were excluded from the merge, no baseline advanced, and the next pass will read the provider again."),
+        t("SongMirror skips changes from an incomplete read. When a recording’s identity is uncertain, it holds changes to the affected recordings and checks again on the next sync."),
       details: diagnosticDetails(readAnomalyRows),
     })
   }
