@@ -1929,6 +1929,32 @@ def test_ambiguous_stable_identity_split_preserves_disputed_membership_and_bindi
     conn.close()
 
 
+def test_split_holds_transitions_through_a_still_current_identity(tmp_path):
+    def track(tid, isrc):
+        return {"id": tid, "name": f"Recording {isrc}", "artists": ["Artist"],
+                "duration_ms": 180_000, "isrc": isrc}
+
+    conn = archive.connect(str(tmp_path / "split-chain.db"))
+    spotify = _ManyPeer("spotify", [track("x", "A"), track("y", "B"), track("z", "C"),
+                                    track("other", "E")], lambda norm: norm["isrc"])
+    tidal = _ManyPeer("tidal", [track("old", "O"), track("a", "A"), track("e", "E")],
+                      lambda norm: norm["isrc"])
+    archive.set_identities(conn, "spotify", {"x": "i:O", "y": "i:O", "z": "i:A", "other": "i:D"})
+    archive.set_playlist_state(conn, "mix", "spotify", {"i:O", "i:A", "i:D"})
+    archive.set_playlist_state(conn, "mix", "tidal", {"i:O", "i:A", "i:E"})
+
+    # x now supplies A, so A is still present even though z moved from A to C.
+    for _ in range(2):
+        stats = reconcile([spotify, tidal], "Mix", {"spotify": {"id": "s"}, "tidal": {"id": "t"}},
+                          _caches("spotify", "tidal"), conn, execute=True, max_removals=25, max_adds=200)
+        assert tidal.added == []
+        assert stats["added"] == stats["removed"] == 0
+        assert archive.get_identities(conn, "spotify", ["x", "y", "z", "other"]) == {
+            "x": "i:O", "y": "i:O", "z": "i:A", "other": "i:E"}
+        assert archive.get_playlist_state(conn, "mix", "spotify") == {"i:O", "i:A", "i:E"}
+    conn.close()
+
+
 def test_stable_rebinding_history_repairs_every_playlist_containing_the_track(tmp_path):
     # Track identity is global by provider track id, while removal baselines are
     # playlist-scoped. Repairing the first playlist must not consume OLD -> NEW

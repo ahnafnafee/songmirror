@@ -1979,7 +1979,9 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
         retired = {old: news for old, news in changes.items()
                    if old in prev.get(src, set()) and old not in cur[src]}
         retired_by_source[src] = retired
-        for old, news in retired.items():
+        # Another track can still supply the old ID after this track changes.
+        # That transition connects conflicts even though it cannot repair a baseline.
+        for old, news in changes.items():
             related.setdefault(old, set()).update(news)
             for cid in news:
                 related.setdefault(cid, set()).add(old)
