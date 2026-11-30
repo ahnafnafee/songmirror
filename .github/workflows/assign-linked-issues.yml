@@ -1,4 +1,4 @@
-name: Assign linked issues
+name: Assign PR author to pull request and linked issues
 
 on:
   pull_request_target:
@@ -6,6 +6,7 @@ on:
 
 permissions:
   issues: write
+  pull-requests: write
 
 jobs:
   assign:
@@ -17,9 +18,30 @@ jobs:
         with:
           script: |
             const { owner, repo } = context.repo
-            const { title, body, user } = context.payload.pull_request
+            const { number, title, body, user, assignees } = context.payload.pull_request
             const assignee = user.login
             const repository = `${owner}/${repo}`
+
+            async function assign(issue_number) {
+              try {
+                const { data: updated } = await github.rest.issues.addAssignees({
+                  owner, repo, issue_number,
+                  assignees: [assignee],
+                })
+                if (updated.assignees.some(({ login }) => login === assignee)) {
+                  core.info(`Assigned #${issue_number} to @${assignee}`)
+                } else {
+                  core.warning(`GitHub did not assign #${issue_number} to @${assignee}`)
+                }
+              } catch (error) {
+                if (error.status !== 422) throw error
+                core.warning(`GitHub rejected the assignment of #${issue_number} to @${assignee}`)
+              }
+            }
+
+            if (!assignees.some(({ login }) => login === assignee)) {
+              await assign(number)
+            }
 
             // Use GitHub's autolinks, which also exclude code examples and HTML comments.
             const { data: html } = await github.rest.markdown.render({
@@ -51,18 +73,5 @@ jobs:
               if (issue.state !== 'open' || issue.pull_request ||
                   issue.assignees.some(({ login }) => login === assignee)) continue
 
-              try {
-                const { data: updated } = await github.rest.issues.addAssignees({
-                  ...params,
-                  assignees: [assignee],
-                })
-                if (updated.assignees.some(({ login }) => login === assignee)) {
-                  core.info(`Assigned #${issue_number} to @${assignee}`)
-                } else {
-                  core.warning(`GitHub did not assign #${issue_number} to @${assignee}`)
-                }
-              } catch (error) {
-                if (error.status !== 422) throw error
-                core.warning(`GitHub rejected the assignment of #${issue_number} to @${assignee}`)
-              }
+              await assign(issue_number)
             }
