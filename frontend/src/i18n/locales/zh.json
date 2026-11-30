@@ -1055,7 +1055,7 @@
   "The playlist kept its name but received a new provider ID. SongMirror discarded that side’s stale baseline and rebuilt it from the replacement instead of treating the smaller read as a deletion.": "播放列表保留其名称，但收到了新的提供商 ID。 SongMirror 丢弃了该侧的陈旧基线并从替换中重建它，而不是将较小的读取视为删除。",
   "the provider": "提供商",
   "The provider returned a repeated playlist cursor": "提供商返回了重复的播放列表光标",
-  "The read was incomplete or one old identity split ambiguously. Its apparent removals were excluded from the merge, no baseline advanced, and the next pass will read the provider again.": "读取不完整或一个旧身份分裂不明确。其明显的删除被排除在合并之外，没有推进基线，下一次将再次读取提供程序。",
+  "SongMirror skips changes from an incomplete read. When a recording’s identity is uncertain, it holds changes to the affected recordings and checks again on the next sync.": "SongMirror 会跳过从不完整的读取结果中发现的更改。如果无法确定录音的身份，它会暂缓对相关录音的更改，并在下次同步时重新检查。",
   "The rest of the pass finished. These were left exactly as they were and are retried next pass.": "通行证的其余部分已完成。这些完全保持原样，并在下一次重试。",
   "The same source-local absence appeared in two consecutive complete reads, so it is now a removal candidate—not an identity repair. It still was not deleted because removal mirroring is off or the cap held it.": "在两次连续的完整读取中出现了相同的源本地缺失，因此它现在是删除候选者，而不是身份修复。它仍然没有被删除，因为删除镜像已关闭或上限将其保留。",
   "The server returned invalid {{providerId}} playlist data.": "服务器返回无效的 {{providerId}} 播放列表数据。",

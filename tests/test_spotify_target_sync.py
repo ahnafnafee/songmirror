@@ -1,5 +1,6 @@
 """Sync against Spotify's real playlist target with provider requests stubbed."""
 
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -13,7 +14,8 @@ from songmirror.engine.targets.spotify_target import SpotifyTarget
 from songmirror.engine.targets.tidal import TidalTarget
 
 
-def test_tidal_and_spotify_adapters_sync_same_name_playlist_in_both_directions(tmp_path, monkeypatch):
+@pytest.fixture
+def spotify_tidal_sync(tmp_path, monkeypatch):
     recordings = {
         "1": ("Morning Light", "USAAA2600001", "0123456789abcdefghijkl"),
         "2": ("Midnight Drive", "USAAA2600002", "0123456789abcdefghijkm"),
@@ -39,12 +41,17 @@ def test_tidal_and_spotify_adapters_sync_same_name_playlist_in_both_directions(t
 
     def spotify_add(playlist_id, track_ids):
         assert playlist_id == spotify_playlist["id"]
+        spotify_like(track_ids)
+
+    def spotify_like(track_ids):
         spotify_writes.extend(track_ids)
         spotify_members.extend(key for key, row in recordings.items() if row[2] in track_ids)
 
+    tidal_isrcs = {}
+
     def tidal_track(key):
         return {"type": "tracks", "id": key,
-                "attributes": {"title": recordings[key][0], "isrc": recordings[key][1], "duration": "PT3M"},
+                "attributes": {"title": recordings[key][0], "isrc": tidal_isrcs.get(key, recordings[key][1]), "duration": "PT3M"},
                 "relationships": {"artists": {"data": [{"type": "artists", "id": "artist"}]}}}
 
     def tidal_pages(path, params, **_kwargs):
@@ -53,16 +60,16 @@ def test_tidal_and_spotify_adapters_sync_same_name_playlist_in_both_directions(t
             yield {"data": [tidal_playlist]}
         elif path == "tracks":
             isrcs = params["filter[isrc]"].split(",")
-            yield {"data": [tidal_track(key) for key, row in recordings.items() if row[1] in isrcs],
+            yield {"data": [tidal_track(key) for key, row in recordings.items() if tidal_isrcs.get(key, row[1]) in isrcs],
                    "included": [artist]}
         else:
-            assert path == "playlists/tidal-mix/relationships/items"
+            assert path == resource_path()
             yield {"data": [{"type": "tracks", "id": key, "meta": {
                 "itemId": f"entry-{key}", "addedAt": f"2026-11-0{key}T00:00:00Z",
             }} for key in tidal_members], "included": [artist, *(tidal_track(key) for key in tidal_members)]}
 
     def tidal_request(method, path, *, json_body):
-        assert method == "POST" and path == "playlists/tidal-mix/relationships/items"
+        assert method == "POST" and path == resource_path()
         keys = [item["id"] for item in json_body["data"]]
         tidal_writes.extend(keys)
         tidal_members.extend(keys)
@@ -74,12 +81,16 @@ def test_tidal_and_spotify_adapters_sync_same_name_playlist_in_both_directions(t
     monkeypatch.setattr(spotify_cookie, "playlist_tracks", spotify_tracks)
     monkeypatch.setattr(spotify_cookie, "search_tracks", spotify_search)
     monkeypatch.setattr(spotify_cookie, "add", spotify_add)
+    monkeypatch.setattr(spotify_cookie, "favorite_tracks", lambda: spotify_tracks(None))
+    monkeypatch.setattr(spotify_cookie, "add_favorite_tracks", spotify_like)
+    monkeypatch.setattr(spotify_cookie, "remove_favorite_track", lambda *_: pytest.fail("unexpected unlike"))
     monkeypatch.setattr("songmirror.engine.targets.spotify_target.polite_sleep", lambda *_: None)
     monkeypatch.setattr("songmirror.engine.targets.tidal.polite_sleep", lambda *_: None)
 
     spotify_target = SpotifyTarget(None, str(tmp_path / "spotify.json"), sync_peer=True)
     tidal_target = TidalTarget.__new__(TidalTarget)
     tidal_target.country = "US"
+    tidal_target._token_scopes = {"r_usr", "w_usr"}
     tidal_target.cache_file = str(tmp_path / "tidal.json")
     tidal_target._pages = tidal_pages
     tidal_target._request = tidal_request
@@ -89,14 +100,61 @@ def test_tidal_and_spotify_adapters_sync_same_name_playlist_in_both_directions(t
     opts.song_cache_file = str(tmp_path / "songs.db")
     opts.download_dir = ""
 
-    assert runner.run_pass(opts)["per_target"][0]["added"] == 0
-    tidal_members.append("2")
-    assert runner.run_pass(opts)["per_target"][0]["added"] == 1
-    spotify_members.append("3")
-    assert runner.run_pass(opts)["per_target"][0]["added"] == 1
-    assert runner.run_pass(opts)["per_target"][0]["added"] == 0
-    assert spotify_writes == [recordings["2"][2]]
-    assert tidal_writes == ["3"]
+    def resource_path():
+        if opts.liked_tracks:
+            return "userCollectionTracks/me/relationships/items"
+        return "playlists/tidal-mix/relationships/items"
+
+    return SimpleNamespace(
+        opts=opts, recordings=recordings, tidal_isrcs=tidal_isrcs,
+        spotify_members=spotify_members, tidal_members=tidal_members,
+        spotify_writes=spotify_writes, tidal_writes=tidal_writes,
+    )
+
+
+def test_tidal_and_spotify_adapters_sync_same_name_playlist_in_both_directions(spotify_tidal_sync):
+    sync = spotify_tidal_sync
+    assert runner.run_pass(sync.opts)["per_target"][0]["added"] == 0
+    sync.tidal_members.append("2")
+    assert runner.run_pass(sync.opts)["per_target"][0]["added"] == 1
+    sync.spotify_members.append("3")
+    assert runner.run_pass(sync.opts)["per_target"][0]["added"] == 1
+    assert runner.run_pass(sync.opts)["per_target"][0]["added"] == 0
+    assert sync.spotify_writes == [sync.recordings["2"][2]]
+    assert sync.tidal_writes == ["3"]
+
+
+def test_split_spotify_identity_allows_unrelated_native_likes_to_converge(spotify_tidal_sync):
+    sync = spotify_tidal_sync
+    sync.opts.playlists = ""
+    sync.opts.sync_playlists = False
+    sync.opts.liked_tracks = True
+    sync.opts.liked_routes = {"tidal": {"kind": "native"}}
+    # Two Spotify releases previously shared the identity that TIDAL still reports.
+    original = sync.recordings["1"]
+    sync.recordings["4"] = ("Alternate Release", original[1], "0123456789abcdefghijko")
+    sync.spotify_members.append("4")
+    assert runner.run_pass(sync.opts)["per_target"][0]["added"] == 0
+    sync.recordings["1"] = (original[0], "USAAA2600011", original[2])
+    sync.recordings["4"] = ("Alternate Release", "USAAA2600014", sync.recordings["4"][2])
+    # TIDAL retains the historical recording under its own stable catalog ID.
+    sync.tidal_isrcs["1"] = original[1]
+    sync.tidal_members.append("2")
+    sync.spotify_members.append("3")
+
+    sync.opts.execute = False
+    assert runner.run_pass(sync.opts)["per_target"][0]["added"] == 2
+    assert sync.spotify_writes == sync.tidal_writes == []
+    sync.opts.execute = True
+    runs = [runner.run_pass(sync.opts)["per_target"][0] for _ in range(2)]
+    assert [row["added"] for row in runs] == [2, 0]
+    assert all(row["failed"] == row["removed"] == 0 for row in runs)
+    assert all(any(detail["category"] == "ambiguous_identity"
+                   for detail in row["change_diagnostics"]) for row in runs)
+    assert sync.spotify_writes == [sync.recordings["2"][2]]
+    assert sync.tidal_writes == ["3"]
+    assert sorted(sync.spotify_members) == ["1", "2", "3", "4"]
+    assert sorted(sync.tidal_members) == ["1", "2", "3"]
 
 
 @pytest.mark.parametrize("execute", [False, True], ids=["preview", "execute"])

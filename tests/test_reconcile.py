@@ -1875,10 +1875,12 @@ def test_stable_physical_hard_rebinding_does_not_emit_a_removal(tmp_path):
     conn.close()
 
 
-def test_ambiguous_stable_identity_split_holds_the_entire_source_delta(tmp_path):
+@pytest.mark.parametrize("overlapping_repair", [False, True])
+@pytest.mark.parametrize("reverse_order", [False, True])
+def test_ambiguous_stable_identity_split_preserves_disputed_membership_and_bindings(tmp_path, overlapping_repair, reverse_order):
     # Two unchanged provider entries can historically share one canonical id,
     # then later expose different provider-proven ids. That is not enough
-    # evidence to interpret OLD as a user deletion: fail closed instead of
+    # evidence to interpret OLD as a user deletion: hold the disputed identities instead of
     # propagating +A/+B/-OLD to every established peer.
     conn = archive.connect(str(tmp_path / "ambiguous-rebinding.db"))
     for src in ("spotify", "tidal"):
@@ -1901,7 +1903,13 @@ def test_ambiguous_stable_identity_split_holds_the_entire_source_delta(tmp_path)
             "artist": "Artist", "duration_ms": 240_000, "isrc": "B", "added_at": "2020",
         },
     ], lambda norm: f"tidal-{norm['isrc']}")
-    peers = [spotify, tidal]
+    # A second peer may independently update a stable recording to one of
+    # the split candidates. Its old binding must survive in either peer order.
+    if overlapping_repair:
+        archive.set_playlist_state(conn, "mix", "spotify", {"i:PRIOR"})
+        archive.set_identities(conn, "spotify", {"spotify-old": "i:PRIOR"})
+        spotify._tracks[0]["isrc"] = "A"
+    peers = [tidal, spotify] if reverse_order else [spotify, tidal]
 
     stats = reconcile(peers, "Mix", {p.source: {"id": p.source} for p in peers},
                       _caches(*(p.source for p in peers)), conn,
@@ -1911,10 +1919,39 @@ def test_ambiguous_stable_identity_split_holds_the_entire_source_delta(tmp_path)
     assert stats["added"] == 0 and stats["removed"] == 0
     assert spotify.added == [] and spotify.removed == []
     assert tidal.added == [] and tidal.removed == []
-    assert archive.get_playlist_state(conn, "mix", "spotify") == {"i:OLD"}
+    spotify_baseline = "i:PRIOR" if overlapping_repair else "i:OLD"
+    assert archive.get_playlist_state(conn, "mix", "spotify") == {spotify_baseline}
+    if overlapping_repair:
+        assert archive.get_identities(conn, "spotify", ["spotify-old"]) == {"spotify-old": "i:PRIOR"}
     assert archive.get_playlist_state(conn, "mix", "tidal") == {"i:OLD"}
     assert archive.get_identities(conn, "tidal", ["tidal-one", "tidal-two"]) == {
         "tidal-one": "i:OLD", "tidal-two": "i:OLD"}
+    conn.close()
+
+
+def test_split_holds_transitions_through_a_still_current_identity(tmp_path):
+    def track(tid, isrc):
+        return {"id": tid, "name": f"Recording {isrc}", "artists": ["Artist"],
+                "duration_ms": 180_000, "isrc": isrc}
+
+    conn = archive.connect(str(tmp_path / "split-chain.db"))
+    spotify = _ManyPeer("spotify", [track("x", "A"), track("y", "B"), track("z", "C"),
+                                    track("other", "E")], lambda norm: norm["isrc"])
+    tidal = _ManyPeer("tidal", [track("old", "O"), track("a", "A"), track("e", "E")],
+                      lambda norm: norm["isrc"])
+    archive.set_identities(conn, "spotify", {"x": "i:O", "y": "i:O", "z": "i:A", "other": "i:D"})
+    archive.set_playlist_state(conn, "mix", "spotify", {"i:O", "i:A", "i:D"})
+    archive.set_playlist_state(conn, "mix", "tidal", {"i:O", "i:A", "i:E"})
+
+    # x now supplies A, so A is still present even though z moved from A to C.
+    for _ in range(2):
+        stats = reconcile([spotify, tidal], "Mix", {"spotify": {"id": "s"}, "tidal": {"id": "t"}},
+                          _caches("spotify", "tidal"), conn, execute=True, max_removals=25, max_adds=200)
+        assert tidal.added == []
+        assert stats["added"] == stats["removed"] == 0
+        assert archive.get_identities(conn, "spotify", ["x", "y", "z", "other"]) == {
+            "x": "i:O", "y": "i:O", "z": "i:A", "other": "i:E"}
+        assert archive.get_playlist_state(conn, "mix", "spotify") == {"i:O", "i:A", "i:E"}
     conn.close()
 
 
