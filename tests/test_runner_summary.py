@@ -2401,3 +2401,82 @@ def test_failure_detail_is_bounded_but_the_count_is_not():
         runner._collect_failure(counts, dest, f"p{i}", RuntimeError("nope"))
     assert counts["failed"] == runner.FAILURE_DETAIL + 5   # total is never truncated
     assert len(dest) == runner.FAILURE_DETAIL
+
+
+def _apple_playlist_with_failing_delete():
+    """A real Apple adapter whose I/O models the library-song semantics.
+
+    Copies of one song share a library relationship id, so Apple's DELETE takes
+    every copy. Here that DELETE keeps failing, as Apple's tracks-DELETE does
+    with HTTP 500 and dropped connections. Apple accepts the recovered track,
+    but its release is delisted: the entry reads back without playParams and
+    with the full credit line, so it has no catalog id to match.
+    """
+    from songmirror.engine.targets.apple import AppleMusicTarget, _normalized_playlist_track
+    from songmirror.engine.targets.base import TargetTransientError
+
+    def entry(catalog_id):
+        return {"id": f"i.{catalog_id}", "type": "library-songs", "attributes": {
+            "name": catalog_id.title(), "artistName": "Artist", "durationInMillis": 1,
+            "playParams": {"id": f"i.{catalog_id}", "catalogId": catalog_id, "isLibrary": True},
+        }}
+
+    delisted = {"id": "i.recovered", "type": "library-songs", "attributes": {
+        "name": "Recovered", "artistName": "Artist, Second & Third", "durationInMillis": 199661,
+    }}
+    target = AppleMusicTarget.__new__(AppleMusicTarget)
+    rows = [entry(name) for name in ("oldest", "newer", "newest")]
+    calls = {"adds": [], "deletes": 0}
+
+    def add(_playlist, ids):
+        calls["adds"].append(list(ids))
+        rows.extend(
+            delisted if target_id in ("recovered", "i.recovered") else entry(target_id)
+            for target_id in ids
+        )
+
+    def remove(_playlist, _track):
+        calls["deletes"] += 1
+        raise TargetTransientError("Apple Music kept returning HTTP 500 for DELETE")
+
+    target.playlist_tracks = lambda _playlist: [_normalized_playlist_track(row) for row in rows]
+    target.prefetch = lambda _tracks, _cache: None
+    target.resolve = lambda track, _cache: (track["name"].casefold(), "search")
+    target.validate_link = lambda _track, target_id, _cache: (target_id, "link")
+    target.add = add
+    target.remove = remove
+    return target, rows, calls
+
+
+def test_apple_delisted_recovery_neither_strands_nor_repeats(tmp_path):
+    """A recovered track whose Apple release is delisted is added exactly once.
+
+    Its entry has no catalog id, so it used to read as missing on every pass.
+    Each pass then staged a replay of every newer song, failed to retire the
+    old entries, and left one more copy of each of them and of the track.
+    """
+    from collections import Counter
+
+    from songmirror.engine.targets.base import mirror_pair
+
+    songs = archive.connect(str(tmp_path / "apple-delisted-recovery.db"))
+    target, rows, calls = _apple_playlist_with_failing_delete()
+    source_tracks = [
+        {"id": name, "name": name.title(), "artists": ["Artist"],
+         "duration_ms": None if name == "recovered" else 1,
+         "added_at": f"202{index}-01-01T00:00:00Z"}
+        for index, name in enumerate(("oldest", "recovered", "newer", "newest"))
+    ]
+
+    for _ in range(3):
+        mirror_pair(
+            target, source_tracks, {"name": "Chronology"}, {"id": "apple-playlist"},
+            {"isrc": {}, "search": {}, "dirty": False}, songs,
+            execute=True, max_removals=0, max_adds=200,
+        )
+
+    copies = Counter(row["attributes"]["name"] for row in rows)
+    assert copies == {"Oldest": 1, "Newer": 1, "Newest": 1, "Recovered": 1}
+    assert calls["adds"] == [["recovered"]]         # appended once, never a staged suffix
+    assert calls["deletes"] == 0
+    songs.close()

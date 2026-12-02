@@ -953,19 +953,6 @@ def test_qobuz_search_ignores_tracks_the_account_cannot_play():
     assert [track["id"] for track in target._search("Ethereal")] == ["2", "3"]
 
 
-@pytest.mark.parametrize("module_name,class_name", [
-    ("songmirror.engine.targets.apple", "AppleMusicTarget"),
-])
-def test_catalog_scoped_removal_counts_keeper_readds_in_chronology_cap(module_name, class_name):
-    import importlib
-
-    target_class = getattr(importlib.import_module(module_name), class_name)
-    target = target_class.__new__(target_class)
-    entries = [("b", None), ("c", (1, {})), ("d", (2, {}))]
-
-    assert target.chronology_replay_write_cost(entries) == 5
-
-
 def test_deezer_never_replays_chronology():
     """Deezer's delete is catalog-id scoped and its reads trail its own writes,
     so a staged-copy replay can retire the only copy of a song. It appends."""
@@ -974,64 +961,51 @@ def test_deezer_never_replays_chronology():
     assert not callable(getattr(DeezerTarget, "replay_chronology", None))
 
 
-def test_apple_chronology_retirement_surfaces_a_failed_keeper_readd():
+def test_apple_never_replays_chronology():
+    """Apple's delete takes every copy of a library song and often fails after
+    a replay has staged its copies, stranding duplicates. It appends."""
     from songmirror.engine.targets.apple import AppleMusicTarget
 
+    assert not callable(getattr(AppleMusicTarget, "replay_chronology", None))
+
+
+def test_apple_entry_without_play_params_keeps_its_library_identity():
+    """A delisted release reads back with no playParams. The entry still needs
+    an id, or the sync cannot see that the song is already in the playlist."""
+    from songmirror.engine.targets.apple import AppleMusicTarget, _normalized_playlist_track
+
     target = AppleMusicTarget.__new__(AppleMusicTarget)
-    row = {"relationship_id": "library-song", "catalog_id": "catalog-song"}
-    target.playlist_tracks = lambda _playlist: [row, dict(row)]
-    target.remove = lambda _playlist, _track: None
+    listed = _normalized_playlist_track({"id": "i.listed", "attributes": {
+        "name": "Listed", "playParams": {"id": "i.listed", "catalogId": "123"}}})
+    delisted = _normalized_playlist_track({"id": "i.delisted", "attributes": {"name": "Delisted"}})
+    null_params = _normalized_playlist_track({"id": "i.null", "attributes": {"playParams": None}})
 
-    def fail_add(_playlist, _ids):
-        raise RuntimeError("add failed")
-
-    target.add = fail_add
-
-    with pytest.raises(RuntimeError, match="add failed"):
-        target.retire_chronology_originals({"id": "playlist"}, [(0, row)])
+    assert target.track_id(listed) == "123"
+    assert target.track_id(delisted) == "i.delisted"
+    assert target.track_id(null_params) == "i.null"
 
 
-def test_apple_chronology_retirement_refuses_a_read_missing_its_staged_copies(monkeypatch):
-    """Apple's DELETE takes every copy of a library song. A read that has not
-    indexed the staged copy yet computes no keeper, so retiring against it would
-    drop the song instead of reordering it: delete nothing and let a pass retry."""
-    from songmirror.engine.targets.apple import AppleMusicTarget
+def test_apple_remove_occurrences_reappends_a_delisted_keeper():
+    """Apple's DELETE takes every copy, so the kept copy of a delisted song
+    must be put back by its library id instead of being dropped."""
+    from songmirror.engine.targets.apple import AppleMusicTarget, _normalized_playlist_track
 
-    monkeypatch.setattr("time.sleep", lambda _seconds: None)
     target = AppleMusicTarget.__new__(AppleMusicTarget)
-    row = {"relationship_id": "library-song", "catalog_id": "catalog-song"}
-    removed = []
-    target.playlist_tracks = lambda _playlist: [row]      # the staged copy is not visible yet
-    target.remove = lambda _playlist, track: removed.append(track)
-    target.add = lambda _playlist, _ids: None
-
-    with pytest.raises(RuntimeError, match="has not indexed"):
-        target.retire_chronology_originals({"id": "playlist"}, [(0, row)])
-    assert removed == []
-
-
-def test_apple_chronology_retirement_waits_out_a_lagging_read(monkeypatch):
-    from songmirror.engine.targets.apple import AppleMusicTarget
-
-    monkeypatch.setattr("time.sleep", lambda _seconds: None)
-    target = AppleMusicTarget.__new__(AppleMusicTarget)
-    row = {"relationship_id": "library-song", "catalog_id": "catalog-song"}
-    reads, removed, added = [], [], []
-    # The first read trails the staging append; the second has caught up.
-    target.playlist_tracks = lambda _playlist: (
-        reads.append(1), [row] if len(reads) == 1 else [row, dict(row)])[1]
+    row = _normalized_playlist_track({"id": "i.delisted", "attributes": {"name": "Delisted"}})
+    removed, added = [], []
+    target.playlist_tracks = lambda _playlist: [row, dict(row), dict(row)]
     target.remove = lambda _playlist, track: removed.append(track)
     target.add = lambda _playlist, ids: added.extend(ids)
 
-    target.retire_chronology_originals({"id": "playlist"}, [(0, row)])
+    target.remove_occurrences({"id": "playlist"}, [(1, row), (2, row)])
 
-    assert removed == [{"relationship_id": "library-song"}]
-    assert added == ["catalog-song"]                      # the staged copy is put back
+    assert removed == [{"relationship_id": "i.delisted"}]
+    assert added == ["i.delisted"]
 
 
 def test_apple_remove_occurrences_still_allows_removing_every_copy():
-    """The lenient path serves playlist edits, where deleting every copy of a
-    song is what the user asked for. Only the chronology retire may refuse."""
+    """Removal serves playlist edits, where deleting every copy of a song is
+    what the user asked for."""
     from songmirror.engine.targets.apple import AppleMusicTarget
 
     target = AppleMusicTarget.__new__(AppleMusicTarget)

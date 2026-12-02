@@ -493,8 +493,9 @@ class MirrorTarget:
         """Timestamp-producing writes used by ``replay_chronology``.
 
         Entry-addressable providers only append the staged suffix. A provider
-        whose remove call deletes every copy of a song overrides this because
-        its ``remove_occurrences`` implementation must append the keeper again.
+        whose remove call deletes every copy of a song must append the keeper
+        again, so it would override this; Apple Music and Deezer instead opt out
+        of the replay with ``replay_chronology = None``.
         """
         return len(ordered_entries)
 
