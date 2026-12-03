@@ -1,6 +1,6 @@
 [project]
 name = "songmirror"
-version = "0.1.0"
+version = "0.3.0"
 description = "One-way, authoritative-group, and N-way playlist sync across major music services"
 readme = "README.md"
 requires-python = ">=3.13"

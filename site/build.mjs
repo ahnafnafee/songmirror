@@ -50,6 +50,21 @@ const powershell = quickStart?.match(/^\x60{3}powershell\r?\n([\s\S]+?)\r?\n\x60
 if (!commands || !powershell) throw new Error('README Quick Start is missing a platform install command')
 
 const escapeHtml = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+function highlightCommand(command) {
+  const tokens = /https:\/\/[^\s)]+|"[^"]*"|\$?\w[\w.-]*|--?[\w-]+|&&|::|[&=$()[\]]|\s+|./g
+  return command.match(tokens).map(token => {
+    const text = escapeHtml(token)
+    if (token === 'latest') return `<span class="syntax-release">${text}</span>`
+    let kind
+    if (token.startsWith('https://') || token.startsWith('"')) kind = 'string'
+    else if (token.startsWith('-')) kind = 'flag'
+    else if (token === 'scriptblock') kind = 'type'
+    else if (token === 'script') kind = 'variable'
+    else if (['curl', 'sh', 'docker', 'irm', 'Create'].includes(token)) kind = 'command'
+    else if (['&', '&&', '=', '$', '::'].includes(token)) kind = 'operator'
+    return kind ? `<span class="syntax-${kind}">${text}</span>` : text
+  }).join('')
+}
 const languages = [...registry.matchAll(/\{\s*code: '([a-z]+)', label: '([^']+)'\s*\}/g)]
 const guides = languages.map(([, code, name]) => {
   const path = code === 'en' ? 'README.md' : `docs/i18n/README.${code}.md`
@@ -98,8 +113,9 @@ const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 
 await Promise.all([
   writeFile(new URL('index.html', output), template
-    .replace('<!-- INSTALL_COMMANDS -->', () => escapeHtml(commands))
-    .replace('<!-- INSTALL_POWERSHELL -->', () => escapeHtml(powershell))
+    .replace('<!-- INSTALL_COMMANDS -->', () => highlightCommand(commands))
+    .replace('<!-- INSTALL_POWERSHELL -->', () => highlightCommand(powershell))
+    .replace(/(<code id="update-command">)([^<]+)(<\/code>)/, (_, start, command, end) => start + highlightCommand(command) + end)
     .replace('<!-- LANGUAGE_GUIDES -->', () => guides)
     .replace(/<!-- logo:([a-z]+) -->/g, providerLogo)),
   writeFile(new URL('sitemap.xml', output), sitemap),

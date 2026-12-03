@@ -72,6 +72,30 @@ h1 em { color: var(--orange); font-style: normal; white-space: nowrap; }
 section h2 { font-size: clamp(2.35rem, 4.5vw, 4.15rem); letter-spacing: -.055em; }
 p { max-width: 52ch; color: var(--muted); }
 .hero-copy p { font-size: clamp(1rem, 1.8vw, 1.2rem); }
+.hero-copy .actions { position: relative; }
+.install-popover {
+  position: absolute;
+  z-index: 2;
+  inset: calc(100% + .55rem) auto auto 0;
+  width: min(100%, 26rem);
+  padding: .8rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--ink);
+  box-shadow: 0 .7rem 1.5rem #0005;
+}
+.install-popover > span { color: var(--muted); font-size: .8rem; }
+.install-popover pre { margin: .45rem 0 .8rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.install-popover code { font: .92rem/1.55 ui-monospace, Consolas, monospace; }
+.syntax-command { color: #92d923; }
+.syntax-string { color: #ffd866; }
+.syntax-flag { color: #92caf4; }
+.syntax-type { color: #5efbef; }
+.syntax-variable { color: #b6b3eb; }
+.syntax-operator { color: #ee7762; }
+.syntax-release { color: #80baff; }
+.popover-actions { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .86rem; }
+.popover-actions button { color: var(--orange); background: none; padding: .3rem 0; border: 0; cursor: pointer; }
 .actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1.3rem; }
 .button {
   display: inline-flex;
@@ -125,13 +149,17 @@ img.service-logo[src$="/amazon-music.png"] { filter: grayscale(1) brightness(1.7
 
 .text-link { display: inline-block; font-weight: 720; }
 .install .text-link { margin-top: .95rem; color: var(--orange); }
-.command-box { min-width: 0; margin-top: 1.7rem; border: 1px solid #684737; border-radius: .48rem; background: #211914; }
+.command-box { min-width: 0; border: 1px solid #684737; border-radius: .48rem; background: #211914; }
 .command-box [hidden] { display: none; }
 .shell-label { display: block; padding: .65rem .75rem 0; }
 .command-box p { padding: 0 .75rem .75rem; max-width: none; font-size: .86rem; }
-.command-header label { display: inline-flex; align-items: center; gap: .4rem; }
-.command-header select, .command-header input { font: inherit; color: inherit; background: #30221b; border: 1px solid #795644; padding: .4rem; border-radius: .25rem; }
-.command-header input { width: 7em; }
+.install-options { border-top: 1px solid var(--line); font-size: .86rem; }
+.install-options summary { cursor: pointer; padding: .55rem .75rem; color: var(--muted); }
+.install-options > div { display: flex; flex-wrap: wrap; gap: .6rem 1rem; padding: .2rem .75rem .6rem; }
+.install-options label { display: inline-flex; align-items: center; gap: .4rem; }
+.command-header select, .install-options select, .install-options input { font: inherit; color: inherit; background: #30221b; border: 1px solid #795644; padding: .4rem; border-radius: .25rem; }
+.command-header select { border: 0; background: var(--ink); }
+.install-options input { width: 7em; }
 .command-header {
   display: flex;
   min-height: 3.08rem;
@@ -203,7 +231,6 @@ img.service-logo[src$="/amazon-music.png"] { filter: grayscale(1) brightness(1.7
   .hero-copy > div { padding-bottom: .32rem; }
   .workflows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1.2rem, 3vw, 2.6rem); }
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); }
-  .install .languages { grid-column: 2; }
   .deployment-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
 }
 

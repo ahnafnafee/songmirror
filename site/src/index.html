@@ -72,24 +72,21 @@
         <div>
           <p>Sync or transfer playlists between Spotify, Apple Music, YouTube Music, TIDAL, and more. SongMirror is free, open source, and runs on your server.</p>
           <div class="actions">
-            <a class="button primary" href="#setup-guide">Setup guides <span aria-hidden="true">↓</span></a>
+            <div class="hero-install">
+              <a class="button primary" href="#install" id="hero-install-trigger">Run with Docker <span aria-hidden="true">↓</span></a>
+              <div class="install-popover" id="hero-install-panel" hidden>
+                <span id="hero-shell"></span>
+                <pre><code id="hero-command"></code></pre>
+                <div class="popover-actions">
+                  <button type="button" class="text-link" id="hero-copy">Copy command</button>
+                  <a href="#install">Versions and updates</a>
+                </div>
+              </div>
+            </div>
             <a class="button outline" href="https://github.com/ahnafnafee/songmirror">View on GitHub <span aria-hidden="true">↗</span></a>
           </div>
         </div>
       </div>
-      <section class="command-box" id="install" aria-label="Install or update with Docker Compose">
-        <div class="command-header" id="command-controls" hidden>
-          <label>Action <select id="install-action"><option value="install">Install</option><option value="update">Update latest</option></select></label>
-          <label>Shell <select id="install-shell"><option value="compose-command">Linux / macOS</option><option value="powershell-command">Windows PowerShell</option></select></label>
-          <label>Release <input id="install-version" type="text" value="latest" autocomplete="off" spellcheck="false" aria-describedby="install-help"></label>
-          <button type="button" id="copy-command" hidden>Copy command</button>
-        </div>
-        <div><span class="shell-label">Linux / macOS</span><pre><code id="compose-command"><!-- INSTALL_COMMANDS --></code></pre></div>
-        <div><span class="shell-label">Windows PowerShell</span><pre><code id="powershell-command"><!-- INSTALL_POWERSHELL --></code></pre></div>
-        <div hidden><pre><code id="update-command">docker compose up -d --no-build --pull always --wait web</code></pre></div>
-        <p id="install-help">Requires Docker Compose v2.24+. Use latest or a release such as 0.2.9.</p>
-        <div id="copy-status" class="visually-hidden" role="status"></div>
-      </section>
       <figure class="product">
         <a href="https://github.com/ahnafnafee/songmirror#screenshots">
           <img src="/assets/songmirror-preview.webp" width="1440" height="684" alt="SongMirror dashboard and playlists from Spotify, YouTube Music, and Jellyfin">
@@ -141,11 +138,30 @@
       </div>
     </section>
 
-    <section class="frame split install" id="setup-guide" aria-labelledby="install-title">
+    <section class="frame split install" id="install" aria-labelledby="install-title">
       <div>
         <h2 id="install-title">Run it with Docker.</h2>
-        <p>After installation, open <a href="http://localhost:8888">localhost:8888</a> and connect your music accounts. Compose keeps your settings and downloads in the <code>songmirror</code> directory.</p>
+        <p>Install with Docker Compose v2.24 or newer, then open <a href="http://localhost:8888">localhost:8888</a> and connect your music accounts. Compose keeps your settings and downloads in the <code>songmirror</code> directory.</p>
         <a class="text-link" href="https://github.com/ahnafnafee/songmirror/blob/main/docs/docker-image.md">Read the container guide <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="command-box">
+        <div class="command-header" id="command-controls" hidden>
+          <span id="update-label" hidden>Update latest</span>
+          <select id="install-shell" aria-label="Installation shell"><option value="compose-command">Linux / macOS</option><option value="powershell-command">Windows PowerShell</option></select>
+          <button type="button" id="copy-command" hidden>Copy command</button>
+        </div>
+        <div><span class="shell-label">Linux / macOS</span><pre><code id="compose-command"><!-- INSTALL_COMMANDS --></code></pre></div>
+        <div><span class="shell-label">Windows PowerShell</span><pre><code id="powershell-command"><!-- INSTALL_POWERSHELL --></code></pre></div>
+        <div hidden><pre><code id="update-command">docker compose up -d --no-build --pull always --wait web</code></pre></div>
+        <details class="install-options" id="install-options" hidden>
+          <summary>Versions and updates</summary>
+          <div>
+            <label>Action <select id="install-action"><option value="install">Install</option><option value="update">Update latest</option></select></label>
+            <label>Release <input id="install-version" type="text" value="latest" autocomplete="off" spellcheck="false" aria-describedby="install-help"></label>
+          </div>
+          <p id="install-help">Use latest or a release such as 0.2.9.</p>
+        </details>
+        <div id="copy-status" class="visually-hidden" role="status"></div>
       </div>
       <details class="languages">
         <summary>Installation guides in 15 languages</summary>
