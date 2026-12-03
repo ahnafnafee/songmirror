@@ -773,6 +773,29 @@ def test_qobuz_transfer_keeps_available_tracks_and_reports_refusals(
     assert removed == []
 
 
+def test_qobuz_transfer_reports_confirmed_writes_before_a_later_failure(monkeypatch):
+    target, rows, removed = _qobuz_transfer_destination(monkeypatch, set())
+    request = target._request
+    progress = []
+
+    def fail_second_write(method, endpoint, params=None):
+        if endpoint == "playlist/addTracks" and params["track_ids"] == "s1":
+            raise RuntimeError("playlist write failed")
+        return request(method, endpoint, params=params)
+
+    target._request = fail_second_write
+    with pytest.raises(RuntimeError, match="playlist write failed"):
+        transfer(
+            _OrderedSource(), target, {"id": "source"}, {"id": "destination"},
+            {"search": {}, "isrc": {}, "dirty": False}, execute=True, max_adds=100,
+            on_write_progress=lambda written, total: progress.append((written, total)),
+        )
+
+    assert [row["id"] for row in rows] == ["s4", "s5", "s0"]
+    assert progress == [(0, 4), (1, 4)]
+    assert removed == []
+
+
 def test_qobuz_ordered_transfer_preserves_an_unavailable_existing_entry(monkeypatch):
     target, rows, removed = _qobuz_transfer_destination(monkeypatch, {"s4"})
 

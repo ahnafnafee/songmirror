@@ -86,6 +86,7 @@ class QobuzTarget(MirrorTarget):
     name = "Qobuz"
     tag = "qobuz"
     source = "qobuz"
+    transfer_batch_size = 1  # Each playlist/addTracks request acknowledges one track.
     replay_chronology = None
     stable_occurrence_ids = True
     favorite_tracks_name = "Favorite Tracks"
