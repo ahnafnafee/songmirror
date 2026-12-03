@@ -133,6 +133,32 @@ def test_apple_remove_occurrences_reappends_shared_id_keeper(monkeypatch):
     assert added == ["c1"]  # L1's keeper re-appended; L2 had no unflagged copy in the group
 
 
+def test_apple_delisted_copies_are_never_flagged(tmp_path):
+    # A delisted release has no catalog id, so a kept copy could not be put
+    # back after Apple's delete-every-copy. Cleanup must leave both copies and
+    # the baseline alone.
+    from songmirror.engine.targets.apple import AppleMusicTarget, _normalized_playlist_track
+
+    conn = archive.connect(str(tmp_path / "s.db"))
+    archive.set_playlist_state(conn, "mix", "apple", {"i:A"})
+    rows = [{"id": "i.local", "type": "library-songs", "attributes": {
+        "name": "Song", "artistName": "Artist", "durationInMillis": 1000}} for _ in range(2)]
+    ap = AppleMusicTarget.__new__(AppleMusicTarget)
+    deletes = []
+    ap.playlist_tracks = lambda pl: [_normalized_playlist_track(row) for row in rows]
+    ap.remove = lambda pl, track: deletes.append(track)
+    playlists = {"apple": {"id": "p"}}
+
+    entries, _ = dedupe.scan([ap], playlists, _caches("apple"), conn, "mix")
+    plan, held = dedupe.dup_plan([ap], entries)
+    result = dedupe.apply([ap], playlists, _caches("apple"), conn, "mix", plan)
+
+    assert plan["apple"] == [] and held["apple"] == []
+    assert result["apple"] == (0, 2) and deletes == []
+    assert archive.get_playlist_state(conn, "mix", "apple") == {"i:A"}
+    conn.close()
+
+
 def test_variant_pairs_reports_hard_twins_not_mirrored_ones():
     studio = _normalize({"name": "American Pie", "artist": "Don McLean", "isrc": "S1"}, "spotify")
     live = _normalize({"name": "American Pie - Live", "artist": "Don McLean", "isrc": "L1"}, "spotify")

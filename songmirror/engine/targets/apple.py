@@ -58,6 +58,11 @@ def is_catalog_playlist_id(playlist_id):
     return str(playlist_id or "").startswith("pl.")
 
 
+def _is_library_id(target_id):
+    """Apple prefixes a library song id with `i.`; catalog song ids are numeric."""
+    return str(target_id or "").startswith("i.")
+
+
 def _normalized_playlist_track(track):
     attrs = track.get("attributes", {})
     play_params = attrs.get("playParams") or {}
@@ -65,10 +70,7 @@ def _normalized_playlist_track(track):
     image = str(artwork.get("url") or "").replace("{w}", "128").replace("{h}", "128")
     return {
         "relationship_id": track.get("id"),
-        # A delisted release comes back without playParams. Its library id is
-        # still the entry's identity, and adding it again by that id works, so
-        # the entry must not read as absent: the sync would re-add it forever.
-        "catalog_id": play_params.get("catalogId") or play_params.get("id") or track.get("id"),
+        "catalog_id": play_params.get("catalogId") or play_params.get("id"),
         "name": attrs.get("name", ""),
         "artist": attrs.get("artistName", ""),
         "album": attrs.get("albumName"),
@@ -380,6 +382,17 @@ class AppleMusicTarget(MirrorTarget):
     def track_id(self, track):
         return track.get("catalog_id")
 
+    def membership_id(self, track):
+        # A delisted release comes back without playParams, so it has no
+        # catalog id. Its library id still proves the entry is in this
+        # playlist; without that the sync reads the song as absent and adds it
+        # again on every pass. A library id belongs to one account, so it stays
+        # out of track_id, which transfers and links carry elsewhere.
+        return track.get("catalog_id") or track.get("relationship_id")
+
+    def is_membership_only_id(self, target_id):
+        return _is_library_id(target_id)
+
     def playlist_count(self, playlist):
         # Library-playlist attributes carry no trackCount, so read it from the
         # tracks endpoint's meta.total (one light limit=1 call). Cached against
@@ -499,6 +512,13 @@ class AppleMusicTarget(MirrorTarget):
         an opaque 500 when re-added. Once prefetch has checked this recording's
         ISRC, that current catalog response outranks any older link/archive id.
         """
+        if _is_library_id(target_id):
+            # The archive remembers a delisted entry by its library id. No
+            # catalog lookup can prove or replace that id, and swapping in the
+            # ISRC result would add the song beside the entry it already has.
+            # The sync uses the id only to recognise that entry; it never adds
+            # or links it.
+            return target_id, "link"
         isrc = track.get("isrc") or ""
         if isrc not in cache["isrc"]:
             return target_id, "link"
@@ -1097,7 +1117,9 @@ class AppleMusicTarget(MirrorTarget):
         one copy per surviving (unflagged) entry of that song. The re-appended
         keeper lands at the playlist's end (Apple has no positional insert); if
         its catalog id is no longer addable (delisted release), the next sync
-        pass restores the song via search."""
+        pass restores the song via search. A song with no catalog id at all
+        cannot be re-appended, so it is held, not deleted, while a copy must
+        stay. Returns the number of flagged entries removed."""
         flagged, catalog = {}, {}
         for _, raw in positioned:
             rid = raw.get("relationship_id")
@@ -1106,15 +1128,25 @@ class AppleMusicTarget(MirrorTarget):
             flagged[rid] = flagged.get(rid, 0) + 1
             catalog.setdefault(rid, raw.get("catalog_id"))
         totals = self._relationship_totals(playlist)
+        removed = 0
         for rid, n in flagged.items():
-            self.remove(playlist, {"relationship_id": rid})
             keep = totals.get(rid, n) - n
-            if keep > 0 and catalog.get(rid):
+            if keep > 0 and not catalog.get(rid):
+                # No catalog id to re-append the kept copy with (a delisted
+                # release), and the DELETE would take that copy too.
+                log_warn(f"kept every copy of library song {rid}: Apple cannot remove "
+                         "one copy without the rest, and this one cannot be re-added",
+                         tag=self.tag)
+                continue
+            self.remove(playlist, {"relationship_id": rid})
+            removed += n
+            if keep > 0:
                 try:
                     self.add(playlist, [catalog[rid]] * keep)
                 except Exception as e:
                     log_warn(f"couldn't re-append the kept copy of {catalog[rid]} ({e!r}); "
                              "the next sync pass restores it via search", tag=self.tag)
+        return removed
 
     # Apple has no positional insert, and its delete addresses the library
     # song, so an ordered repair has to stage a copy of every newer entry and

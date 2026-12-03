@@ -252,6 +252,19 @@ class MirrorTarget:
         """Stable id of an existing target track (for diffing / linking)."""
         raise NotImplementedError
 
+    def membership_id(self, track):
+        """Id proving an existing entry is in its playlist; defaults to track_id.
+
+        Override only when an entry can lack a portable track id yet still be
+        identifiable inside the account that holds it. This id answers "is the
+        song already here"; it is never added, linked or sent to another account.
+        """
+        return self.track_id(track)
+
+    def is_membership_only_id(self, target_id):
+        """Whether an id can prove presence but can never be added or linked."""
+        return False
+
     @classmethod
     def normalize_manual_track_id(cls, value):
         """Provider catalog id represented by a manually pasted id or link."""
@@ -915,8 +928,12 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
             direct_id = provider_ids.get(target_provider)
         if direct_id is not None and track.get("id"):
             expected_by_source.setdefault(track["id"], set()).add(direct_id)
+    # Membership may be provable where no portable track id exists (an Apple
+    # entry of a delisted release); fakes and older adapters fall back.
+    member_id = getattr(target, "membership_id", None) or target.track_id
+    membership_only = getattr(target, "is_membership_only_id", None) or (lambda _target_id: False)
     to_add, to_remove = compute_diff(
-        sp_tracks, tgt_tracks, expected_by_source, target.track_id
+        sp_tracks, tgt_tracks, expected_by_source, member_id
     )
     if to_add:
         log_note(f"resolving {len(to_add)} new track(s) on {target.name}...", tag=tag)
@@ -924,7 +941,7 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     # Resolve additions to target ids, preserving the oldest-first order.
     entries_by_id = {}
     for entry in tgt_tracks:
-        if (target_id := target.track_id(entry)) is not None:
+        if (target_id := member_id(entry)) is not None:
             entries_by_id.setdefault(str(target_id), []).append(entry)
     present = set(entries_by_id)
     additions, not_found, new_links, methods, disputed = [], [], {}, {}, []
@@ -950,6 +967,10 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
                 validator = getattr(target, "validate_link", None)
                 if validator:
                     tid, method = validator(track, tid, cache)
+            if tid and membership_only(tid) and str(tid) not in present:
+                # Such an id only proves an entry that is already here. This
+                # resource lacks that entry, so resolve a catalog id instead.
+                tid, method = None, None
             if not tid:
                 is_unusable = (
                     track.get("unavailable")
@@ -958,6 +979,8 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
                 )
                 if not is_unusable:
                     tid, method = target.resolve(track, cache)
+                    if tid and membership_only(tid) and str(tid) not in present:
+                        tid, method = None, None
         except TargetAuthError:
             raise
         except TargetTransientError as e:
@@ -991,7 +1014,8 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
             disputed.extend((entry, track) for entry in existing)
             continue
         if track.get("id"):
-            new_links[track["id"]] = tid
+            if not membership_only(tid):
+                new_links[track["id"]] = tid
             # A resolver can prove that a source row is already present under a
             # destination id even when their displayed metadata differs. Carry
             # that same-pass evidence into both removal protection and the
@@ -1013,11 +1037,11 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     # this pass an existing metadata-drifted row could still be removed after
     # its identity had just been proven above.
     _unused_additions, to_remove = compute_diff(
-        sp_tracks, tgt_tracks, expected_by_source, target.track_id
+        sp_tracks, tgt_tracks, expected_by_source, member_id
     )
     ordered_source = tracks_oldest_first(sp_tracks)
     current_by_source = _ordered_current_matches(
-        ordered_source, tgt_tracks, expected_by_source, target.track_id
+        ordered_source, tgt_tracks, expected_by_source, member_id
     )
     favorite_check = getattr(target, "is_favorite_tracks_resource", None)
     is_favorite_resource = (

@@ -616,9 +616,9 @@ The **Mappings** page in the web UI exposes those caches directly, per service:
 - correct a wrong id by pasting the right track's link, or delete a mapping so the next pass looks it up again
 - clear every "no match" entry for a service in one action, so a batch of failed lookups gets another try
 
-When a cleared miss resolves later, Spotify, YouTube Music, TIDAL, Amazon Music, Qobuz, and Navidrome/Subsonic
-append the recovered song. It appears as recently added. Rewriting newer entries on these services would create
-duplicates if a later deletion failed. The transfer form disables **Preserve Recently Added order** for these
+When a cleared miss resolves later, Spotify, YouTube Music, TIDAL, Amazon Music, Apple Music, Qobuz, and
+Navidrome/Subsonic append the recovered song. It appears as recently added. Rewriting newer entries on these
+services would create duplicates if a later deletion failed. The transfer form disables **Preserve Recently Added order** for these
 destinations. On destinations that support order repair, SongMirror can replay the newer entries in source order.
 Native liked/favorite collections sync membership only.
 

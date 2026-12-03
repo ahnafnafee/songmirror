@@ -969,9 +969,10 @@ def test_apple_never_replays_chronology():
     assert not callable(getattr(AppleMusicTarget, "replay_chronology", None))
 
 
-def test_apple_entry_without_play_params_keeps_its_library_identity():
-    """A delisted release reads back with no playParams. The entry still needs
-    an id, or the sync cannot see that the song is already in the playlist."""
+def test_apple_entry_without_play_params_is_a_member_without_a_track_id():
+    """A delisted release reads back with no playParams. Its library id proves
+    the entry is in the playlist, but it is not a catalog id: it belongs to one
+    account, so the portable track id stays empty."""
     from songmirror.engine.targets.apple import AppleMusicTarget, _normalized_playlist_track
 
     target = AppleMusicTarget.__new__(AppleMusicTarget)
@@ -980,14 +981,29 @@ def test_apple_entry_without_play_params_keeps_its_library_identity():
     delisted = _normalized_playlist_track({"id": "i.delisted", "attributes": {"name": "Delisted"}})
     null_params = _normalized_playlist_track({"id": "i.null", "attributes": {"playParams": None}})
 
-    assert target.track_id(listed) == "123"
-    assert target.track_id(delisted) == "i.delisted"
-    assert target.track_id(null_params) == "i.null"
+    assert (target.track_id(listed), target.membership_id(listed)) == ("123", "123")
+    assert (target.track_id(delisted), target.membership_id(delisted)) == (None, "i.delisted")
+    assert (target.track_id(null_params), target.membership_id(null_params)) == (None, "i.null")
 
 
-def test_apple_remove_occurrences_reappends_a_delisted_keeper():
-    """Apple's DELETE takes every copy, so the kept copy of a delisted song
-    must be put back by its library id instead of being dropped."""
+def test_apple_validate_link_keeps_a_library_id():
+    """The archive remembers a delisted entry by its library id. Replacing it
+    with the ISRC result would add the song beside the entry it already has."""
+    from songmirror.engine.targets.apple import AppleMusicTarget
+
+    target = AppleMusicTarget.__new__(AppleMusicTarget)
+    track = {"name": "Song", "artists": ["Artist"], "isrc": "USAAA0000001", "duration_ms": 1000}
+    cache = {"isrc": {"USAAA0000001": [
+        {"id": "123", "name": "Song", "artist": "Artist", "artists": ["Artist"], "duration_ms": 1000},
+    ]}}
+
+    assert target.validate_link(track, "i.delisted", cache) == ("i.delisted", "link")
+    assert target.validate_link(track, "999", cache) == ("123", "isrc")
+
+
+def test_apple_remove_occurrences_holds_a_song_it_cannot_re_add():
+    """Apple's DELETE takes every copy. A delisted song has no catalog id to
+    put the kept copy back with, so removing one copy must not run at all."""
     from songmirror.engine.targets.apple import AppleMusicTarget, _normalized_playlist_track
 
     target = AppleMusicTarget.__new__(AppleMusicTarget)
@@ -997,10 +1013,29 @@ def test_apple_remove_occurrences_reappends_a_delisted_keeper():
     target.remove = lambda _playlist, track: removed.append(track)
     target.add = lambda _playlist, ids: added.extend(ids)
 
-    target.remove_occurrences({"id": "playlist"}, [(1, row), (2, row)])
+    assert target.remove_occurrences({"id": "playlist"}, [(1, row), (2, row)]) == 0
+    assert removed == [] and added == []
 
-    assert removed == [{"relationship_id": "i.delisted"}]
-    assert added == ["i.delisted"]
+
+def test_apple_remove_occurrences_survives_a_failed_re_append(capsys):
+    """A kept copy that cannot be re-appended is logged and left to the next
+    sync pass; the removal itself still counts and nothing is raised."""
+    from songmirror.engine.targets.apple import AppleMusicTarget
+
+    target = AppleMusicTarget.__new__(AppleMusicTarget)
+    row = {"relationship_id": "library-song", "catalog_id": "catalog-song"}
+    removed = []
+
+    def add(_playlist, _ids):
+        raise RuntimeError("HTTP 400")
+
+    target.playlist_tracks = lambda _playlist: [row, dict(row)]
+    target.remove = lambda _playlist, track: removed.append(track)
+    target.add = add
+
+    assert target.remove_occurrences({"id": "playlist"}, [(1, row)]) == 1
+    assert removed == [{"relationship_id": "library-song"}]
+    assert "couldn't re-append the kept copy of catalog-song" in capsys.readouterr().out
 
 
 def test_apple_remove_occurrences_still_allows_removing_every_copy():

@@ -403,6 +403,38 @@ def test_transfer_same_provider_copies_by_id_without_resolving():
     assert resolved == []          # resolver never invoked
 
 
+def test_transfer_between_apple_accounts_never_sends_a_library_id():
+    # A delisted Apple entry has only a library id, which belongs to the source
+    # account. The destination must not receive it, and the copy goes on.
+    from songmirror.engine.targets.apple import AppleMusicTarget, _normalized_playlist_track
+
+    rows = [
+        {"id": "i.local", "attributes": {"name": "Delisted", "artistName": "A", "durationInMillis": 1}},
+        {"id": "i.listed", "attributes": {
+            "name": "Listed", "artistName": "B", "durationInMillis": 1,
+            "playParams": {"id": "i.listed", "catalogId": "123"}}},
+    ]
+    source = AppleMusicTarget.__new__(AppleMusicTarget)
+    source.playlist_tracks = lambda pl: [_normalized_playlist_track(row) for row in rows]
+    added = []
+
+    class _AppleDst:
+        source = "apple"
+
+        def playlist_tracks(self, pl):
+            return []
+
+        def add(self, pl, ids):
+            added.extend(ids)
+
+    res = transfer(source, _AppleDst(), {"id": "s"}, {"id": "d"},
+                   {"search": {}, "isrc": {}, "dirty": False}, execute=True, max_adds=100)
+
+    assert added == ["123"]
+    assert res["added"] == 1
+    assert [row["name"] for row in res["not_found"]] == ["Delisted"]
+
+
 def test_transfer_same_provider_keeps_unavailable_destination_ids_in_dedup():
     added = []
 
