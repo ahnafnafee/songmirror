@@ -73,12 +73,19 @@ Cara tercepat untuk menjalankannya adalah Docker — Compose mengambil gambar ya
 
 Untuk instalasi persisten dengan restart otomatis:
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+```
+
+Untuk memasang rilis tertentu, ganti `latest` dengan nomor versinya, misalnya `0.2.9`. Sebelum menjalankan perintah Docker Compose berikutnya, masuk ke direktori instalasi dengan `cd songmirror`.
 
 Buka **http://localhost:8888**. Di **Akun**, hubungkan layanan Anda. Pilih **Transfer** untuk satu kali penyalinan, atau **Sinkronisasi** untuk memperbarui daftar sesuai jadwal. Setiap halaman fitur memiliki **Mulai tur** yang menyorot kontrol langkah demi langkah.
 
@@ -95,6 +102,8 @@ Opsi langsung `docker run` dapat dibuang: `docker stop songmirror` menghapus wad
 Lebih suka menjalankannya tanpa Docker?
 
 ```bash
+git clone https://github.com/ahnafnafee/songmirror.git
+cd songmirror
 uv sync
 uv run uvicorn songmirror.web:app --host 0.0.0.0 --port 8080   # then open http://127.0.0.1:8080
 ```
@@ -219,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-Untuk memperbarui, jalankan `docker compose up -d --pull always`. Untuk membuat checkout saat ini, jalankan `docker compose up -d --build`. Lihat [panduan gambar kontainer](../docker-image.md) untuk tag, penyematan intisari, penarikan langsung, verifikasi, pembaruan, dan rollback.
+Untuk memperbarui instalasi yang mengikuti `latest`, jalankan `docker compose up -d --pull always`. Lihat [panduan gambar kontainer](../docker-image.md) untuk tag, penyematan intisari, penarikan langsung, verifikasi, pembaruan, dan rollback.
 
 Tidak diperlukan `.env` untuk memulai — semuanya sudah dikonfigurasi di browser dan disimpan di bawah `./data`. OAuth, token mitra, dan API-penyiapan kunci semuanya aktif di halaman Akun; setiap wizard menjelaskan prasyarat khusus layanan dan URI panggilan balik yang tepat. Kemudian buat sinkronisasi Anda di halaman Sinkronisasi.
 

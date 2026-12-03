@@ -6,17 +6,27 @@ require a GitHub login.
 
 ## Recommended: Docker Compose
 
-The repository's Compose file declares every persistent token, cache, database,
-and download path. Use it for a durable installation:
+Install Docker with Compose v2.24 or newer. From the parent folder where you want a new `songmirror` directory, run the command for your shell.
+
+**Linux / macOS**
 
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose pull
-docker compose up -d
-docker compose ps
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+```
+
+Replace the final `latest` with a release number such as `0.2.9` to pin the installation. The installer downloads the release's Compose file and records its image in `songmirror/.env`. For a numbered release, it checks the published commit image against the full release commit and builds from that commit if the matching image is unavailable. The first build may take several minutes.
+
+Run `cd songmirror` before using `docker compose ps`, `docker compose logs`, or `docker compose down`. For an existing installation, use its original directory. To update an installation that tracks `latest`, run `docker compose up -d --pull always`.
+
+To move a numbered installation onto `latest`, change only the `SONGMIRROR_IMAGE` entry in its `.env` to `ghcr.io/ahnafnafee/songmirror:latest`, then run the update command in that directory. A shell-level `SONGMIRROR_IMAGE` overrides the file. Clear that variable first with `unset SONGMIRROR_IMAGE` in sh or `$env:SONGMIRROR_IMAGE = $null` in PowerShell. To keep the current release pin, leave the file entry as it is.
+
+If startup fails after creating the installation directory, enter it with `cd songmirror`. When both `compose.yaml` and `.env` are present, use `docker compose logs` to diagnose the failure, correct it, and retry with `docker compose up -d --no-build --pull never --wait`. To start over, run `docker compose down` if this install created a container, return to the parent directory, and rename the incomplete directory to keep its files before rerunning the installer.
 
 Open `http://localhost:8888`. Configuration entered in the browser is stored in
 `./data`; downloaded music is stored in `./downloads` unless `DOWNLOAD_DIR` is
@@ -122,10 +132,14 @@ docker compose up -d --pull always
 docker compose logs -f
 ```
 
-To build the checked-out source instead of pulling GHCR, leave
-`SONGMIRROR_IMAGE` unset and run:
+To build from source, start in a fresh parent directory and leave
+`SONGMIRROR_IMAGE` unset in your shell.
+For an existing SongMirror service, stop it from its original directory first
+and configure the new checkout to use the same data and music mounts before starting it.
 
 ```bash
+git clone https://github.com/ahnafnafee/songmirror.git
+cd songmirror
 docker compose up -d --build
 ```
 

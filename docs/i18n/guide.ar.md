@@ -77,12 +77,19 @@
 
 <div dir="ltr">
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+```
+
+لتثبيت إصدار محدد، استبدل `latest` برقم الإصدار، مثل `0.2.9`. انتقل إلى مجلد التثبيت باستخدام `cd songmirror` قبل تشغيل أوامر Docker Compose اللاحقة.
 
 </div>
 
@@ -107,6 +114,8 @@ docker run --rm -d --name songmirror -p 127.0.0.1:8888:8080 ghcr.io/ahnafnafee/s
 <div dir="ltr">
 
 ```bash
+git clone https://github.com/ahnafnafee/songmirror.git
+cd songmirror
 uv sync
 uv run uvicorn songmirror.web:app --host 0.0.0.0 --port 8080   # then open http://127.0.0.1:8080
 ```
@@ -237,7 +246,7 @@ docker compose logs -f           # watch it work
 
 </div>
 
-للتحديث قم بتشغيل `docker compose up -d --pull always`. لإنشاء الخروج الحالي بدلاً من ذلك، قم بتشغيل `docker compose up -d --build`. راجع [دليل صورة الحاوية](../docker-image.md) للحصول على العلامات وتثبيت الملخص والسحب المباشر والتحقق والتحديثات والتراجع.
+لتحديث تثبيت يتتبع `latest`، شغّل `docker compose up -d --pull always`. راجع [دليل صورة الحاوية](../docker-image.md) للحصول على العلامات وتثبيت الملخص والسحب المباشر والتحقق والتحديثات والتراجع.
 
 ليس هناك حاجة إلى `.env` للبدء — كل شيء تم تكوينه في المتصفح وحفظه تحت `./data`. إعداد مفتاح OAuth ورمز الشريك وAPI جميعها مباشرة على صفحة الحسابات؛ يشرح كل معالج المتطلبات الأساسية الخاصة بالخدمة وURI الدقيق لرد الاتصال. ثم أنشئ عمليات المزامنة الخاصة بك على صفحة المزامنة.
 

@@ -73,12 +73,19 @@
 
 对于具有自动重启功能的持久安装：
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+```
+
+如需安装指定版本，将 `latest` 替换为版本号，例如 `0.2.9`。 运行后续 Docker Compose 命令前，请先用 `cd songmirror` 进入安装目录。
 
 打开 **http://localhost:8888**，在**账户**中连接你使用的服务。选择**迁移**进行一次性复制，或选择**同步**按计划更新播放列表。每个功能页面都有**开始导览**按钮，逐步突出显示相关控件。
 
@@ -95,6 +102,8 @@ docker run --rm -d --name songmirror -p 127.0.0.1:8888:8080 ghcr.io/ahnafnafee/s
 更喜欢在没有 Docker 的情况下运行它？
 
 ```bash
+git clone https://github.com/ahnafnafee/songmirror.git
+cd songmirror
 uv sync
 uv run uvicorn songmirror.web:app --host 0.0.0.0 --port 8080   # then open http://127.0.0.1:8080
 ```
@@ -219,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-要更新，请运行 `docker compose up -d --pull always`。要构建当前结帐，请运行 `docker compose up -d --build`。请参阅[容器镜像指南](../docker-image.md)了解标签、摘要固定、直接拉取、验证、更新和回滚。
+要更新使用 `latest` 的安装，请运行 `docker compose up -d --pull always`。请参阅[容器镜像指南](../docker-image.md)了解标签、摘要固定、直接拉取、验证、更新和回滚。
 
 无需 `.env` 即可启动 — 所有内容均在浏览器中配置并保存在 `./data` 下。 OAuth、合作伙伴令牌和API密钥设置均位于帐户页面上；每个向导都会解释特定于服务的先决条件和确切的回调 URI。然后在“同步”页面上构建同步。
 

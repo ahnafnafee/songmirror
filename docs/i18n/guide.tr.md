@@ -73,12 +73,19 @@ Bunu çalıştırmanın en hızlı yolu Docker'dır — Compose yayınlanan imaj
 
 Otomatik yeniden başlatmalarla kalıcı bir kurulum için:
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+```
+
+Belirli bir sürümü yüklemek için `latest` yerine sürüm numarasını yazın, örneğin `0.2.9`. Sonraki Docker Compose komutlarını çalıştırmadan önce `cd songmirror` ile kurulum dizinine geçin.
 
 **http://localhost:8888** adresini açın. **Hesaplar** bölümünde kullandığınız hizmetleri bağlayın. Bir kez kopyalamak için **Aktarımlar**, listeleri zamanlamayla güncel tutmak için **Senkronizasyon** seçeneğini kullanın. Her özellik sayfasındaki **Turu başlat** düğmesi kontrolleri adım adım vurgular.
 
@@ -95,6 +102,8 @@ Doğrudan `docker run` seçeneği tek kullanımlıktır: `docker stop songmirror
 Docker olmadan çalıştırmayı mı tercih edersiniz?
 
 ```bash
+git clone https://github.com/ahnafnafee/songmirror.git
+cd songmirror
 uv sync
 uv run uvicorn songmirror.web:app --host 0.0.0.0 --port 8080   # then open http://127.0.0.1:8080
 ```
@@ -219,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-Güncellemek için `docker compose up -d --pull always` komutunu çalıştırın. Bunun yerine mevcut yerel kodu derlemek için `docker compose up -d --build` komutunu çalıştırın. Etiketler, özet sabitleme, doğrudan çekme, doğrulama, güncellemeler ve geri alma için **[konteyner görseli kılavuzu](../docker-image.md)** bölümüne bakın.
+`latest` kullanan kurulumları güncellemek için `docker compose up -d --pull always` komutunu çalıştırın. Etiketler, özet sabitleme, doğrudan çekme, doğrulama, güncellemeler ve geri alma için **[konteyner görseli kılavuzu](../docker-image.md)** bölümüne bakın.
 
 **Başlamak için `.env` gerekmez** — her şey tarayıcıda yapılandırılır ve `./data` altına kaydedilir. OAuth, ortak belirteci ve API anahtarı kurulumunun tümü Hesaplar sayfasındadır; her sihirbaz servise özel önkoşulları ve tam geri arama URI'sini açıklar. Daha sonra senkronizasyonlarınızı Senkronizasyon sayfasında oluşturun.
 

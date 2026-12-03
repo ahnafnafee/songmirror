@@ -73,12 +73,19 @@
 
 자동 재시작을 통한 영구 설치의 경우:
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+```
+
+특정 버전을 설치하려면 `latest`를 `0.2.9`와 같은 버전 번호로 바꾸세요. 이후 Docker Compose 명령을 실행하기 전에 `cd songmirror`로 설치 디렉터리에 들어가세요.
 
 **http://localhost:8888** 을 열고 **계정**에서 사용하는 서비스를 연결하세요. 한 번 복사하려면 **전송**, 일정에 따라 업데이트하려면 **동기화**를 선택하세요. 각 기능 페이지의 **둘러보기 시작** 버튼으로 조작할 부분을 단계별로 확인할 수 있습니다.
 
@@ -95,6 +102,8 @@ docker run --rm -d --name songmirror -p 127.0.0.1:8888:8080 ghcr.io/ahnafnafee/s
 Docker 없이 실행하는 것을 선호하시나요?
 
 ```bash
+git clone https://github.com/ahnafnafee/songmirror.git
+cd songmirror
 uv sync
 uv run uvicorn songmirror.web:app --host 0.0.0.0 --port 8080   # then open http://127.0.0.1:8080
 ```
@@ -219,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-업데이트하려면 `docker compose up -d --pull always`를 실행하세요. 대신 현재 체크아웃을 빌드하려면 `docker compose up -d --build`를 실행하세요. 태그, 다이제스트 고정, 직접 가져오기, 확인, 업데이트 및 롤백에 대해서는 [컨테이너 이미지 가이드](../docker-image.md)를 참조하세요.
+`latest`를 사용하는 설치를 업데이트하려면 `docker compose up -d --pull always`를 실행하세요. 태그, 다이제스트 고정, 직접 가져오기, 확인, 업데이트 및 롤백에 대해서는 [컨테이너 이미지 가이드](../docker-image.md)를 참조하세요.
 
 시작하려면 `.env`이 필요하지 않습니다. 모든 것이 브라우저에서 구성되고 `./data`에 저장됩니다. OAuth, 파트너 토큰 및 API-키 설정은 모두 계정 페이지에 있습니다. 각 마법사는 서비스별 전제 조건과 정확한 콜백 URI를 설명합니다. 그런 다음 동기화 페이지에서 동기화를 구축하세요.
 

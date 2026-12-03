@@ -46,9 +46,29 @@ const [template, readme, registry, trailerHtml, cueText] = await Promise.all([
 
 const quickStart = readme.split('<a id="quick-start"></a>')[1]
 const commands = quickStart?.match(/^\x60{3}bash\r?\n([\s\S]+?)\r?\n\x60{3}/m)?.[1]
-if (!commands) throw new Error('README Quick Start is missing its Docker Compose commands')
+const powershell = quickStart?.match(/^\x60{3}powershell\r?\n([\s\S]+?)\r?\n\x60{3}/m)?.[1]
+if (!commands || !powershell) throw new Error('README Quick Start is missing a platform install command')
 
 const escapeHtml = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+function highlightCommand(command) {
+  const tokens = /https:\/\/[^\s)]+|"[^"]*"|\$?\w[\w.-]*|--?[\w-]+|&&|::|[&=$()[\]]|\s+|./g
+  return command.match(tokens).map(token => {
+    const text = escapeHtml(token)
+    if (token === 'latest') return `<span class="syntax-release">${text}</span>`
+    let kind
+    if (token.startsWith('https://')) {
+      const url = text.replace(/\/([a-f0-9]{40})\//, (_, sha) => `/<span class="commit-ref" title="${sha}">${sha}</span>/`)
+      return `<span class="syntax-string">${url}</span>`
+    }
+    if (token.startsWith('"')) kind = 'string'
+    else if (token.startsWith('-')) kind = 'flag'
+    else if (token === 'scriptblock') kind = 'type'
+    else if (token === 'script') kind = 'variable'
+    else if (['curl', 'sh', 'docker', 'irm', 'Create'].includes(token)) kind = 'command'
+    else if (['&', '&&', '=', '$', '::'].includes(token)) kind = 'operator'
+    return kind ? `<span class="syntax-${kind}">${text}</span>` : text
+  }).join('')
+}
 const languages = [...registry.matchAll(/\{\s*code: '([a-z]+)', label: '([^']+)'\s*\}/g)]
 const guides = languages.map(([, code, name]) => {
   const path = code === 'en' ? 'README.md' : `docs/i18n/README.${code}.md`
@@ -97,7 +117,9 @@ const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 
 await Promise.all([
   writeFile(new URL('index.html', output), template
-    .replace('<!-- INSTALL_COMMANDS -->', () => escapeHtml(commands))
+    .replace('<!-- INSTALL_COMMANDS -->', () => highlightCommand(commands))
+    .replace('<!-- INSTALL_POWERSHELL -->', () => highlightCommand(powershell))
+    .replace(/(<code id="update-command">)([^<]+)(<\/code>)/, (_, start, command, end) => start + highlightCommand(command) + end)
     .replace('<!-- LANGUAGE_GUIDES -->', () => guides)
     .replace(/<!-- logo:([a-z]+) -->/g, providerLogo)),
   writeFile(new URL('sitemap.xml', output), sitemap),
@@ -105,6 +127,10 @@ await Promise.all([
   writeFile(new URL(`${indexNowKey}.txt`, output), indexNowKey + '\n'),
   writeFile(new URL('index.html', trailer), trailerHtml.replace('{{TRAILER_SECONDS}}', String(duration))),
   writeFile(new URL('trailer.en.vtt', assets), captions),
+  ...['install.sh', 'install.ps1'].map(async (name) => {
+    const script = await readFile(new URL(`scripts/${name}`, repo), 'utf8')
+    await writeFile(new URL(name, output), script.replaceAll('\r\n', '\n'))
+  }),
   ...['caprover.yml', 'portainer.yml'].map((name) => cp(new URL(`deploy/${name}`, repo), new URL(name, deploy))),
   ...['styles.css', 'install.js', '_headers'].map((name) => cp(new URL(`src/${name}`, site), new URL(name, output))),
   ...['mark.png', 'songmirror-preview.webp', 'social-preview.png', 'songmirror-demo.mp4', 'trailer-poster.webp'].map((name) => cp(new URL(name, projectAssets), new URL(name, assets))),

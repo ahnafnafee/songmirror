@@ -29,12 +29,19 @@
 
 ## 🚀 快速入门
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+```
+
+如需安装指定版本，将 `latest` 替换为版本号，例如 `0.2.9`。 运行后续 Docker Compose 命令前，请先用 `cd songmirror` 进入安装目录。
 
 打开 **http://localhost:8888**，在**账户**中连接你使用的服务。选择**迁移**进行一次性复制，或选择**同步**按计划更新播放列表。
 

@@ -29,12 +29,19 @@ Zamanlanmış eşitlemeyi kendi sunucunda çalıştır, bir çalma listesini tek
 
 ## 🚀 Hızlı Başlangıç
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+```
+
+Belirli bir sürümü yüklemek için `latest` yerine sürüm numarasını yazın, örneğin `0.2.9`. Sonraki Docker Compose komutlarını çalıştırmadan önce `cd songmirror` ile kurulum dizinine geçin.
 
 **http://localhost:8888** adresini açın. **Hesaplar** bölümünde kullandığınız hizmetleri bağlayın. Bir kez kopyalamak için **Aktarımlar**, listeleri zamanlamayla güncel tutmak için **Senkronizasyon** seçeneğini kullanın.
 

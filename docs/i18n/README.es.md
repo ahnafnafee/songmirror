@@ -29,12 +29,19 @@ Aloja sincronizaciones programadas, copia una lista una sola vez o conserva una 
 
 ## 🚀 Inicio rápido
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+```
+
+Para instalar una versión concreta, sustituye `latest` por su número, por ejemplo `0.2.9`. Antes de ejecutar otros comandos de Docker Compose, entra en el directorio de instalación con `cd songmirror`.
 
 Abre **http://localhost:8888**. En **Cuentas**, conecta los servicios que utilizas. Elige **Transferencias** para una copia puntual o **Sincronización** para actualizar listas según un horario.
 

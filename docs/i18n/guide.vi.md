@@ -73,12 +73,19 @@ Cách nhanh nhất để chạy nó là Docker — Compose kéo hình ảnh đã
 
 Để cài đặt liên tục với khởi động lại tự động:
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+```
+
+Để cài một phiên bản cụ thể, thay `latest` bằng số phiên bản, chẳng hạn `0.2.9`. Trước khi chạy các lệnh Docker Compose tiếp theo, hãy vào thư mục cài đặt bằng `cd songmirror`.
 
 Mở **http://localhost:8888**. Trong **Tài khoản**, kết nối các dịch vụ bạn dùng. Chọn **Chuyển danh sách** để sao chép một lần, hoặc **Đồng bộ** để cập nhật theo lịch. Mỗi trang tính năng có nút **Bắt đầu hướng dẫn** để làm nổi bật từng điều khiển theo từng bước.
 
@@ -95,6 +102,8 @@ Tùy chọn `docker run` trực tiếp chỉ dùng một lần: `docker stop son
 Thích chạy nó mà không có Docker?
 
 ```bash
+git clone https://github.com/ahnafnafee/songmirror.git
+cd songmirror
 uv sync
 uv run uvicorn songmirror.web:app --host 0.0.0.0 --port 8080   # then open http://127.0.0.1:8080
 ```
@@ -219,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-Để cập nhật, hãy chạy `docker compose up -d --pull always`. Thay vào đó, để xây dựng quy trình thanh toán hiện tại, hãy chạy `docker compose up -d --build`. Xem [hướng dẫn hình ảnh container](../docker-image.md) để biết thẻ, ghim thông báo, kéo trực tiếp, xác minh, cập nhật và khôi phục.
+Để cập nhật bản cài đặt dùng `latest`, hãy chạy `docker compose up -d --pull always`. Xem [hướng dẫn hình ảnh container](../docker-image.md) để biết thẻ, ghim thông báo, kéo trực tiếp, xác minh, cập nhật và khôi phục.
 
 Không cần `.env` để bắt đầu - mọi thứ đều được định cấu hình trong trình duyệt và được lưu trong `./data`. OAuth, mã thông báo đối tác và thiết lập khóa API đều có trên trang Tài khoản; mỗi trình hướng dẫn giải thích các điều kiện tiên quyết dành riêng cho từng dịch vụ và URI gọi lại chính xác. Sau đó xây dựng đồng bộ hóa của bạn trên trang Đồng bộ hóa.
 

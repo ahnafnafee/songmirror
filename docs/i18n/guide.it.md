@@ -73,12 +73,19 @@ Il modo più veloce per eseguirlo è Docker — Compose estrae l'immagine pubbli
 
 Per un'installazione persistente con riavvii automatici:
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+```
+
+Per installare una versione specifica, sostituisci `latest` con il numero di versione, ad esempio `0.2.9`. Prima di eseguire altri comandi Docker Compose, entra nella directory di installazione con `cd songmirror`.
 
 Apri **http://localhost:8888**. In **Account**, collega i servizi che usi. Scegli **Trasferimenti** per una copia singola o **Sincronizzazione** per aggiornare le playlist periodicamente. Ogni pagina offre **Avvia tour** per evidenziare i controlli passo dopo passo.
 
@@ -95,6 +102,8 @@ L'opzione diretta `docker run` è usa e getta: `docker stop songmirror` rimuove 
 Preferisci eseguirlo senza Docker?
 
 ```bash
+git clone https://github.com/ahnafnafee/songmirror.git
+cd songmirror
 uv sync
 uv run uvicorn songmirror.web:app --host 0.0.0.0 --port 8080   # then open http://127.0.0.1:8080
 ```
@@ -219,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-Per aggiornare, esegui `docker compose up -d --pull always`. Per creare invece il checkout corrente, esegui `docker compose up -d --build`. Consulta [guida alle immagini del contenitore](../docker-image.md) per tag, blocco digest, pull diretti, verifica, aggiornamenti e rollback.
+Per aggiornare un’installazione che segue `latest`, esegui `docker compose up -d --pull always`. Consulta [guida alle immagini del contenitore](../docker-image.md) per tag, blocco digest, pull diretti, verifica, aggiornamenti e rollback.
 
 Per iniziare non è necessario `.env`: tutto è configurato nel browser e salvato in `./data`. OAuth, partner-token e API-key sono tutti disponibili nella pagina Account; ogni procedura guidata spiega i prerequisiti specifici del servizio e l'esatto URI di richiamata. Quindi crea le tue sincronizzazioni nella pagina Sincronizzazione.
 

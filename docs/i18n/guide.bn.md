@@ -73,12 +73,19 @@
 
 স্বয়ংক্রিয় পুনঃসূচনা সহ একটি অবিরাম ইনস্টলেশনের জন্য:
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+```
+
+নির্দিষ্ট সংস্করণ ইনস্টল করতে `latest`-এর বদলে সংস্করণ নম্বর লিখুন, যেমন `0.2.9`। পরবর্তী Docker Compose কমান্ড চালানোর আগে `cd songmirror` দিয়ে ইনস্টলেশন ফোল্ডারে যান।
 
 **http://localhost:8888** খুলুন। **অ্যাকাউন্ট** থেকে আপনার পরিষেবাগুলো যুক্ত করুন। একবার কপি করতে **স্থানান্তর**, বা সময়সূচি অনুযায়ী তালিকা আপডেট করতে **সিঙ্ক** বেছে নিন। প্রতিটি ফিচার পৃষ্ঠার **ট্যুর শুরু করুন** বোতাম ধাপে ধাপে নিয়ন্ত্রণগুলো দেখায়।
 
@@ -95,6 +102,8 @@ docker run --rm -d --name songmirror -p 127.0.0.1:8888:8080 ghcr.io/ahnafnafee/s
 Docker ছাড়া এটি চালানো পছন্দ করেন?
 
 ```bash
+git clone https://github.com/ahnafnafee/songmirror.git
+cd songmirror
 uv sync
 uv run uvicorn songmirror.web:app --host 0.0.0.0 --port 8080   # then open http://127.0.0.1:8080
 ```
@@ -219,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-আপডেট করতে, `docker compose up -d --pull always` চালান। পরিবর্তে বর্তমান চেকআউট তৈরি করতে, `docker compose up -d --build` চালান। ট্যাগ, ডাইজেস্ট পিনিং, সরাসরি টানা, যাচাইকরণ, আপডেট এবং রোলব্যাকের জন্য [ধারক ইমেজ গাইড](../docker-image.md) দেখুন।
+`latest` ব্যবহার করা ইনস্টলেশন আপডেট করতে চালান `docker compose up -d --pull always` চালান। ট্যাগ, ডাইজেস্ট পিনিং, সরাসরি টানা, যাচাইকরণ, আপডেট এবং রোলব্যাকের জন্য [ধারক ইমেজ গাইড](../docker-image.md) দেখুন।
 
 শুরু করার জন্য কোন `.env` প্রয়োজন নেই — সবকিছু ব্রাউজারে কনফিগার করা হয়েছে এবং `./data` এর অধীনে সংরক্ষিত আছে। OAuth, অংশীদার-টোকেন, এবং API-কী সেটআপ সবই অ্যাকাউন্ট পৃষ্ঠায় লাইভ; প্রতিটি উইজার্ড পরিষেবা-নির্দিষ্ট পূর্বশর্ত এবং সঠিক কলব্যাক URI ব্যাখ্যা করে। তারপর সিঙ্ক পৃষ্ঠায় আপনার সিঙ্ক তৈরি করুন।
 

@@ -73,12 +73,19 @@ Le moyen le plus rapide de l'exécuter est Docker — Compose extrait l'image pu
 
 Pour une installation persistante avec redémarrages automatiques :
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+```
+
+Pour installer une version précise, remplacez `latest` par son numéro, par exemple `0.2.9`. Avant d’exécuter d’autres commandes Docker Compose, placez-vous dans le répertoire d’installation avec `cd songmirror`.
 
 Ouvrez **http://localhost:8888**. Dans **Comptes**, connectez vos services. Choisissez **Transferts** pour une copie ponctuelle ou **Synchronisation** pour maintenir les listes à jour selon un calendrier. Chaque page propose **Commencer la visite** pour mettre les commandes en évidence pas à pas.
 
@@ -95,6 +102,8 @@ L'option directe `docker run` est jetable : `docker stop songmirror` supprime le
 Vous préférez l'exécuter sans Docker ?
 
 ```bash
+git clone https://github.com/ahnafnafee/songmirror.git
+cd songmirror
 uv sync
 uv run uvicorn songmirror.web:app --host 0.0.0.0 --port 8080   # then open http://127.0.0.1:8080
 ```
@@ -219,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-Pour mettre à jour, exécutez `docker compose up -d --pull always`. Pour créer la caisse actuelle, exécutez `docker compose up -d --build`. Consultez le [guide d'image du conteneur](../docker-image.md) pour les balises, l'épinglage de résumé, les extractions directes, la vérification, les mises à jour et la restauration.
+Pour mettre à jour une installation qui suit `latest`, exécutez `docker compose up -d --pull always`. Consultez le [guide d'image du conteneur](../docker-image.md) pour les balises, l'épinglage de résumé, les extractions directes, la vérification, les mises à jour et la restauration.
 
 Aucun `.env` n'est nécessaire pour démarrer — tout est configuré dans le navigateur et enregistré sous `./data`. La configuration des clés OAuth, du jeton de partenaire et de la clé API est disponible sur la page Comptes ; chaque assistant explique les conditions préalables spécifiques au service et l'URI de rappel exact. Créez ensuite vos synchronisations sur la page Sync.
 
