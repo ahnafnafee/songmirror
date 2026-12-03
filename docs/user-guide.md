@@ -616,10 +616,11 @@ The **Mappings** page in the web UI exposes those caches directly, per service:
 - correct a wrong id by pasting the right track's link, or delete a mapping so the next pass looks it up again
 - clear every "no match" entry for a service in one action, so a batch of failed lookups gets another try
 
-When a cleared miss resolves later, simply appending it would make the old song appear newest. For playlist
-destinations, SongMirror instead replays that song and the already-present newer suffix oldest-to-newest, then removes
-the older copies. Providers do not allow clients to restore the original timestamps, but this preserves their relative
-**Recently added** order. Native liked/favorite collections remain membership-only and are never replayed.
+When a cleared miss resolves later, Spotify, YouTube Music, TIDAL, Amazon Music, Qobuz, and Navidrome/Subsonic
+append the recovered song. It appears as recently added. Rewriting newer entries on these services would create
+duplicates if a later deletion failed. The transfer form disables **Preserve Recently Added order** for these
+destinations. On destinations that support order repair, SongMirror can replay the newer entries in source order.
+Native liked/favorite collections sync membership only.
 
 Edits are refused with a clear message while a sync is running, because a pass holds the cache in memory for its
 whole duration and would overwrite them on completion.

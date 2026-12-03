@@ -813,47 +813,18 @@ def test_qobuz_maps_playlist_tracks_and_entry_ids(monkeypatch):
     )
 
 
-def test_qobuz_only_allows_duplicate_adds_for_chronology_staging(monkeypatch):
-    from songmirror.engine.targets import qobuz as qobuz_module
-    from songmirror.engine.targets.qobuz import QobuzTarget
+def test_qobuz_add_requests_duplicate_protection(monkeypatch):
+    from songmirror.engine.targets import qobuz
 
+    target = qobuz.QobuzTarget.__new__(qobuz.QobuzTarget)
     calls = []
-    target = QobuzTarget.__new__(QobuzTarget)
-    def request(method, endpoint, params=None):
-        if endpoint == "playlist/get":
-            return {"id": "playlist", "tracks_count": 1}
-        calls.append(params)
-        return {"id": "playlist", "tracks_count": 2}
-    target._request = request
-    monkeypatch.setattr(qobuz_module, "polite_sleep", lambda _seconds: None)
+    target._request = lambda method, endpoint, params: calls.append((method, endpoint, params))
+    monkeypatch.setattr(qobuz, "polite_sleep", lambda _: None)
 
-    target.add({"id": "playlist"}, ["ordinary"])
-    target.add_chronology_copies({"id": "playlist"}, ["replayed"])
-
-    assert [call["no_duplicate"] for call in calls] == ["true", "false"]
-
-
-@pytest.mark.parametrize("unavailable", [True, False])
-def test_qobuz_chronology_requires_an_acknowledged_new_occurrence(monkeypatch, unavailable):
-    from songmirror.engine.targets import qobuz as qobuz_module
-
-    def request(method, endpoint, params=None):
-        if endpoint == "playlist/get":
-            return {"id": "playlist", "tracks_count": 0}
-        if endpoint == "track/get":
-            return {"id": params["track_id"], "streamable": not unavailable}
-        # Qobuz can return HTTP 200 without appending an unavailable track.
-        return {"id": "playlist", "tracks_count": 1 if params["track_ids"] == "available" else 0}
-
-    target = qobuz_module.QobuzTarget.__new__(qobuz_module.QobuzTarget)
-    target._request = request
-    monkeypatch.setattr(qobuz_module, "polite_sleep", lambda _seconds: None)
-
-    if unavailable:
-        assert target.add_chronology_copies({"id": "playlist"}, ["ignored", "available"]) == ["available"]
-    else:
-        with pytest.raises(RuntimeError, match="did not confirm"):
-            target.add_chronology_copies({"id": "playlist"}, ["ignored", "available"])
+    assert target.add({"id": "playlist"}, ["track"]) == ["track"]
+    assert calls == [("POST", "playlist/addTracks", {
+        "playlist_id": "playlist", "track_ids": "track", "no_duplicate": "true",
+    })]
 
 
 def test_qobuz_add_skips_a_refused_track_and_reports_the_rest(monkeypatch):
@@ -2493,8 +2464,6 @@ def test_amazon_web_backend_maps_playlists_tracks_and_mutations():
                     if operation == "SongMirrorAmazonAppendTracks"]
     assert [call["trackIds"] for call in append_calls] == [["asin-1"], ["asin-2"]]
     assert [call["rejectDuplicates"] for call in append_calls] == [True, True]
-    target.add_chronology_copies(playlist, ["asin-1"])
-    assert target._web.calls[-1][1]["rejectDuplicates"] is False
     target.remove(playlist, track)
     assert target._web.calls[-1][2] is True
 
