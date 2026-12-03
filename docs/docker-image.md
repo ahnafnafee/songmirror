@@ -6,17 +6,23 @@ require a GitHub login.
 
 ## Recommended: Docker Compose
 
-The repository's Compose file declares every persistent token, cache, database,
-and download path. Use it for a durable installation:
+Install Docker with Compose v2.24 or newer. From the parent folder where you want a new `songmirror` directory, run the command for your shell.
+
+**Linux / macOS**
 
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose pull
-docker compose up -d
-docker compose ps
+curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+```
+
+Replace the final `latest` with a release number such as `0.2.9` to pin the installation. The installer downloads the release's Compose file and records its image in `songmirror/.env`. For a numbered release, it checks the published commit image against the full release commit and builds from that commit if the matching image is unavailable. The first build may take several minutes.
+
+Run `cd songmirror` before using `docker compose ps`, `docker compose logs`, or `docker compose down`. For an existing installation, use its original directory. To update an installation that tracks `latest`, run `docker compose up -d --pull always`.
 
 Open `http://localhost:8888`. Configuration entered in the browser is stored in
 `./data`; downloaded music is stored in `./downloads` unless `DOWNLOAD_DIR` is

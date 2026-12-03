@@ -73,12 +73,19 @@ Cara tercepat untuk menjalankannya adalah Docker — Compose mengambil gambar ya
 
 Untuk instalasi persisten dengan restart otomatis:
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+```
+
+Untuk memasang rilis tertentu, ganti `latest` dengan nomor versinya, misalnya `0.2.9`.
 
 Buka **http://localhost:8888**. Di **Akun**, hubungkan layanan Anda. Pilih **Transfer** untuk satu kali penyalinan, atau **Sinkronisasi** untuk memperbarui daftar sesuai jadwal. Setiap halaman fitur memiliki **Mulai tur** yang menyorot kontrol langkah demi langkah.
 

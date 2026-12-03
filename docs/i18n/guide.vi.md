@@ -73,12 +73,19 @@ Cách nhanh nhất để chạy nó là Docker — Compose kéo hình ảnh đã
 
 Để cài đặt liên tục với khởi động lại tự động:
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+```
+
+Để cài một phiên bản cụ thể, thay `latest` bằng số phiên bản, chẳng hạn `0.2.9`.
 
 Mở **http://localhost:8888**. Trong **Tài khoản**, kết nối các dịch vụ bạn dùng. Chọn **Chuyển danh sách** để sao chép một lần, hoặc **Đồng bộ** để cập nhật theo lịch. Mỗi trang tính năng có nút **Bắt đầu hướng dẫn** để làm nổi bật từng điều khiển theo từng bước.
 

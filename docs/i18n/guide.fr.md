@@ -73,12 +73,19 @@ Le moyen le plus rapide de l'exécuter est Docker — Compose extrait l'image pu
 
 Pour une installation persistante avec redémarrages automatiques :
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+```
+
+Pour installer une version précise, remplacez `latest` par son numéro, par exemple `0.2.9`.
 
 Ouvrez **http://localhost:8888**. Dans **Comptes**, connectez vos services. Choisissez **Transferts** pour une copie ponctuelle ou **Synchronisation** pour maintenir les listes à jour selon un calendrier. Chaque page propose **Commencer la visite** pour mettre les commandes en évidence pas à pas.
 

@@ -29,12 +29,19 @@
 
 ## 🚀 빠른 시작
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+```
+
+특정 버전을 설치하려면 `latest`를 `0.2.9`와 같은 버전 번호로 바꾸세요.
 
 **http://localhost:8888** 을 열고 **계정**에서 사용하는 서비스를 연결하세요. 한 번 복사하려면 **전송**, 일정에 따라 업데이트하려면 **동기화**를 선택하세요.
 

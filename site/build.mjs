@@ -46,7 +46,8 @@ const [template, readme, registry, trailerHtml, cueText] = await Promise.all([
 
 const quickStart = readme.split('<a id="quick-start"></a>')[1]
 const commands = quickStart?.match(/^\x60{3}bash\r?\n([\s\S]+?)\r?\n\x60{3}/m)?.[1]
-if (!commands) throw new Error('README Quick Start is missing its Docker Compose commands')
+const powershell = quickStart?.match(/^\x60{3}powershell\r?\n([\s\S]+?)\r?\n\x60{3}/m)?.[1]
+if (!commands || !powershell) throw new Error('README Quick Start is missing a platform install command')
 
 const escapeHtml = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 const languages = [...registry.matchAll(/\{\s*code: '([a-z]+)', label: '([^']+)'\s*\}/g)]
@@ -98,6 +99,7 @@ const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 await Promise.all([
   writeFile(new URL('index.html', output), template
     .replace('<!-- INSTALL_COMMANDS -->', () => escapeHtml(commands))
+    .replace('<!-- INSTALL_POWERSHELL -->', () => escapeHtml(powershell))
     .replace('<!-- LANGUAGE_GUIDES -->', () => guides)
     .replace(/<!-- logo:([a-z]+) -->/g, providerLogo)),
   writeFile(new URL('sitemap.xml', output), sitemap),

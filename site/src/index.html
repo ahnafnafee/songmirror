@@ -131,12 +131,14 @@
     <section class="frame split install" id="install" aria-labelledby="install-title">
       <div>
         <h2 id="install-title">Run it with Docker.</h2>
-        <p>Start SongMirror, then open <a href="http://localhost:8888">localhost:8888</a> and connect your music accounts. Compose keeps your settings and downloads between restarts.</p>
+        <p>Run the command for your shell, then open <a href="http://localhost:8888">localhost:8888</a> and connect your music accounts. To pin a release, replace <code>latest</code> with its version number.</p>
         <a class="text-link" href="https://github.com/ahnafnafee/songmirror/blob/main/docs/docker-image.md">Read the container guide <span aria-hidden="true">↗</span></a>
       </div>
       <div class="command-box">
-        <div class="command-header"><span>Docker Compose</span><button type="button" id="copy-command" hidden>Copy commands</button></div>
+        <div class="command-header"><span>Linux / macOS</span><button type="button" data-copy="compose-command" hidden>Copy command</button></div>
         <pre><code id="compose-command"><!-- INSTALL_COMMANDS --></code></pre>
+        <div class="command-header"><span>Windows PowerShell</span><button type="button" data-copy="powershell-command" hidden>Copy command</button></div>
+        <pre><code id="powershell-command"><!-- INSTALL_POWERSHELL --></code></pre>
         <div id="copy-status" class="visually-hidden" role="status"></div>
       </div>
       <details class="languages">

@@ -73,12 +73,19 @@ La forma más rápida de ejecutarlo es Docker: Compose extrae la imagen publicad
 
 Para una instalación persistente con reinicios automáticos:
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+```
+
+Para instalar una versión concreta, sustituye `latest` por su número, por ejemplo `0.2.9`.
 
 Abre **http://localhost:8888**. En **Cuentas**, conecta los servicios que utilizas. Elige **Transferencias** para una copia puntual o **Sincronización** para actualizar listas según un horario. Cada página tiene un botón **Iniciar recorrido** que destaca los controles paso a paso.
 

@@ -73,12 +73,19 @@ Il modo più veloce per eseguirlo è Docker — Compose estrae l'immagine pubbli
 
 Per un'installazione persistente con riavvii automatici:
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+```
+
+Per installare una versione specifica, sostituisci `latest` con il numero di versione, ad esempio `0.2.9`.
 
 Apri **http://localhost:8888**. In **Account**, collega i servizi che usi. Scegli **Trasferimenti** per una copia singola o **Sincronizzazione** per aggiornare le playlist periodicamente. Ogni pagina offre **Avvia tour** per evidenziare i controlli passo dopo passo.
 

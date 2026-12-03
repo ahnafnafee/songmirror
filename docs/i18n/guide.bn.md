@@ -73,12 +73,19 @@
 
 স্বয়ংক্রিয় পুনঃসূচনা সহ একটি অবিরাম ইনস্টলেশনের জন্য:
 
+**Linux / macOS**
+
 ```bash
-git clone https://github.com/ahnafnafee/songmirror.git
-cd songmirror
-mkdir -p data downloads
-docker compose up -d
+curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
 ```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+```
+
+নির্দিষ্ট সংস্করণ ইনস্টল করতে `latest`-এর বদলে সংস্করণ নম্বর লিখুন, যেমন `0.2.9`।
 
 **http://localhost:8888** খুলুন। **অ্যাকাউন্ট** থেকে আপনার পরিষেবাগুলো যুক্ত করুন। একবার কপি করতে **স্থানান্তর**, বা সময়সূচি অনুযায়ী তালিকা আপডেট করতে **সিঙ্ক** বেছে নিন। প্রতিটি ফিচার পৃষ্ঠার **ট্যুর শুরু করুন** বোতাম ধাপে ধাপে নিয়ন্ত্রণগুলো দেখায়।
 
