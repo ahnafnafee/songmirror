@@ -1179,6 +1179,45 @@ def test_one_way_mirror_defers_the_ordered_suffix_after_a_transient_resolve(tmp_
     songs.close()
 
 
+def test_spotify_recovery_appends_once_without_retiring_newer_entries(tmp_path):
+    from songmirror.engine.targets.base import mirror_pair
+    from songmirror.engine.targets.spotify_target import SpotifyTarget
+
+    tracks = [
+        {"id": name, "name": name, "artists": ["Artist"], "duration_ms": 1000,
+         "added_at": f"2020-01-0{day}T00:00:00Z"}
+        for day, name in enumerate(("Old", "Recovered", "Newer", "Newest"), 1)
+    ]
+    rows = [tracks[0], *tracks[2:]]
+    target = SpotifyTarget(None, None)
+    target.playlist_tracks = lambda playlist: list(rows)
+    target.resolve = lambda track, cache: (track["id"], "search")
+
+    def add(playlist, ids):
+        for tid in ids:
+            rows.append(next(track for track in tracks if track["id"] == tid))
+
+    def fail_delete(playlist, positioned):
+        raise AssertionError("a recovered match must not require a Spotify delete")
+
+    target.add = add
+    target.remove_occurrences = fail_delete
+    songs = archive.connect(str(tmp_path / "spotify-recovery.db"))
+    try:
+        for expected_adds in (1, 0):
+            result = mirror_pair(
+                target, tracks, {"name": "Mix"}, {"id": "destination"},
+                {"isrc": {}, "search": {}, "dirty": False}, songs,
+                source_key="ytmusic", source_name="YouTube Music", execute=True,
+                max_adds=200, max_removals=0,
+            )
+            assert result["added"] == expected_adds
+            assert result["chronology_replayed"] == 0
+            assert [row["id"] for row in rows] == ["Old", "Newer", "Newest", "Recovered"]
+    finally:
+        songs.close()
+
+
 def test_one_way_mirror_replays_newer_tracks_after_a_recovered_gap(tmp_path):
     from songmirror.engine.targets.base import MirrorTarget, mirror_pair
 

@@ -46,6 +46,7 @@ class SubsonicTarget(MirrorTarget):
     name = "Navidrome / Subsonic"
     tag = "subsonic"
     source = "subsonic"
+    replay_chronology = None
     catalog_ids_global = False
     favorite_tracks_name = "Starred Songs"
 

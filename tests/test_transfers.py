@@ -729,16 +729,13 @@ def _qobuz_transfer_destination(monkeypatch, unavailable):
     monkeypatch.setattr(qobuz, "polite_sleep", lambda _seconds: None)
 
     def request(method, endpoint, params=None):
-        if endpoint == "playlist/get":
-            return {"id": params["playlist_id"], "tracks_count": len(rows)}
         if endpoint == "track/get":
             track_id = params["track_id"]
             return {"id": track_id, "streamable": track_id not in unavailable}
         if endpoint == "playlist/addTracks":
             track_id = params["track_ids"]
+            assert params["no_duplicate"] == "true"
             if track_id in unavailable:
-                if params["no_duplicate"] == "false":
-                    return {"id": params["playlist_id"], "tracks_count": len(rows)}
                 raise qobuz.QobuzRequestRejected(400, "track unavailable")
             rows.append({"id": track_id, "name": f"T{track_id[1:]}",
                          "artists": ["Artist"], "duration_ms": 1,
@@ -773,24 +770,47 @@ def test_qobuz_transfer_keeps_available_tracks_and_reports_refusals(
     assert {conflict["name"] for conflict in result["not_found"]} == {
         f"T{track_id[1:]}" for track_id in unavailable
     }
-    assert [row["id"] for row in rows] == (
-        [*accepted, "s4", "s5"] if preserve_order else ["s4", "s5", *accepted]
-    )
-    assert removed == (["old-4", "old-5"] if preserve_order else [])
+    assert [row["id"] for row in rows] == ["s4", "s5", *accepted]
+    assert removed == []
 
 
-def test_qobuz_ordered_transfer_retains_originals_when_a_replay_copy_is_refused(monkeypatch):
-    target, rows, removed = _qobuz_transfer_destination(monkeypatch, {"s4"})
+def test_qobuz_transfer_reports_confirmed_writes_before_a_later_failure(monkeypatch):
+    target, rows, removed = _qobuz_transfer_destination(monkeypatch, set())
+    request = target._request
+    progress = []
 
-    with pytest.raises(RuntimeError, match="rejected part"):
+    def fail_second_write(method, endpoint, params=None):
+        if endpoint == "playlist/addTracks" and params["track_ids"] == "s1":
+            raise RuntimeError("playlist write failed")
+        return request(method, endpoint, params=params)
+
+    target._request = fail_second_write
+    with pytest.raises(RuntimeError, match="playlist write failed"):
         transfer(
             _OrderedSource(), target, {"id": "source"}, {"id": "destination"},
-            {"search": {}, "isrc": {}, "dirty": False},
-            execute=True, max_adds=100, preserve_order=True,
+            {"search": {}, "isrc": {}, "dirty": False}, execute=True, max_adds=100,
+            on_write_progress=lambda written, total: progress.append((written, total)),
         )
 
-    assert [row["relationship_id"] for row in rows] == ["old-4", "old-5"]
-    assert set(removed) == {"new-s0", "new-s1", "new-s2", "new-s3", "new-s5"}
+    assert [row["id"] for row in rows] == ["s4", "s5", "s0"]
+    assert progress == [(0, 4), (1, 4)]
+    assert removed == []
+
+
+def test_qobuz_ordered_transfer_preserves_an_unavailable_existing_entry(monkeypatch):
+    target, rows, removed = _qobuz_transfer_destination(monkeypatch, {"s4"})
+
+    result = transfer(
+        _OrderedSource(), target, {"id": "source"}, {"id": "destination"},
+        {"search": {}, "isrc": {}, "dirty": False},
+        execute=True, max_adds=100, preserve_order=True,
+    )
+
+    assert result["added"] == 4 and result["chronology_replayed"] == 0
+    assert [row["relationship_id"] for row in rows] == [
+        "old-4", "old-5", "new-s0", "new-s1", "new-s2", "new-s3",
+    ]
+    assert removed == []
 
 
 class _DeezerChronologySource:

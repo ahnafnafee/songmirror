@@ -607,10 +607,7 @@ Die Seite „Zuordnungen“ in der Web-Benutzeroberfläche stellt diese Caches d
 - Korrigieren Sie eine falsche ID, indem Sie den Link des richtigen Tracks einfügen, oder löschen Sie eine Zuordnung, damit sie beim nächsten Durchgang erneut angezeigt wird
 - Löschen Sie jeden „Keine Übereinstimmung“-Eintrag für einen Dienst in einer Aktion, sodass eine Reihe fehlgeschlagener Suchvorgänge einen weiteren Versuch erhält
 
-Wenn ein behobener Fehler später behoben wird, wird durch einfaches Anhängen das alte Lied als neu angezeigt. Für Playlist
-Ziele, SongMirror spielt stattdessen dieses Lied und das bereits vorhandene neuere Suffix vom ältesten zum neuesten erneut ab und entfernt es dann
-die älteren Exemplare. Die Anbieter gestatten den Kunden nicht, die ursprünglichen Zeitstempel wiederherzustellen, ihre Verwandten bleiben jedoch erhalten
-Kürzlich hinzugefügte Bestellung. Native „Gefällt mir“-/Lieblingssammlungen bleiben der Mitgliedschaft vorbehalten und werden nie wiederholt.
+Wird ein zuvor fehlender Titel später gefunden, hängen Spotify, YouTube Music, TIDAL, Amazon Music, Qobuz und Navidrome/Subsonic ihn ans Ende der Wiedergabeliste an. Er erscheint dann als kürzlich hinzugefügt. Würden die neueren Titel erneut hinzugefügt, blieben Duplikate zurück, falls das anschließende Löschen der ursprünglichen Einträge fehlschlägt. Deshalb ist **Kürzlich hinzugefügte Bestellung beibehalten** im Übertragungsformular für diese Ziele deaktiviert. Unterstützt das Ziel die Wiederherstellung der Reihenfolge, kann SongMirror die neueren Titel in der Reihenfolge der Quelle erneut hinzufügen. Bei den diensteigenen Sammlungen für Likes und Favoriten wird nur synchronisiert, welche Titel sie enthalten.
 
 Während eine Synchronisierung ausgeführt wird, werden Änderungen mit einer eindeutigen Meldung abgelehnt, da ein Durchgang den Cache für sie im Speicher hält
 gesamten Dauer und würde sie nach Abschluss überschreiben.

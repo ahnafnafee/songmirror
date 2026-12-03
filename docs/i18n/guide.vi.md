@@ -607,10 +607,7 @@ Trang Ánh xạ trong giao diện người dùng web hiển thị trực tiếp 
 - sửa id sai bằng cách dán liên kết của bản nhạc phù hợp hoặc xóa ánh xạ để lần tiếp theo tìm kiếm lại
 - xóa mọi mục nhập "không khớp" cho một dịch vụ bằng một hành động, do đó, một loạt tra cứu không thành công sẽ được thử lại
 
-Khi lỗi đã xóa được giải quyết sau này, chỉ cần thêm nó vào sẽ làm cho bài hát cũ xuất hiện mới nhất. Dành cho danh sách phát
-đích đến, SongMirror thay vào đó sẽ phát lại bài hát đó và hậu tố mới hơn đã có sẵn, cũ nhất đến mới nhất, sau đó xóa
-các bản sao cũ hơn. Các nhà cung cấp không cho phép khách hàng khôi phục các dấu thời gian ban đầu, nhưng điều này sẽ giữ nguyên các dấu thời gian tương đối của họ.
-Đơn hàng được thêm gần đây. Các bộ sưu tập gốc được yêu thích/thích vẫn chỉ dành cho thành viên và không bao giờ được phát lại.
+Khi tìm được một bài hát trước đó chưa khớp, Spotify, YouTube Music, TIDAL, Amazon Music, Qobuz và Navidrome/Subsonic sẽ thêm bài đó vào cuối danh sách phát. Bài hát sẽ xuất hiện trong số các bài mới thêm. Nếu thêm lại các bài mới hơn rồi không xóa được các mục gốc, danh sách sẽ có các bản trùng. Vì vậy, biểu mẫu chuyển nhạc vô hiệu hóa tùy chọn **Bảo toàn đơn hàng đã thêm gần đây** khi chuyển đến các dịch vụ này. Nếu dịch vụ đích hỗ trợ khôi phục thứ tự, SongMirror có thể thêm lại các bài mới hơn theo thứ tự trong danh sách nguồn. Với bộ sưu tập bài hát đã thích hoặc yêu thích của từng dịch vụ, chỉ danh sách các bài có trong bộ sưu tập được đồng bộ.
 
 Các chỉnh sửa bị từ chối kèm theo thông báo rõ ràng trong khi quá trình đồng bộ hóa đang chạy vì thẻ giữ bộ đệm trong bộ nhớ cho nó.
 toàn bộ thời gian và sẽ ghi đè lên chúng khi hoàn thành.

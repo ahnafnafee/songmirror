@@ -563,6 +563,7 @@ class YTMusicTarget(MirrorTarget):
     name = "YouTube Music"
     tag = "yt"
     source = "ytmusic"
+    replay_chronology = None
     stable_occurrence_ids = True
     transfer_batch_size = 1  # Confirm and check Pause/Stop between video writes.
     favorite_tracks_name = "Liked Music"

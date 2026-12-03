@@ -40,6 +40,7 @@ class SpotifyTarget(MirrorTarget):
     name = "Spotify"
     tag = "spotify"
     source = "spotify"
+    replay_chronology = None
     favorite_tracks_name = "Liked Songs"
     supports_saved_albums = True
 

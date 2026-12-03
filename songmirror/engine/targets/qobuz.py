@@ -86,6 +86,8 @@ class QobuzTarget(MirrorTarget):
     name = "Qobuz"
     tag = "qobuz"
     source = "qobuz"
+    transfer_batch_size = 1  # Each playlist/addTracks request acknowledges one track.
+    replay_chronology = None
     stable_occurrence_ids = True
     favorite_tracks_name = "Favorite Tracks"
 
@@ -479,31 +481,22 @@ class QobuzTarget(MirrorTarget):
                 and self.track_id(track) == str(target_id)
                 and not _available(track))
 
-    def _add(self, playlist, target_ids, *, allow_duplicates):
+    def add(self, playlist, target_ids):
         """Add tracks one at a time and return the ids Qobuz accepted.
 
         A 400 skips a track only when a fresh catalog lookup reports it missing
         or explicitly unavailable. Playlist and unclassified request failures
-        still raise, including when the batch contains only one track. Duplicate
-        staging also checks the returned count: Qobuz can acknowledge a missing
-        track without appending it when no_duplicate is false."""
+        still raise, including when the batch contains only one track."""
         confirmed = []
-        count = None
-        if allow_duplicates:
-            current = self._request("GET", "playlist/get", params={"playlist_id": playlist["id"]})
-            count = current.get("tracks_count") if isinstance(current, dict) else None
-            if (type(count) is not int or count < 0
-                    or str(current.get("id")) != str(playlist["id"])):
-                raise RuntimeError("Qobuz did not confirm the playlist count before chronology replay")
         for target_id in target_ids:
             try:
-                response = self._request(
+                self._request(
                     "POST",
                     "playlist/addTracks",
                     params={
                         "playlist_id": playlist["id"],
                         "track_ids": str(target_id),
-                        "no_duplicate": "false" if allow_duplicates else "true",
+                        "no_duplicate": "true",
                     },
                 )
             except QobuzRequestRejected as exc:
@@ -511,28 +504,9 @@ class QobuzTarget(MirrorTarget):
                     raise
                 log_warn(f"Qobuz refused track {target_id}: {exc}", tag=self.tag)
             else:
-                written = True
-                if allow_duplicates:
-                    next_count = response.get("tracks_count") if isinstance(response, dict) else None
-                    if (type(next_count) is not int
-                            or str(response.get("id")) != str(playlist["id"])):
-                        raise RuntimeError(f"Qobuz did not confirm the chronology copy of track {target_id}")
-                    if next_count != count + 1:
-                        if next_count != count or not self._track_unavailable(target_id):
-                            raise RuntimeError(f"Qobuz did not confirm the chronology copy of track {target_id}")
-                        written = False
-                        log_warn(f"Qobuz skipped unavailable chronology track {target_id}", tag=self.tag)
-                    count = next_count
-                if written:
-                    confirmed.append(str(target_id))
+                confirmed.append(str(target_id))
             polite_sleep(0.3)
         return confirmed
-
-    def add(self, playlist, target_ids):
-        return self._add(playlist, target_ids, allow_duplicates=False)
-
-    def add_chronology_copies(self, playlist, target_ids):
-        return self._add(playlist, target_ids, allow_duplicates=True)
 
     def remove(self, playlist, track):
         entry_id = track.get("relationship_id")

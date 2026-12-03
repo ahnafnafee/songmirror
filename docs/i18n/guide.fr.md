@@ -607,10 +607,7 @@ La page Mappages de l'interface utilisateur Web expose ces caches directement, p
 - corrigez un mauvais identifiant en collant le lien de la bonne piste, ou supprimez un mappage pour que le prochain passage le recherche à nouveau
 - effacer chaque entrée « aucune correspondance » pour un service en une seule action, afin qu'un lot de recherches échouées reçoive un nouvel essai
 
-Lorsqu'un échec résolu est résolu plus tard, le simple fait de l'ajouter fera apparaître l'ancienne chanson comme la plus récente. Pour la liste de lecture
-destinations, SongMirror rejoue à la place cette chanson et le suffixe le plus récent déjà présent, du plus ancien au plus récent, puis supprime
-les exemplaires les plus anciens. Les fournisseurs ne permettent pas aux clients de restaurer les horodatages d'origine, mais cela préserve leur horodatage relatif.
-Commande récemment ajoutée. Les collections natives aimées/favorites restent réservées aux membres et ne sont jamais rejouées.
+Lorsqu’un morceau jusque-là introuvable est retrouvé, Spotify, YouTube Music, TIDAL, Amazon Music, Qobuz et Navidrome/Subsonic l’ajoutent à la fin de la playlist. Il apparaît alors parmi les ajouts récents. Ajouter à nouveau les morceaux plus récents laisserait des doublons si la suppression des entrées d’origine échouait. Le formulaire de transfert désactive donc **Conserver la commande récemment ajoutée** pour ces destinations. Lorsque la destination permet de rétablir l’ordre, SongMirror peut ajouter à nouveau les morceaux plus récents dans l’ordre de la playlist source. Pour les collections de favoris ou de titres aimés propres au service, seule la liste des morceaux est synchronisée.
 
 Les modifications sont refusées avec un message clair pendant qu'une synchronisation est en cours, car une passe conserve le cache en mémoire pour son
 toute la durée et les écraserait à la fin.

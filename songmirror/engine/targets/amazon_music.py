@@ -224,6 +224,7 @@ class AmazonMusicTarget(MirrorTarget):
     name = "Amazon Music"
     tag = "amazon"
     source = "amazon"
+    replay_chronology = None
     stable_occurrence_ids = True
     favorite_tracks_name = "My Likes"
 
@@ -854,7 +855,7 @@ class AmazonMusicTarget(MirrorTarget):
             out.append(row)
         return out
 
-    def _add(self, playlist, target_ids, *, allow_duplicates):
+    def add(self, playlist, target_ids):
         if getattr(self, "_web", None) is not None:
             for target_id in target_ids:
                 self._graphql(
@@ -863,7 +864,7 @@ class AmazonMusicTarget(MirrorTarget):
                     {
                         "playlistId": str(playlist["id"]),
                         "trackIds": [str(target_id)],
-                        "rejectDuplicates": not allow_duplicates,
+                        "rejectDuplicates": True,
                     },
                     mutation=True,
                 )
@@ -876,16 +877,10 @@ class AmazonMusicTarget(MirrorTarget):
                 f"playlists/{playlist['id']}/tracks",
                 json_body={
                     "trackIds": [str(target_id)],
-                    "addDuplicateTracks": allow_duplicates,
+                    "addDuplicateTracks": False,
                 },
             )
             polite_sleep(0.3)
-
-    def add(self, playlist, target_ids):
-        return self._add(playlist, target_ids, allow_duplicates=False)
-
-    def add_chronology_copies(self, playlist, target_ids):
-        return self._add(playlist, target_ids, allow_duplicates=True)
 
     def remove(self, playlist, track):
         entry_id = track.get("relationship_id")

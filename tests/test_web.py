@@ -195,6 +195,8 @@ def test_accounts_list_all_unconfigured(tmp_path, monkeypatch):
         assert {p for p, a in by_provider.items() if a["public_playlists"]} == {
             "spotify", "tidal", "qobuz", "amazon", "ytmusic", "subsonic", "jellyfin", "listenbrainz", "soundcloud",
         }
+        for provider in ("spotify", "tidal", "qobuz", "amazon", "ytmusic", "subsonic"):
+            assert by_provider[provider]["preserves_order"] is False, provider
 
 
 def test_accounts_report_public_playlist_creation_for_each_profile_backend(tmp_path, monkeypatch):
