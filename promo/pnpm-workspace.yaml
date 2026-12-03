@@ -1,4 +1,10 @@
+minimumReleaseAge: 10080
+
 # esbuild ships its Windows binary via an optional platform package, so its
 # build script is effectively a no-op here; approve it to keep installs clean.
 allowBuilds:
   esbuild: true
+
+# Remotion pins the renderer's WebSocket client below its security fix.
+overrides:
+  '@remotion/renderer@4.0.547>ws': 8.23.0
