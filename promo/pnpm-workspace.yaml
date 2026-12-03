@@ -1,4 +1,13 @@
+minimumReleaseAge: 10080
+# Exact-version exception for the Windows command injection fix (GHSA-ghv9-86vm-4v8m).
+minimumReleaseAgeExclude:
+  - cross-spawn@7.1.2
+
 # esbuild ships its Windows binary via an optional platform package, so its
 # build script is effectively a no-op here; approve it to keep installs clean.
 allowBuilds:
   esbuild: true
+
+# Remotion pins the renderer's WebSocket client below its security fix.
+overrides:
+  '@remotion/renderer@4.0.547>ws': 8.23.0
