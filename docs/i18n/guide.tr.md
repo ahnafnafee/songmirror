@@ -605,7 +605,7 @@ Web kullanıcı arayüzündeki **Eşlemeler** sayfası, bu önbellekleri servis 
 - doğru parçanın bağlantısını yapıştırarak yanlış bir kimliği düzeltin veya bir sonraki geçişte tekrar aranması için eşlemeyi silin
 - bir servise ait tüm "eşleşme yok" girişlerini tek bir işlemle temizleyerek başarısız aramaların topluca yeniden denenmesini sağlayın
 
-Giderilen bir eksiklik daha sonra çözümlendiğinde, bunun eklenmesi eski şarkının en yeniymiş gibi görünmesine yol açabilir. Çalma listesi hedefleri için SongMirror bunun yerine o şarkıyı ve listede zaten mevcut olan yeni parçaları en eskiden en yeniye doğru yeniden çalar, ardından eski kopyaları kaldırır. Servisler istemcilerin orijinal zaman damgalarını geri yüklemesine izin vermez, ancak bu yöntem şarkıların bağıl **Son Eklenenler** sırasını korur. Yerel beğenilen/favori koleksiyonları yalnızca üyelik listesi olarak kalır ve asla yeniden oynatılmaz.
+Daha önce eşleşmeyen bir parça sonradan bulunduğunda Spotify, YouTube Music, TIDAL, Amazon Music, Qobuz ve Navidrome/Subsonic parçayı çalma listesinin sonuna ekler. Böylece parça son eklenenler arasında görünür. Daha yeni parçalar yeniden eklenir ve ardından asıl kayıtlar silinemezse listede aynı parçadan iki kopya kalır. Bu yüzden aktarım formunda bu hedefler için **Son Eklenenler sırasını koru** seçeneği devre dışıdır. Hedef sıralamayı geri yüklemeyi destekliyorsa SongMirror daha yeni parçaları kaynak listedeki sırayla yeniden ekleyebilir. Hizmetin kendi beğenilenler veya favoriler koleksiyonlarında yalnızca hangi parçaların yer aldığı eşitlenir.
 
 Senkronizasyon çalışırken önbellek bellekte tutulduğundan ve tamamlandığında üzerine yazılacağından, bu sırada yapılan düzenlemeler açıklayıcı bir mesajla reddedilir.
 

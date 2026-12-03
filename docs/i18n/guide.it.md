@@ -607,10 +607,7 @@ La pagina Mapping nell'interfaccia utente web espone direttamente tali cache, pe
 - correggi un ID sbagliato incollando il collegamento della traccia giusta o elimina una mappatura in modo che il passaggio successivo la cerchi nuovamente
 - cancella ogni voce "nessuna corrispondenza" per un servizio in un'unica azione, in modo che un gruppo di ricerche non riuscite riceva un altro tentativo
 
-Quando un errore eliminato si risolve in seguito, semplicemente aggiungendolo la vecchia canzone apparirà più recente. Per la playlist
-destinazioni, SongMirror riproduce invece quella canzone e il suffisso più recente già presente dal più vecchio al più nuovo, quindi rimuove
-le copie più vecchie. I provider non consentono ai client di ripristinare i timestamp originali, ma ciò preserva il relativo
-Ordine aggiunto di recente. Le raccolte native di Mi piace/Preferite rimangono riservate ai membri e non vengono mai riprodotte.
+Quando viene trovata una corrispondenza per un brano che prima mancava, Spotify, YouTube Music, TIDAL, Amazon Music, Qobuz e Navidrome/Subsonic lo aggiungono in fondo alla playlist. Il brano compare quindi tra le aggiunte recenti. Aggiungere di nuovo i brani più recenti lascerebbe dei duplicati se la successiva eliminazione delle voci originali non riuscisse. Per queste destinazioni il modulo di trasferimento disattiva **Conserva l'ordine aggiunto di recente**. Se la destinazione consente di ripristinare l’ordine, SongMirror può aggiungere di nuovo i brani più recenti nell’ordine della playlist di origine. Per le raccolte di brani preferiti o con «Mi piace» del servizio si sincronizza solo l’elenco dei brani.
 
 Le modifiche vengono rifiutate con un messaggio in chiaro mentre è in esecuzione una sincronizzazione, perché un passaggio mantiene la cache in memoria per il suo
 tutta la durata e li sovrascriverebbe al termine.

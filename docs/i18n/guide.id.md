@@ -607,10 +607,7 @@ Halaman Pemetaan di UI web memperlihatkan cache tersebut secara langsung, per la
 - perbaiki id yang salah dengan menempelkan tautan jalur yang benar, atau hapus pemetaan agar lintasan berikutnya mencarinya lagi
 - menghapus setiap entri "tidak cocok" untuk layanan dalam satu tindakan, sehingga kumpulan pencarian yang gagal dapat dicoba lagi
 
-Ketika kesalahan yang telah diselesaikan teratasi nanti, cukup menambahkannya akan membuat lagu lama tampak terbaru. Untuk daftar putar
-tujuan, SongMirror malah memutar ulang lagu itu dan akhiran baru yang sudah ada, terlama hingga terbaru, lalu menghapus
-salinan yang lebih tua. Penyedia tidak mengizinkan klien untuk memulihkan stempel waktu asli, tetapi ini mempertahankan stempel waktu relatif mereka
-Pesanan baru ditambahkan. Koleksi asli yang disukai/disukai tetap menjadi milik keanggotaan saja dan tidak pernah diputar ulang.
+Jika lagu yang sebelumnya tidak cocok akhirnya ditemukan, Spotify, YouTube Music, TIDAL, Amazon Music, Qobuz, dan Navidrome/Subsonic menambahkannya ke akhir daftar putar. Lagu itu akan terlihat sebagai lagu yang baru ditambahkan. Menambahkan kembali lagu-lagu yang lebih baru dapat meninggalkan duplikat jika penghapusan entri aslinya kemudian gagal. Karena itu, formulir transfer menonaktifkan **Pertahankan Pesanan yang Baru Ditambahkan** untuk tujuan tersebut. Jika tujuan mendukung pemulihan urutan, SongMirror dapat menambahkan kembali lagu-lagu yang lebih baru sesuai urutan di sumber. Untuk koleksi lagu yang disukai atau difavoritkan di layanan asal, hanya daftar lagunya yang disinkronkan.
 
 Pengeditan ditolak dengan pesan yang jelas saat sinkronisasi berjalan, karena sebuah pass menyimpan cache di memorinya
 seluruh durasi dan akan menimpanya setelah selesai.

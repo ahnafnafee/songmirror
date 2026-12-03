@@ -607,10 +607,7 @@ La página Asignaciones en la interfaz de usuario web expone esos cachés direct
 - corrija una identificación incorrecta pegando el enlace de la pista correcta, o elimine una asignación para que la siguiente pasada la busque nuevamente
 - borre todas las entradas "no coincidentes" para un servicio en una sola acción, de modo que un lote de búsquedas fallidas pueda volver a intentarse
 
-Cuando un error solucionado se resuelve más tarde, simplemente agregarlo hará que la canción anterior parezca más nueva. Para lista de reproducción
-destinos, SongMirror en su lugar reproduce esa canción y el sufijo más nuevo ya presente, del más antiguo al más nuevo, luego elimina
-las copias más antiguas. Los proveedores no permiten a los clientes restaurar las marcas de tiempo originales, pero esto preserva su relativa
-Orden agregada recientemente. Las colecciones nativas que me gustan o favoritas siguen siendo exclusivas para miembros y nunca se repiten.
+Cuando se encuentra una canción que antes no tenía coincidencia, Spotify, YouTube Music, TIDAL, Amazon Music, Qobuz y Navidrome/Subsonic la añaden al final de la lista y aparece como recién añadida. Volver a añadir las canciones más recientes dejaría duplicados si después fallara la eliminación de las entradas originales. Por eso, el formulario de transferencia desactiva **Conservar orden agregado recientemente** para estos destinos. Si el destino permite restaurar el orden, SongMirror puede volver a añadir las canciones más recientes en el orden de la lista de origen. En las colecciones de favoritos o «Me gusta» propias de cada servicio, solo se sincroniza qué canciones contienen.
 
 Las ediciones se rechazan con un mensaje claro mientras se ejecuta una sincronización, porque un pase mantiene el caché en la memoria durante su ejecución.
 duración completa y los sobrescribiría al finalizar.

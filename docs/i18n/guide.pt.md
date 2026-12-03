@@ -607,10 +607,7 @@ A página Mapeamentos na UI da web expõe esses caches diretamente, por serviço
 - corrija um ID errado colando o link da trilha correta ou exclua um mapeamento para que a próxima passagem o procure novamente
 - limpe todas as entradas "sem correspondência" de um serviço em uma ação, para que um lote de pesquisas com falha tenha outra tentativa
 
-Quando uma falha resolvida for resolvida posteriormente, simplesmente anexá-la faria a música antiga parecer mais nova. Para lista de reprodução
-destinos, SongMirror em vez disso, reproduz essa música e o sufixo mais recente já presente, do mais antigo para o mais recente, e depois remove
-as cópias mais antigas. Os provedores não permitem que os clientes restaurem os carimbos de data/hora originais, mas isso preserva sua relativa
-Pedido adicionado recentemente. As coleções nativas curtidas/favoritas permanecem apenas para membros e nunca são reproduzidas.
+Quando uma faixa que antes não tinha correspondência é encontrada, Spotify, YouTube Music, TIDAL, Amazon Music, Qobuz e Navidrome/Subsonic a adicionam ao final da playlist. Ela passa a aparecer entre as adições recentes. Adicionar novamente as faixas mais recentes deixaria duplicatas se a exclusão das entradas originais falhasse. Por isso, o formulário de transferência desativa **Preservar pedido adicionado recentemente** para esses destinos. Quando o destino permite restaurar a ordem, o SongMirror pode adicionar novamente as faixas mais recentes na ordem da playlist de origem. Nas coleções de músicas curtidas ou favoritas do próprio serviço, a sincronização considera apenas quais faixas fazem parte da coleção.
 
 As edições são recusadas com uma mensagem clara enquanto uma sincronização está em execução, porque uma passagem mantém o cache na memória para sua execução.
 toda a duração e os substituiria na conclusão.
