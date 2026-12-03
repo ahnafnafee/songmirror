@@ -1,8 +1,15 @@
 name: Assign PR author to pull request and linked issues
 
 on:
-  pull_request_target:
-    types: [opened]
+  workflow_run:
+    workflows: [Request PR assignment]
+    types: [requested]
+  workflow_dispatch:
+    inputs:
+      pull_request_number:
+        description: Open pull request to assign
+        required: true
+        type: number
 
 permissions:
   issues: write
@@ -10,6 +17,9 @@ permissions:
 
 jobs:
   assign:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -18,7 +28,39 @@ jobs:
         with:
           script: |
             const { owner, repo } = context.repo
-            const { number, title, body, user, assignees } = context.payload.pull_request
+            let pr
+            if (context.eventName === 'workflow_dispatch') {
+              const pull_number = Number(context.payload.inputs.pull_request_number)
+              if (!Number.isSafeInteger(pull_number) || pull_number < 1) {
+                throw new Error('Enter a positive integer pull request number.')
+              }
+              const response = await github.rest.pulls.get({ owner, repo, pull_number })
+              pr = response.data
+            } else {
+              const run = context.payload.workflow_run
+              if (run.pull_requests.length === 1) {
+                const [linked] = run.pull_requests
+                const response = await github.rest.pulls.get({ owner, repo, pull_number: linked.number })
+                pr = response.data
+              } else if (run.pull_requests.length === 0 && run.head_repository) {
+                // GitHub can omit the associated PR for a run originating from a fork.
+                const matches = await github.paginate(github.rest.pulls.list, {
+                  owner, repo, state: 'open', head: `${run.head_repository.owner.login}:${run.head_branch}`,
+                })
+                const candidates = matches.filter(candidate =>
+                  candidate.head.repo?.id === run.head_repository.id && candidate.head.sha === run.head_sha)
+                if (candidates.length === 1) pr = candidates[0]
+              }
+              if (!pr) {
+                core.warning('Could not identify a unique pull request. Retry with its number.')
+                return
+              }
+            }
+            if (pr.state !== 'open') {
+              core.notice(`Pull request #${pr.number} is closed. Skipping assignment.`)
+              return
+            }
+            const { number, title, body, user, assignees } = pr
             const assignee = user.login
             const repository = `${owner}/${repo}`
 
