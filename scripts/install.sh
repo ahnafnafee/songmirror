@@ -44,7 +44,7 @@ install_songmirror() (
         if ! docker pull "$SONGMIRROR_IMAGE" ||
            [ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$SONGMIRROR_IMAGE")" != "$ref" ]; then
             SONGMIRROR_IMAGE=songmirror:git-$ref
-            docker build -t "$SONGMIRROR_IMAGE" "https://github.com/ahnafnafee/songmirror.git#$ref"
+            docker build --label "org.opencontainers.image.revision=$ref" -t "$SONGMIRROR_IMAGE" "https://github.com/ahnafnafee/songmirror.git#$ref"
         fi
     fi
     manifest=$(curl -fsSL "https://raw.githubusercontent.com/ahnafnafee/songmirror/$ref/docker-compose.yml")

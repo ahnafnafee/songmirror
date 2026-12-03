@@ -38,7 +38,7 @@ if ($Version -eq 'latest') {
     }
     if ($revision -ne $ref) {
         $image = "songmirror:git-$ref"
-        docker build -t $image "https://github.com/ahnafnafee/songmirror.git#$ref"
+        docker build --label "org.opencontainers.image.revision=$ref" -t $image "https://github.com/ahnafnafee/songmirror.git#$ref"
         if ($LASTEXITCODE) { throw 'Could not build the requested SongMirror release.' }
     }
 }

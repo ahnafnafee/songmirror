@@ -24,7 +24,7 @@ Replace the final `latest` with a release number such as `0.2.9` to pin the inst
 
 Run `cd songmirror` before using `docker compose ps`, `docker compose logs`, or `docker compose down`. For an existing installation, use its original directory. To update an installation that tracks `latest`, run `docker compose up -d --pull always`.
 
-To move a numbered installation onto `latest`, change only the `SONGMIRROR_IMAGE` entry in its `.env` to `ghcr.io/ahnafnafee/songmirror:latest`, then run the update command in that directory. To keep the current release pin, leave this entry as it is.
+To move a numbered installation onto `latest`, change only the `SONGMIRROR_IMAGE` entry in its `.env` to `ghcr.io/ahnafnafee/songmirror:latest`, then run the update command in that directory. A shell-level `SONGMIRROR_IMAGE` overrides the file. Clear that variable first with `unset SONGMIRROR_IMAGE` in sh or `$env:SONGMIRROR_IMAGE = $null` in PowerShell. To keep the current release pin, leave the file entry as it is.
 
 If startup fails after creating the installation directory, enter it with `cd songmirror`. When both `compose.yaml` and `.env` are present, use `docker compose logs` to diagnose the failure, correct it, and retry with `docker compose up -d --no-build --pull never --wait`. To start over, run `docker compose down` if this install created a container, return to the parent directory, and rename the incomplete directory to keep its files before rerunning the installer.
 
@@ -134,6 +134,8 @@ docker compose logs -f
 
 To build from source, start in a fresh parent directory and leave
 `SONGMIRROR_IMAGE` unset in your shell.
+For an existing SongMirror service, stop it from its original directory first
+and configure the new checkout to use the same data and music mounts before starting it.
 
 ```bash
 git clone https://github.com/ahnafnafee/songmirror.git
