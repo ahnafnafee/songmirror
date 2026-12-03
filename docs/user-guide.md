@@ -586,7 +586,7 @@ Removals are destructive, so they're guarded:
 - **Removals are off by default** — `MAX_REMOVALS=0` holds every removal back (logged, never applied), so a licensing takedown on one platform can't cascade a deletion to the rest. Opt in per sync with the "Mirror removals" toggle (or set `MAX_REMOVALS`), and even then more pending removals than the cap in one pass → all skipped and logged.
 - **A delisting never deletes**: with removals on, a track that leaves a playlist is removed from the other services only while the catalog it left still offers it. A track that catalog does not offer, such as one pulled for licensing, stays on the other services. In a one-way sync this also keeps a track added only to a mirror when the source does not offer it. Each answer is saved, so a held removal is checked once instead of on every pass.
 - `MAX_ADDS` limits every timestamp-producing write in a **sync** pass, including chronology repair. If an older recovered match needs a larger suffix replay than the cap allows, SongMirror defers it to the next pass rather than making it appear newest or causing a giant provider burst. A **one-off transfer** has no next pass, so it never defers: it copies every requested track, appending in source order unless you switch on "Preserve Recently Added order" for that transfer, which spends whatever the repair costs.
-- A chronology repair stages a duplicate copy before retiring the original. On a service whose delete takes every copy of a song, that keeper count has to be right, so Apple Music re-reads until the staged copies are visible and refuses to retire anything against a read that still trails its own writes. Deezer skips the repair entirely and always appends: it has no positional insert either, so replaying an order it cannot express is not worth the risk to the destination. The transfer form greys its order switch out there and says why.
+- A chronology repair stages a duplicate copy before retiring the original. Apple Music and Deezer skip the repair entirely and always append: neither has a positional insert, their delete takes every copy of a song, and their reads can trail their own writes, so a repair can drop a song or, when a delete fails after staging, leave a duplicate of every newer track behind. The transfer form greys its order switch out there and says why.
 - **Net-loss protection** — a target-side track resembling a source track that has no match on that service is held, not deleted.
 - Any provider authentication failure aborts that provider's pass immediately — no partial deletes on expired tokens.
 - A merge job must finish every constituent source read before deleting from its destination; any partial/failed source snapshot forces that pass into append-only behavior.
@@ -625,9 +625,9 @@ The **Mappings** page in the web UI exposes those caches directly, per service:
 - correct a wrong id by pasting the right track's link, or delete a mapping so the next pass looks it up again
 - clear every "no match" entry for a service in one action, so a batch of failed lookups gets another try
 
-When a cleared miss resolves later, Spotify, YouTube Music, TIDAL, Amazon Music, Qobuz, and Navidrome/Subsonic
-append the recovered song. It appears as recently added. Rewriting newer entries on these services would create
-duplicates if a later deletion failed. The transfer form disables **Preserve Recently Added order** for these
+When a cleared miss resolves later, Spotify, YouTube Music, TIDAL, Amazon Music, Apple Music, Qobuz, and
+Navidrome/Subsonic append the recovered song. It appears as recently added. Rewriting newer entries on these
+services would create duplicates if a later deletion failed. The transfer form disables **Preserve Recently Added order** for these
 destinations. On destinations that support order repair, SongMirror can replay the newer entries in source order.
 Native liked/favorite collections sync membership only.
 

@@ -188,7 +188,7 @@ def test_accounts_list_all_unconfigured(tmp_path, monkeypatch):
         # The transfer form greys out its "preserve order" switch on a service
         # whose writes can't replay date-added order.
         by_provider = {a["provider"]: a for a in accounts}
-        assert by_provider["apple"]["preserves_order"] is True
+        assert by_provider["apple"]["preserves_order"] is False   # deletes every copy of a song
         assert by_provider["deezer"]["preserves_order"] is False
         assert by_provider["jellyfin"]["preserves_order"] is False   # deletes every copy of an item
         # The create flows offer "public" only where create() can honor it.

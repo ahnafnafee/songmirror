@@ -58,14 +58,20 @@ def is_catalog_playlist_id(playlist_id):
     return str(playlist_id or "").startswith("pl.")
 
 
+def _is_library_id(target_id):
+    """Apple prefixes a library song id with `i.`; catalog song ids are numeric."""
+    return str(target_id or "").startswith("i.")
+
+
 def _normalized_playlist_track(track):
     attrs = track.get("attributes", {})
-    play_params = attrs.get("playParams", {})
+    play_params = attrs.get("playParams") or {}
+    catalog_id = play_params.get("catalogId") or play_params.get("id")
     artwork = attrs.get("artwork") or {}
     image = str(artwork.get("url") or "").replace("{w}", "128").replace("{h}", "128")
     return {
         "relationship_id": track.get("id"),
-        "catalog_id": play_params.get("catalogId") or play_params.get("id"),
+        "catalog_id": None if _is_library_id(catalog_id) else catalog_id,
         "name": attrs.get("name", ""),
         "artist": attrs.get("artistName", ""),
         "album": attrs.get("albumName"),
@@ -377,6 +383,17 @@ class AppleMusicTarget(MirrorTarget):
     def track_id(self, track):
         return track.get("catalog_id")
 
+    def membership_id(self, track):
+        # A delisted release comes back without playParams, so it has no
+        # catalog id. Its library id still proves the entry is in this
+        # playlist; without that the sync reads the song as absent and adds it
+        # again on every pass. A library id belongs to one account, so it stays
+        # out of track_id, which transfers and links carry elsewhere.
+        return track.get("catalog_id") or track.get("relationship_id")
+
+    def is_membership_only_id(self, target_id):
+        return _is_library_id(target_id)
+
     def playlist_count(self, playlist):
         # Library-playlist attributes carry no trackCount, so read it from the
         # tracks endpoint's meta.total (one light limit=1 call). Cached against
@@ -496,6 +513,13 @@ class AppleMusicTarget(MirrorTarget):
         an opaque 500 when re-added. Once prefetch has checked this recording's
         ISRC, that current catalog response outranks any older link/archive id.
         """
+        if _is_library_id(target_id):
+            # The archive remembers a delisted entry by its library id. No
+            # catalog lookup can prove or replace that id, and swapping in the
+            # ISRC result would add the song beside the entry it already has.
+            # The sync uses the id only to recognise that entry; it never adds
+            # or links it.
+            return target_id, "link"
         isrc = track.get("isrc") or ""
         if isrc not in cache["isrc"]:
             return target_id, "link"
@@ -1087,37 +1111,14 @@ class AppleMusicTarget(MirrorTarget):
             totals[rid] = totals.get(rid, 0) + 1
         return totals
 
-    def _totals_covering_staged_copies(self, playlist, flagged):
-        """Re-read until the playlist accounts for a retire's staged copies.
-
-        A chronology retire stages one duplicate per entry it is about to retire,
-        so every flagged library song must read at least twice its flagged count.
-        A shorter read is Apple's write lag, not a shorter playlist, and trusting
-        it computes no keeper: the DELETE takes every copy of the song, so the
-        song would be dropped from the playlist instead of reordered. Refusing
-        before the first delete leaves the staged copies for a later pass.
-        """
-        totals = self._relationship_totals(playlist)
-        for attempt in range(3):
-            short = [rid for rid, n in flagged.items() if totals.get(rid, 0) < 2 * n]
-            if not short:
-                return totals
-            if attempt < 2:
-                time.sleep(1 + attempt)
-                totals = self._relationship_totals(playlist)
-        raise RuntimeError(
-            f"Apple has not indexed {len(short)} staged chronology copy(ies) yet; leaving the "
-            "playlist untouched so a later pass can repair its order"
-        )
-
-    def _remove_occurrences(self, playlist, positioned, *, strict):
+    def remove_occurrences(self, playlist, positioned):
         """Apple's tracks-DELETE addresses the library SONG, not one entry —
         duplicate copies share one library id, so deleting a flagged copy would
         take its keeper with it. Delete each flagged song once, then re-append
         one copy per surviving (unflagged) entry of that song. The re-appended
-        keeper lands at the playlist's end (Apple has no positional insert); if
-        its catalog id is no longer addable (delisted release), the next sync
-        pass restores the song via search."""
+        keeper lands at the playlist's end. Hold a partial removal without a
+        catalog id. If Apple fails to confirm every keeper after deletion,
+        abort cleanup so its caller retains the pre-cleanup state."""
         flagged, catalog = {}, {}
         for _, raw in positioned:
             rid = raw.get("relationship_id")
@@ -1125,34 +1126,36 @@ class AppleMusicTarget(MirrorTarget):
                 continue
             flagged[rid] = flagged.get(rid, 0) + 1
             catalog.setdefault(rid, raw.get("catalog_id"))
-        # A chronology retire knows a keeper was staged for every flagged entry,
-        # so it can tell a lagging read from a real one. The lenient path cannot:
-        # removing every copy of a song is a legitimate playlist edit there.
-        totals = (self._totals_covering_staged_copies(playlist, flagged) if strict
-                  else self._relationship_totals(playlist))
+        totals = self._relationship_totals(playlist)
+        removed = 0
         for rid, n in flagged.items():
-            self.remove(playlist, {"relationship_id": rid})
             keep = totals.get(rid, n) - n
-            if keep > 0 and catalog.get(rid):
-                try:
-                    self.add(playlist, [catalog[rid]] * keep)
-                except Exception as e:
-                    if strict:
-                        raise
-                    log_warn(f"couldn't re-append the kept copy of {catalog[rid]} ({e!r}); "
-                             "the next sync pass restores it via search", tag=self.tag)
+            if keep > 0 and not catalog.get(rid):
+                # No catalog id to re-append the kept copy with (a delisted
+                # release), and the DELETE would take that copy too.
+                log_warn(f"kept every copy of library song {rid}: Apple cannot remove "
+                         "one copy without the rest, and this one cannot be re-added",
+                         tag=self.tag)
+                continue
+            self.remove(playlist, {"relationship_id": rid})
+            if keep > 0:
+                catalog_id = catalog[rid]
+                restored = self.add(playlist, [catalog_id] * keep)
+                confirmed = restored.count(catalog_id)
+                if confirmed != keep:
+                    raise RuntimeError(
+                        f"Apple confirmed {confirmed} of {keep} retained copies of {catalog_id} "
+                        "after deletion. Check the playlist before retrying."
+                    )
+            removed += n
+        return removed
 
-    def remove_occurrences(self, playlist, positioned):
-        self._remove_occurrences(playlist, positioned, strict=False)
-
-    def retire_chronology_originals(self, playlist, positioned):
-        # A chronology repair must keep the pass retryable if Apple cannot
-        # restore one of the keepers after its catalog-scoped delete.
-        self._remove_occurrences(playlist, positioned, strict=True)
-
-    def chronology_replay_write_cost(self, ordered_entries):
-        # Retiring each old library-song relationship deletes its staged copy as
-        # well, so remove_occurrences appends one keeper after the staged suffix.
-        return len(ordered_entries) + sum(
-            1 for _target_id, original in ordered_entries if original is not None
-        )
+    # Apple has no positional insert, and its delete addresses the library
+    # song, so an ordered repair has to stage a copy of every newer entry and
+    # then delete and re-append each old one. That DELETE often fails with
+    # HTTP 500 or a dropped connection, and reads can trail the staged writes.
+    # Any failure after staging strands one extra copy of every newer song,
+    # and a recovered track that still reads as missing restarts the repair on
+    # the next pass, so the copies pile up. Appending in source order is the
+    # only ordering write Apple can survive, as on Deezer.
+    replay_chronology = None

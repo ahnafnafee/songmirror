@@ -11,7 +11,7 @@ Jalankan sinkronisasi terjadwal di server sendiri, salin playlist sekali saja, a
 [![GHCR][registry-badge]][registry-link]
 [![Dukung di Ko-fi][kofi-badge]][kofi-link]
 
-[Instalasi terpandu](#guided-install) · [Layanan yang didukung](#supported-services) · [Fitur](#features) · [Tangkapan layar](guide.id.md#screenshots) · [Dukung SongMirror](#support) · [Situs web][website-link]
+[Instalasi terpandu](#guided-install) · [Layanan yang didukung](#supported-services) · [Fitur](#features) · [Tangkapan layar](guide.id.md#screenshots) · [Berkontribusi](#contributing) · [Dukung SongMirror](#support) · [Situs web][website-link]
 
 <!-- LANGUAGE NAVIGATION -->
 <p align="center"><a href="../../README.md" lang="en">English</a> · <a href="README.ar.md" lang="ar" dir="rtl">العربية</a> · <a href="README.tr.md" lang="tr">Türkçe</a> · <a href="README.es.md" lang="es">Español</a> · <a href="README.zh.md" lang="zh">简体中文</a> · <a href="README.fr.md" lang="fr">Français</a> · <a href="README.pt.md" lang="pt">Português</a> · <a href="README.de.md" lang="de">Deutsch</a> · <a href="README.ja.md" lang="ja">日本語</a> · <a href="README.hi.md" lang="hi">हिन्दी</a> · <a href="README.bn.md" lang="bn">বাংলা</a> · <a href="README.id.md" lang="id">Bahasa Indonesia</a> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.it.md" lang="it">Italiano</a> · <a href="README.vi.md" lang="vi">Tiếng Việt</a></p>
@@ -83,6 +83,22 @@ Buka **Akun → Tambah akun** dan cari layanan.
 - [Cadangan metadata daftar putar](guide.id.md#playlist-metadata-backups) · [Transfer album tersimpan](../saved-albums.md) · [Cermin unduhan lokal (Jellyfin)](guide.id.md#local-download-mirror-jellyfin)
 
 [Panduan pengguna](guide.id.md)
+
+<a id="contributing"></a>
+
+## Berkontribusi
+
+Saat melaporkan masalah sinkronisasi, sebutkan layanan musik yang digunakan dan hasil yang Anda harapkan. Anda juga dapat menyumbangkan perbaikan kode, terjemahan, dan perbaikan dokumentasi.
+
+[Lihat isu terbuka](https://github.com/ahnafnafee/songmirror/issues) · [Tambahkan layanan musik](../adding-a-provider.md)
+
+<a id="top-contributors"></a>
+
+### Kontributor teratas
+
+[![Kontributor teratas](https://contrib.rocks/image?repo=ahnafnafee/songmirror&max=8&columns=8)](https://github.com/ahnafnafee/songmirror/graphs/contributors)
+
+[Lihat semua kontributor di GitHub](https://github.com/ahnafnafee/songmirror/graphs/contributors)
 
 <a id="support"></a>
 

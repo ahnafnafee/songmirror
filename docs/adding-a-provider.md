@@ -48,6 +48,9 @@ returns your own playlists (Apple, YouTube Music). `find_playlist()` scans
 Apple bulk-fetches ISRCs), `native_isrc_map()` (expose `{track_id: ISRC}` your resolve
 cache already knows), `expected_ids()`, `is_editable()`, and
 `hydrate_playlist_counts()` (browse-only enrichment when the listing response omits totals).
+If an entry can lack a portable track id but still be identified inside its own account (Apple's
+delisted songs keep only a library id), override `membership_id()` and `is_membership_only_id()`:
+the one-way sync then uses that id only to see that the entry is present, and never adds or links it.
 
 **Resolve-cache path:** implement `resolve_cache_path(opts)` as a `classmethod` returning where
 your `cache_file` lives (usually one `os.getenv`), and have `__init__` set

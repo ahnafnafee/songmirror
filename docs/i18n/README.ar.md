@@ -13,7 +13,7 @@
 [![GHCR][registry-badge]][registry-link]
 [![ادعم على Ko-fi][kofi-badge]][kofi-link]
 
-[التثبيت الموجّه](#guided-install) · [الخدمات المدعومة](#supported-services) · [المميزات](#features) · [لقطات الشاشة](guide.ar.md#screenshots) · [ادعم SongMirror](#support) · [الموقع][website-link]
+[التثبيت الموجّه](#guided-install) · [الخدمات المدعومة](#supported-services) · [المميزات](#features) · [لقطات الشاشة](guide.ar.md#screenshots) · [المساهمة](#contributing) · [ادعم SongMirror](#support) · [الموقع][website-link]
 
 <!-- LANGUAGE NAVIGATION -->
 <p align="center"><a href="../../README.md" lang="en">English</a> · <a href="README.ar.md" lang="ar" dir="rtl">العربية</a> · <a href="README.tr.md" lang="tr">Türkçe</a> · <a href="README.es.md" lang="es">Español</a> · <a href="README.zh.md" lang="zh">简体中文</a> · <a href="README.fr.md" lang="fr">Français</a> · <a href="README.pt.md" lang="pt">Português</a> · <a href="README.de.md" lang="de">Deutsch</a> · <a href="README.ja.md" lang="ja">日本語</a> · <a href="README.hi.md" lang="hi">हिन्दी</a> · <a href="README.bn.md" lang="bn">বাংলা</a> · <a href="README.id.md" lang="id">Bahasa Indonesia</a> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.it.md" lang="it">Italiano</a> · <a href="README.vi.md" lang="vi">Tiếng Việt</a></p>
@@ -89,6 +89,22 @@ script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$scr
 - [النسخ الاحتياطية للبيانات الوصفية لقائمة التشغيل](guide.ar.md#playlist-metadata-backups) · [نقل الألبومات المحفوظة](../saved-albums.md) · [مرآة التنزيل المحلية (Jellyfin)](guide.ar.md#local-download-mirror-jellyfin)
 
 [دليل المستخدم](guide.ar.md)
+
+<a id="contributing"></a>
+
+## المساهمة
+
+عند الإبلاغ عن مشكلة في المزامنة، اذكر خدمات الموسيقى المعنية والنتيجة التي توقعتها. نرحب بإصلاحات الشفرة والترجمات وتحسينات التوثيق.
+
+[تصفّح المشكلات المفتوحة](https://github.com/ahnafnafee/songmirror/issues) · [إضافة مزوّد موسيقى](../adding-a-provider.md)
+
+<a id="top-contributors"></a>
+
+### أبرز المساهمين
+
+[![أبرز المساهمين](https://contrib.rocks/image?repo=ahnafnafee/songmirror&max=8&columns=8)](https://github.com/ahnafnafee/songmirror/graphs/contributors)
+
+[عرض جميع المساهمين على GitHub](https://github.com/ahnafnafee/songmirror/graphs/contributors)
 
 <a id="support"></a>
 

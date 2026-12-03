@@ -11,7 +11,7 @@ Zamanlanmış eşitlemeyi kendi sunucunda çalıştır, bir çalma listesini tek
 [![GHCR][registry-badge]][registry-link]
 [![Ko-fi’de destek ol][kofi-badge]][kofi-link]
 
-[Rehberli kurulum](#guided-install) · [Desteklenen hizmetler](#supported-services) · [Özellikler](#features) · [Ekran görüntüleri](guide.tr.md#screenshots) · [SongMirror projesini destekle](#support) · [Web sitesi][website-link]
+[Rehberli kurulum](#guided-install) · [Desteklenen hizmetler](#supported-services) · [Özellikler](#features) · [Ekran görüntüleri](guide.tr.md#screenshots) · [Katkıda bulunun](#contributing) · [SongMirror projesini destekle](#support) · [Web sitesi][website-link]
 
 <!-- LANGUAGE NAVIGATION -->
 <p align="center"><a href="../../README.md" lang="en">English</a> · <a href="README.ar.md" lang="ar" dir="rtl">العربية</a> · <a href="README.tr.md" lang="tr">Türkçe</a> · <a href="README.es.md" lang="es">Español</a> · <a href="README.zh.md" lang="zh">简体中文</a> · <a href="README.fr.md" lang="fr">Français</a> · <a href="README.pt.md" lang="pt">Português</a> · <a href="README.de.md" lang="de">Deutsch</a> · <a href="README.ja.md" lang="ja">日本語</a> · <a href="README.hi.md" lang="hi">हिन्दी</a> · <a href="README.bn.md" lang="bn">বাংলা</a> · <a href="README.id.md" lang="id">Bahasa Indonesia</a> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.it.md" lang="it">Italiano</a> · <a href="README.vi.md" lang="vi">Tiếng Việt</a></p>
@@ -83,6 +83,22 @@ Dili **Ayarlar → Genel → Dil** bölümünden değiştirin. Tarayıcının di
 - [Çalma listesi meta veri yedeklemeleri](guide.tr.md#playlist-metadata-backups) · [Kaydedilen albümlerin aktarımı](../saved-albums.md) · [Yerel indirme aynası (Jellyfin)](guide.tr.md#local-download-mirror-jellyfin)
 
 [Kullanıcı kılavuzu](guide.tr.md)
+
+<a id="contributing"></a>
+
+## Katkıda bulunun
+
+Bir eşitleme sorunu bildirirken hangi müzik hizmetlerini kullandığınızı ve nasıl bir sonuç beklediğinizi belirtin. Kod düzeltmeleri, çeviriler ve belge iyileştirmeleriyle de katkıda bulunabilirsiniz.
+
+[Açık sorunlara göz atın](https://github.com/ahnafnafee/songmirror/issues) · [Bir müzik hizmeti ekleyin](../adding-a-provider.md)
+
+<a id="top-contributors"></a>
+
+### En çok katkıda bulunanlar
+
+[![En çok katkıda bulunanlar](https://contrib.rocks/image?repo=ahnafnafee/songmirror&max=8&columns=8)](https://github.com/ahnafnafee/songmirror/graphs/contributors)
+
+[GitHub’da katkıda bulunan herkesi görün](https://github.com/ahnafnafee/songmirror/graphs/contributors)
 
 <a id="support"></a>
 

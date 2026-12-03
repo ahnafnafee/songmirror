@@ -2401,3 +2401,180 @@ def test_failure_detail_is_bounded_but_the_count_is_not():
         runner._collect_failure(counts, dest, f"p{i}", RuntimeError("nope"))
     assert counts["failed"] == runner.FAILURE_DETAIL + 5   # total is never truncated
     assert len(dest) == runner.FAILURE_DETAIL
+
+
+def _apple_playlist_with_failing_delete():
+    """A real Apple adapter whose I/O models the library-song semantics.
+
+    Copies of one song share a library relationship id, so Apple's DELETE takes
+    every copy. Here that DELETE keeps failing, as Apple's tracks-DELETE does
+    with HTTP 500 and dropped connections. Apple accepts the recovered track,
+    but its release is delisted: the entry reads back without playParams and
+    with the full credit line, so it has no catalog id to match.
+    """
+    from songmirror.engine.targets.apple import AppleMusicTarget, _normalized_playlist_track
+    from songmirror.engine.targets.base import TargetTransientError
+
+    def entry(catalog_id):
+        return {"id": f"i.{catalog_id}", "type": "library-songs", "attributes": {
+            "name": catalog_id.title(), "artistName": "Artist", "durationInMillis": 1,
+            "playParams": {"id": f"i.{catalog_id}", "catalogId": catalog_id, "isLibrary": True},
+        }}
+
+    delisted = {"id": "i.recovered", "type": "library-songs", "attributes": {
+        "name": "Recovered", "artistName": "Artist, Second & Third", "durationInMillis": 199661,
+    }}
+    target = AppleMusicTarget.__new__(AppleMusicTarget)
+    rows = [entry(name) for name in ("oldest", "newer", "newest")]
+    calls = {"adds": [], "deletes": 0}
+
+    def add(_playlist, ids):
+        calls["adds"].append(list(ids))
+        rows.extend(
+            delisted if target_id in ("recovered", "i.recovered") else entry(target_id)
+            for target_id in ids
+        )
+
+    def remove(_playlist, _track):
+        calls["deletes"] += 1
+        raise TargetTransientError("Apple Music kept returning HTTP 500 for DELETE")
+
+    # Only Apple's I/O is modelled. The resolver and the link check are the
+    # real ones, because they decide whether the entry is recognised.
+    target.playlist_tracks = lambda _playlist: [_normalized_playlist_track(row) for row in rows]
+    target.prefetch = lambda _tracks, _cache: None
+    target._search = lambda name, _artists, _duration, _cache: name.casefold()
+    target.add = add
+    target.remove = remove
+    return target, rows, calls
+
+
+@pytest.mark.parametrize("max_removals", [0, 25])
+@pytest.mark.parametrize("isrc_cached", [False, True])
+def test_apple_delisted_recovery_neither_strands_nor_repeats(tmp_path, isrc_cached, max_removals):
+    """A recovered track whose Apple release is delisted is added exactly once.
+
+    Its entry has no catalog id, so it used to read as missing on every pass.
+    Each pass then staged a replay of every newer song, failed to retire the
+    old entries, and left one more copy of each of them and of the track.
+    A source with ISRCs (Spotify) reaches the link check with a cached catalog
+    candidate; a source without them (YouTube Music) reaches it with none.
+    """
+    from collections import Counter
+
+    from songmirror.engine.targets.base import mirror_pair
+
+    songs = archive.connect(str(tmp_path / "apple-delisted-recovery.db"))
+    target, rows, calls = _apple_playlist_with_failing_delete()
+    source_tracks = [
+        {"id": name, "name": name.title(), "artists": ["Artist"],
+         "duration_ms": 1, "added_at": f"202{index}-01-01T00:00:00Z"}
+        for index, name in enumerate(("oldest", "recovered", "newer", "newest"))
+    ]
+    cache = {"isrc": {}, "search": {}, "dirty": False}
+    if isrc_cached:
+        source_tracks[1].update(isrc="USAAA0000001", duration_ms=199661)
+        cache["isrc"]["USAAA0000001"] = [{
+            "id": "recovered", "name": "Recovered", "artist": "Artist", "artists": ["Artist"],
+            "duration_ms": 199661, "isrc": "USAAA0000001",
+        }]
+    else:
+        source_tracks[1]["duration_ms"] = None
+
+    for _ in range(3):
+        mirror_pair(
+            target, source_tracks, {"name": "Chronology"}, {"id": "apple-playlist"},
+            cache, songs, execute=True, max_removals=max_removals, max_adds=200,
+        )
+
+    copies = Counter(row["attributes"]["name"] for row in rows)
+    assert copies == {"Oldest": 1, "Newer": 1, "Newest": 1, "Recovered": 1}
+    assert calls["adds"] == [["recovered"]]         # appended once, never a staged suffix
+    assert calls["deletes"] == 0
+    songs.close()
+
+
+@pytest.mark.parametrize("case", ["second_playlist", "row_deleted"])
+def test_apple_library_id_is_never_added_or_linked(tmp_path, case):
+    """A delisted entry is remembered by its library id, which only proves that
+    entry is present. Where the entry is absent, the song is resolved to a
+    catalog id; the library id is never sent to Apple or stored as a link."""
+    from songmirror.engine.targets.apple import AppleMusicTarget, _normalized_playlist_track
+    from songmirror.engine.targets.base import mirror_pair
+
+    songs = archive.connect(str(tmp_path / "apple-library-id.db"))
+    delisted = {"id": "i.recovered", "type": "library-songs", "attributes": {
+        "name": "Recovered", "artistName": "Artist, Second & Third", "durationInMillis": 199661}}
+    playlists = {"one": [], "two": []}
+    adds = []
+
+    def add(playlist, ids):
+        adds.append((playlist["id"], list(ids)))
+        playlists[playlist["id"]].extend(delisted for _ in ids)
+        return list(ids)
+
+    target = AppleMusicTarget.__new__(AppleMusicTarget)
+    target.playlist_tracks = lambda playlist: [
+        _normalized_playlist_track(row) for row in playlists[playlist["id"]]]
+    target.prefetch = lambda _tracks, _cache: None
+    target._search = lambda name, _artists, _duration, _cache: name.casefold()
+    target.add = add
+    source = [{"id": "recovered", "name": "Recovered", "artists": ["Artist"], "duration_ms": 199661,
+               "isrc": "USAAA0000001", "added_at": "2020-01-01T00:00:00Z"}]
+    cache = {"isrc": {"USAAA0000001": [{
+        "id": "recovered", "name": "Recovered", "artist": "Artist", "artists": ["Artist"],
+        "duration_ms": 199661, "isrc": "USAAA0000001",
+    }]}, "search": {}, "dirty": False}
+
+    def sync(playlist_id):
+        mirror_pair(target, source, {"name": playlist_id}, {"id": playlist_id}, cache, songs,
+                    execute=True, max_removals=0, max_adds=50)
+
+    sync("one")
+    sync("one")
+    assert archive.get_links(songs, "apple", ["recovered"]) == {"recovered": "recovered"}
+    if case == "row_deleted":
+        playlists["one"].clear()
+        sync("one")
+    else:
+        sync("two")
+
+    added_ids = [target_id for _playlist, ids in adds for target_id in ids]
+    assert added_ids == ["recovered", "recovered"]
+    assert archive.get_links(songs, "apple", ["recovered"]) == {"recovered": "recovered"}
+    songs.close()
+
+
+def test_apple_manual_mapping_recognizes_delisted_row_until_remapped(tmp_path):
+    from songmirror.engine.targets.base import mirror_pair
+
+    songs = archive.connect(str(tmp_path / "apple-manual.db"))
+    target, rows, _calls = _apple_playlist_with_failing_delete()
+    rows.clear()
+    source = {"id": "original", "name": "Recovered", "artists": ["Artist"],
+              "duration_ms": 199661, "isrc": "USAAA0000001"}
+    key = target.search_cache_key(source["name"], source["artists"])
+    cache = {"isrc": {source["isrc"]: [{**source, "id": "123", "artist": "Artist"}]},
+             "search": {key: "123"}, "manual": {key}, "dirty": False}
+    adds = []
+
+    def add(_playlist, ids):
+        adds.extend(ids)
+        for catalog_id in ids:
+            attrs = {"name": "Recovered", "artistName": "Artist, Second & Third",
+                     "durationInMillis": 199661}
+            if catalog_id != "123":
+                attrs["playParams"] = {"catalogId": catalog_id}
+            rows.append({"id": f"i.{catalog_id}", "type": "library-songs", "attributes": attrs})
+        return ids
+
+    target.add = add
+    for selected in ("123", "123", "123", "456", "456"):
+        cache["search"][key] = selected
+        mirror_pair(target, [source], {"name": "Manual"}, {"id": "playlist"}, cache, songs,
+                    execute=True, max_removals=0, max_adds=50)
+
+    assert adds == ["123", "456"]
+    assert archive.get_links(songs, "apple", ["original"]) == {"original": "456"}
+    songs.close()
+

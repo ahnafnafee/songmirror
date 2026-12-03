@@ -11,7 +11,7 @@ Self-host scheduled syncs, copy a playlist once, or keep a local music mirror fo
 [![GHCR][registry-badge]][registry-link]
 [![Support on Ko-fi][kofi-badge]][kofi-link]
 
-[Guided installs](#guided-install) · [Supported services](#supported-services) · [Features](#features) · [Screenshots](docs/user-guide.md#screenshots) · [Support SongMirror](#support) · [Website][website-link]
+[Guided installs](#guided-install) · [Supported services](#supported-services) · [Features](#features) · [Screenshots](docs/user-guide.md#screenshots) · [Contributing](#contributing) · [Support SongMirror](#support) · [Website][website-link]
 
 <!-- LANGUAGE NAVIGATION -->
 <p align="center"><a href="./README.md" lang="en">English</a> · <a href="docs/i18n/README.ar.md" lang="ar" dir="rtl">العربية</a> · <a href="docs/i18n/README.tr.md" lang="tr">Türkçe</a> · <a href="docs/i18n/README.es.md" lang="es">Español</a> · <a href="docs/i18n/README.zh.md" lang="zh">简体中文</a> · <a href="docs/i18n/README.fr.md" lang="fr">Français</a> · <a href="docs/i18n/README.pt.md" lang="pt">Português</a> · <a href="docs/i18n/README.de.md" lang="de">Deutsch</a> · <a href="docs/i18n/README.ja.md" lang="ja">日本語</a> · <a href="docs/i18n/README.hi.md" lang="hi">हिन्दी</a> · <a href="docs/i18n/README.bn.md" lang="bn">বাংলা</a> · <a href="docs/i18n/README.id.md" lang="id">Bahasa Indonesia</a> · <a href="docs/i18n/README.ko.md" lang="ko">한국어</a> · <a href="docs/i18n/README.it.md" lang="it">Italiano</a> · <a href="docs/i18n/README.vi.md" lang="vi">Tiếng Việt</a></p>
@@ -83,6 +83,22 @@ Open **Accounts → Add account** and search for a service.
 - [Playlist metadata backups](docs/user-guide.md#playlist-metadata-backups) · [Saved album transfers](docs/saved-albums.md) · [Local download mirror (Jellyfin)](docs/user-guide.md#local-download-mirror-jellyfin)
 
 [User guide](docs/user-guide.md)
+
+<a id="contributing"></a>
+
+## Contributing
+
+To report a sync problem, include the music services involved and what you expected to happen. Code fixes, translations, and documentation improvements are welcome.
+
+[Browse open issues](https://github.com/ahnafnafee/songmirror/issues) · [Add a music provider](docs/adding-a-provider.md)
+
+<a id="top-contributors"></a>
+
+### Top contributors
+
+[![Top contributors](https://contrib.rocks/image?repo=ahnafnafee/songmirror&max=8&columns=8)](https://github.com/ahnafnafee/songmirror/graphs/contributors)
+
+[See all contributors on GitHub](https://github.com/ahnafnafee/songmirror/graphs/contributors)
 
 <a id="support"></a>
 

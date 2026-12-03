@@ -11,7 +11,7 @@ Tự lưu trữ để đồng bộ theo lịch, sao chép danh sách phát một
 [![GHCR][registry-badge]][registry-link]
 [![Ủng hộ trên Ko-fi][kofi-badge]][kofi-link]
 
-[Cài đặt có hướng dẫn](#guided-install) · [Dịch vụ được hỗ trợ](#supported-services) · [Tính năng](#features) · [Ảnh chụp màn hình](guide.vi.md#screenshots) · [Ủng hộ SongMirror](#support) · [Trang web][website-link]
+[Cài đặt có hướng dẫn](#guided-install) · [Dịch vụ được hỗ trợ](#supported-services) · [Tính năng](#features) · [Ảnh chụp màn hình](guide.vi.md#screenshots) · [Đóng góp](#contributing) · [Ủng hộ SongMirror](#support) · [Trang web][website-link]
 
 <!-- LANGUAGE NAVIGATION -->
 <p align="center"><a href="../../README.md" lang="en">English</a> · <a href="README.ar.md" lang="ar" dir="rtl">العربية</a> · <a href="README.tr.md" lang="tr">Türkçe</a> · <a href="README.es.md" lang="es">Español</a> · <a href="README.zh.md" lang="zh">简体中文</a> · <a href="README.fr.md" lang="fr">Français</a> · <a href="README.pt.md" lang="pt">Português</a> · <a href="README.de.md" lang="de">Deutsch</a> · <a href="README.ja.md" lang="ja">日本語</a> · <a href="README.hi.md" lang="hi">हिन्दी</a> · <a href="README.bn.md" lang="bn">বাংলা</a> · <a href="README.id.md" lang="id">Bahasa Indonesia</a> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.it.md" lang="it">Italiano</a> · <a href="README.vi.md" lang="vi">Tiếng Việt</a></p>
@@ -83,6 +83,22 @@ Mở **Tài khoản → Thêm tài khoản** và tìm dịch vụ.
 - [Sao lưu siêu dữ liệu danh sách phát](guide.vi.md#playlist-metadata-backups) · [Chuyển album đã lưu](../saved-albums.md) · [Nhân bản tải xuống cục bộ (Jellyfin)](guide.vi.md#local-download-mirror-jellyfin)
 
 [Hướng dẫn sử dụng](guide.vi.md)
+
+<a id="contributing"></a>
+
+## Đóng góp
+
+Khi báo lỗi đồng bộ, hãy nêu các dịch vụ âm nhạc liên quan và kết quả bạn mong đợi. Bạn cũng có thể đóng góp bằng cách sửa mã, dịch thuật hoặc cải thiện tài liệu.
+
+[Xem các vấn đề đang mở](https://github.com/ahnafnafee/songmirror/issues) · [Thêm dịch vụ âm nhạc](../adding-a-provider.md)
+
+<a id="top-contributors"></a>
+
+### Người đóng góp nổi bật
+
+[![Người đóng góp nổi bật](https://contrib.rocks/image?repo=ahnafnafee/songmirror&max=8&columns=8)](https://github.com/ahnafnafee/songmirror/graphs/contributors)
+
+[Xem tất cả người đóng góp trên GitHub](https://github.com/ahnafnafee/songmirror/graphs/contributors)
 
 <a id="support"></a>
 
