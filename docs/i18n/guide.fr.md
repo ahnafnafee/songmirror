@@ -76,7 +76,7 @@ Pour une installation persistante avec redémarrages automatiques :
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
+script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
@@ -228,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-Pour mettre à jour, exécutez `docker compose up -d --pull always`. Pour créer la caisse actuelle, exécutez `docker compose up -d --build`. Consultez le [guide d'image du conteneur](../docker-image.md) pour les balises, l'épinglage de résumé, les extractions directes, la vérification, les mises à jour et la restauration.
+Pour mettre à jour, exécutez `docker compose up -d --pull always`. Consultez le [guide d'image du conteneur](../docker-image.md) pour les balises, l'épinglage de résumé, les extractions directes, la vérification, les mises à jour et la restauration.
 
 Aucun `.env` n'est nécessaire pour démarrer — tout est configuré dans le navigateur et enregistré sous `./data`. La configuration des clés OAuth, du jeton de partenaire et de la clé API est disponible sur la page Comptes ; chaque assistant explique les conditions préalables spécifiques au service et l'URI de rappel exact. Créez ensuite vos synchronisations sur la page Sync.
 

@@ -76,7 +76,7 @@
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
+script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
@@ -228,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-更新するには、`docker compose up -d --pull always` を実行します。代わりに現在のチェックアウトを構築するには、`docker compose up -d --build` を実行します。タグ、ダイジェスト固定、直接プル、検証、更新、ロールバックについては、[コンテナイメージガイド](../docker-image.md) を参照してください。
+更新するには、`docker compose up -d --pull always` を実行します。タグ、ダイジェスト固定、直接プル、検証、更新、ロールバックについては、[コンテナイメージガイド](../docker-image.md) を参照してください。
 
 開始するのに `.env` は必要ありません。すべてはブラウザーで設定され、`./data` に保存されます。 OAuth、パートナー トークン、および API キーの設定はすべて [アカウント] ページに表示されます。各ウィザードでは、サービス固有の前提条件と正確なコールバック URI について説明します。次に、[同期] ページで同期を構築します。
 

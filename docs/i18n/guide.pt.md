@@ -76,7 +76,7 @@ Para uma instalação persistente com reinicializações automáticas:
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
+script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
@@ -228,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-Para atualizar, execute `docker compose up -d --pull always`. Em vez disso, para construir o checkout atual, execute `docker compose up -d --build`. Consulte [guia de imagem de contêiner](../docker-image.md) para tags, fixação de resumo, pulls diretos, verificação, atualizações e reversão.
+Para atualizar, execute `docker compose up -d --pull always`. Consulte [guia de imagem de contêiner](../docker-image.md) para tags, fixação de resumo, pulls diretos, verificação, atualizações e reversão.
 
 Não é necessário `.env` para iniciar — tudo é configurado no navegador e salvo em `./data`. Configuração de OAuth, token de parceiro e chave API, todos ativos na página Contas; cada assistente explica os pré-requisitos específicos do serviço e o URI de retorno de chamada exato. Em seguida, crie suas sincronizações na página Sincronizar.
 

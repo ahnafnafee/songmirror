@@ -32,7 +32,7 @@ Aloja sincronizaciones programadas, copia una lista una sola vez o conserva una 
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
+script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**

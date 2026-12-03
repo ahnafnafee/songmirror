@@ -76,7 +76,7 @@ For a persistent installation with automatic restarts:
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
+script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
@@ -230,7 +230,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-To update, run `docker compose up -d --pull always`. To build the current checkout instead, run `docker compose up -d --build`. See the **[container image guide](docker-image.md)** for tags, digest pinning, direct pulls, verification, updates, and rollback.
+To update, run `docker compose up -d --pull always`. See the **[container image guide](docker-image.md)** for tags, digest pinning, direct pulls, verification, updates, and rollback.
 
 **No `.env` is needed to start** — everything is configured in the browser and saved under `./data`. OAuth, partner-token, and API-key setup all live on the Accounts page; each wizard explains the service-specific prerequisites and exact callback URI. Then build your syncs on the Sync page.
 

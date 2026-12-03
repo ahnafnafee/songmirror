@@ -76,7 +76,7 @@
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
+script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
@@ -228,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-업데이트하려면 `docker compose up -d --pull always`를 실행하세요. 대신 현재 체크아웃을 빌드하려면 `docker compose up -d --build`를 실행하세요. 태그, 다이제스트 고정, 직접 가져오기, 확인, 업데이트 및 롤백에 대해서는 [컨테이너 이미지 가이드](../docker-image.md)를 참조하세요.
+업데이트하려면 `docker compose up -d --pull always`를 실행하세요. 태그, 다이제스트 고정, 직접 가져오기, 확인, 업데이트 및 롤백에 대해서는 [컨테이너 이미지 가이드](../docker-image.md)를 참조하세요.
 
 시작하려면 `.env`이 필요하지 않습니다. 모든 것이 브라우저에서 구성되고 `./data`에 저장됩니다. OAuth, 파트너 토큰 및 API-키 설정은 모두 계정 페이지에 있습니다. 각 마법사는 서비스별 전제 조건과 정확한 콜백 URI를 설명합니다. 그런 다음 동기화 페이지에서 동기화를 구축하세요.
 

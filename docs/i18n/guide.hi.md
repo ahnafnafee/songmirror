@@ -76,7 +76,7 @@
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
+script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
@@ -228,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-अपडेट करने के लिए `docker compose up -d --pull always` चलाएँ। इसके बजाय वर्तमान चेकआउट बनाने के लिए, `docker compose up -d --build` चलाएँ। टैग, डाइजेस्ट पिनिंग, डायरेक्ट पुल, सत्यापन, अपडेट और रोलबैक के लिए [कंटेनर छवि गाइड](../docker-image.md) देखें।
+अपडेट करने के लिए `docker compose up -d --pull always` चलाएँ। टैग, डाइजेस्ट पिनिंग, डायरेक्ट पुल, सत्यापन, अपडेट और रोलबैक के लिए [कंटेनर छवि गाइड](../docker-image.md) देखें।
 
 प्रारंभ करने के लिए किसी `.env` की आवश्यकता नहीं है - सब कुछ ब्राउज़र में कॉन्फ़िगर किया गया है और `./data` के अंतर्गत सहेजा गया है। OAuth, पार्टनर-टोकन, और API-कुंजी सेटअप सभी अकाउंट पेज पर लाइव हैं; प्रत्येक विज़ार्ड सेवा-विशिष्ट आवश्यकताएँ और सटीक कॉलबैक यूआरआई बताता है। फिर सिंक पेज पर अपने सिंक बनाएं।
 

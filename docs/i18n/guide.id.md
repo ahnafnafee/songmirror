@@ -76,7 +76,7 @@ Untuk instalasi persisten dengan restart otomatis:
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
+script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
@@ -228,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-Untuk memperbarui, jalankan `docker compose up -d --pull always`. Untuk membuat checkout saat ini, jalankan `docker compose up -d --build`. Lihat [panduan gambar kontainer](../docker-image.md) untuk tag, penyematan intisari, penarikan langsung, verifikasi, pembaruan, dan rollback.
+Untuk memperbarui, jalankan `docker compose up -d --pull always`. Lihat [panduan gambar kontainer](../docker-image.md) untuk tag, penyematan intisari, penarikan langsung, verifikasi, pembaruan, dan rollback.
 
 Tidak diperlukan `.env` untuk memulai — semuanya sudah dikonfigurasi di browser dan disimpan di bawah `./data`. OAuth, token mitra, dan API-penyiapan kunci semuanya aktif di halaman Akun; setiap wizard menjelaskan prasyarat khusus layanan dan URI panggilan balik yang tepat. Kemudian buat sinkronisasi Anda di halaman Sinkronisasi.
 

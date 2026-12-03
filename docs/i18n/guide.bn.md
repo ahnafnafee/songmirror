@@ -76,7 +76,7 @@
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
+script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
@@ -228,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-আপডেট করতে, `docker compose up -d --pull always` চালান। পরিবর্তে বর্তমান চেকআউট তৈরি করতে, `docker compose up -d --build` চালান। ট্যাগ, ডাইজেস্ট পিনিং, সরাসরি টানা, যাচাইকরণ, আপডেট এবং রোলব্যাকের জন্য [ধারক ইমেজ গাইড](../docker-image.md) দেখুন।
+আপডেট করতে, `docker compose up -d --pull always` চালান। ট্যাগ, ডাইজেস্ট পিনিং, সরাসরি টানা, যাচাইকরণ, আপডেট এবং রোলব্যাকের জন্য [ধারক ইমেজ গাইড](../docker-image.md) দেখুন।
 
 শুরু করার জন্য কোন `.env` প্রয়োজন নেই — সবকিছু ব্রাউজারে কনফিগার করা হয়েছে এবং `./data` এর অধীনে সংরক্ষিত আছে। OAuth, অংশীদার-টোকেন, এবং API-কী সেটআপ সবই অ্যাকাউন্ট পৃষ্ঠায় লাইভ; প্রতিটি উইজার্ড পরিষেবা-নির্দিষ্ট পূর্বশর্ত এবং সঠিক কলব্যাক URI ব্যাখ্যা করে। তারপর সিঙ্ক পৃষ্ঠায় আপনার সিঙ্ক তৈরি করুন।
 

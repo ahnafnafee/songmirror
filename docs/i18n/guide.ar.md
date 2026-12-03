@@ -80,7 +80,7 @@
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
+script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
@@ -246,7 +246,7 @@ docker compose logs -f           # watch it work
 
 </div>
 
-للتحديث قم بتشغيل `docker compose up -d --pull always`. لإنشاء الخروج الحالي بدلاً من ذلك، قم بتشغيل `docker compose up -d --build`. راجع [دليل صورة الحاوية](../docker-image.md) للحصول على العلامات وتثبيت الملخص والسحب المباشر والتحقق والتحديثات والتراجع.
+للتحديث قم بتشغيل `docker compose up -d --pull always`. راجع [دليل صورة الحاوية](../docker-image.md) للحصول على العلامات وتثبيت الملخص والسحب المباشر والتحقق والتحديثات والتراجع.
 
 ليس هناك حاجة إلى `.env` للبدء — كل شيء تم تكوينه في المتصفح وحفظه تحت `./data`. إعداد مفتاح OAuth ورمز الشريك وAPI جميعها مباشرة على صفحة الحسابات؛ يشرح كل معالج المتطلبات الأساسية الخاصة بالخدمة وURI الدقيق لرد الاتصال. ثم أنشئ عمليات المزامنة الخاصة بك على صفحة المزامنة.
 

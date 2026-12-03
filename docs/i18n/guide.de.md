@@ -76,7 +76,7 @@ Für eine dauerhafte Installation mit automatischen Neustarts:
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
+script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
@@ -228,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-Führen Sie zum Aktualisieren `docker compose up -d --pull always` aus. Um stattdessen den aktuellen Checkout zu erstellen, führen Sie `docker compose up -d --build` aus. Siehe [Leitfaden für Containerbilder](../docker-image.md) für Tags, Digest-Pinning, direkte Pulls, Verifizierung, Aktualisierungen und Rollback.
+Führen Sie zum Aktualisieren `docker compose up -d --pull always` aus. Siehe [Leitfaden für Containerbilder](../docker-image.md) für Tags, Digest-Pinning, direkte Pulls, Verifizierung, Aktualisierungen und Rollback.
 
 Zum Starten ist kein `.env` erforderlich – alles wird im Browser konfiguriert und unter `./data` gespeichert. OAuth, Partner-Token und API-Schlüssel-Setup sind alle live auf der Seite „Konten“ verfügbar. Jeder Assistent erläutert die dienstspezifischen Voraussetzungen und den genauen Rückruf-URI. Erstellen Sie dann Ihre Synchronisierungen auf der Seite „Synchronisierung“.
 
