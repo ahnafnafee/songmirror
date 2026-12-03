@@ -32,13 +32,13 @@
 **Linux / macOS**
 
 ```bash
-script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://songmirror.ahnafnafee.dev/install.ps1))) latest
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
 ```
 
 किसी खास संस्करण को इंस्टॉल करने के लिए `latest` की जगह उसका नंबर लिखें, जैसे `0.2.9`। आगे के Docker Compose कमांड चलाने से पहले `cd songmirror` से इंस्टॉलेशन फ़ोल्डर में जाएँ।

@@ -56,7 +56,11 @@ function highlightCommand(command) {
     const text = escapeHtml(token)
     if (token === 'latest') return `<span class="syntax-release">${text}</span>`
     let kind
-    if (token.startsWith('https://') || token.startsWith('"')) kind = 'string'
+    if (token.startsWith('https://')) {
+      const url = text.replace(/\/([a-f0-9]{40})\//, (_, sha) => `/<span class="commit-ref" title="${sha}">${sha}</span>/`)
+      return `<span class="syntax-string">${url}</span>`
+    }
+    if (token.startsWith('"')) kind = 'string'
     else if (token.startsWith('-')) kind = 'flag'
     else if (token === 'scriptblock') kind = 'type'
     else if (token === 'script') kind = 'variable'

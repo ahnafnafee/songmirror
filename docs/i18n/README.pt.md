@@ -32,13 +32,13 @@ Hospede sincronizações agendadas, copie uma playlist uma única vez ou mantenh
 **Linux / macOS**
 
 ```bash
-script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://songmirror.ahnafnafee.dev/install.ps1))) latest
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
 ```
 
 Para instalar uma versão específica, substitua `latest` pelo número da versão, por exemplo `0.2.9`. Antes de executar outros comandos do Docker Compose, entre no diretório de instalação com `cd songmirror`.

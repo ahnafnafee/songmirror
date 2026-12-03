@@ -2,6 +2,8 @@
 
 The public site at [songmirror.ahnafnafee.dev](https://songmirror.ahnafnafee.dev/) uses Cloudflare Workers Static Assets. Its Docker commands come from the main README, and its language links come from the app's locale registry.
 
+The shell commands pin the installer scripts to a full Git commit. When changing an installer, commit the script first, then use that commit in the README and the translated guides. The installer CI checks the pinned bytes against the checkout before testing each platform.
+
 From the repository root, install the frontend dependencies to get the pinned Archivo font and build the static site.
 
 ```sh

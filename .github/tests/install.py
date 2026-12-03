@@ -12,7 +12,6 @@ from urllib.request import urlopen
 
 
 REPO = Path(__file__).resolve().parents[2]
-SITE = "https://songmirror.ahnafnafee.dev"
 LATEST_IMAGE = "ghcr.io/ahnafnafee/songmirror:latest"
 # A released image older than latest, available for both CPU architectures.
 RELEASE = "0.2.5"
@@ -77,6 +76,16 @@ def main():
     quick_start = readme.split('<a id="quick-start"></a>', 1)[1]
     language = "powershell" if WINDOWS else "bash"
     install = re.search(rf"^```{language}\n([^\n]+)\n```", quick_start, re.M)[1]
+    suffix = "ps1" if WINDOWS else "sh"
+    script_name = f"install.{suffix}"
+    url = re.search(
+        rf"https://raw\.githubusercontent\.com/ahnafnafee/songmirror/[0-9a-f]{{40}}/scripts/install\.{suffix}\b",
+        install,
+    )[0]
+    # A reviewed command must always point at the tested installer.
+    with urlopen(url, timeout=30) as response:
+        expected = (REPO / "scripts" / script_name).read_text(encoding="utf-8")
+        assert response.read().decode("utf-8").replace("\r\n", "\n") == expected
     page = (REPO / "site/src/index.html").read_text(encoding="utf-8")
     update = re.search(r'<code id="update-command">([^<]+)</code>', page)[1]
     handler = partial(SimpleHTTPRequestHandler, directory=str(REPO / "scripts"))
@@ -86,7 +95,7 @@ def main():
         tempfile.TemporaryDirectory(dir=Path.home(), ignore_cleanup_errors=True) as tmp,
     ):
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        candidate = install.replace(SITE, f"http://127.0.0.1:{server.server_port}")
+        candidate = install.replace(url, f"http://127.0.0.1:{server.server_port}/{script_name}")
         try:
             install_and_update(Path(tmp, "public-latest"), install, update, pinned=False)
             install_and_update(Path(tmp, "candidate-latest"), candidate, update, pinned=False)

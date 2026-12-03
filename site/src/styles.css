@@ -89,6 +89,7 @@ p { max-width: 52ch; color: var(--muted); }
 .install-popover code { font: .92rem/1.55 ui-monospace, Consolas, monospace; }
 .syntax-command { color: #92d923; }
 .syntax-string { color: #ffd866; }
+.commit-ref { display: inline-block; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .syntax-flag { color: #92caf4; }
 .syntax-type { color: #5efbef; }
 .syntax-variable { color: #b6b3eb; }

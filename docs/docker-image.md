@@ -11,13 +11,13 @@ Install Docker with Compose v2.24 or newer. From the parent folder where you wan
 **Linux / macOS**
 
 ```bash
-script=$(curl -fsSL https://songmirror.ahnafnafee.dev/install.sh) && sh -c "$script" sh latest
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://songmirror.ahnafnafee.dev/install.ps1))) latest
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
 ```
 
 Replace the final `latest` with a release number such as `0.2.9` to pin the installation. The installer downloads the release's Compose file and records its image in `songmirror/.env`. For a numbered release, it checks the published commit image against the full release commit and builds from that commit if the matching image is unavailable. The first build may take several minutes.
