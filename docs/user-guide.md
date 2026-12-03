@@ -76,16 +76,16 @@ For a persistent installation with automatic restarts:
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
+curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+& ([scriptblock]::Create((irm https://songmirror.ahnafnafee.dev/install.ps1))) latest
 ```
 
-For a specific release, replace `latest` with its version, for example `0.2.9`.
+For a specific release, replace `latest` with its version, for example `0.2.9`. Run subsequent Docker Compose commands from the installation directory with `cd songmirror`.
 
 Open **http://localhost:8888**. In **Accounts**, connect the services you use. Choose **Transfers** for a one-time copy, or **Sync** to keep playlists updated on a schedule. Each feature page has a **Start tour** button that highlights the controls step by step.
 
@@ -102,6 +102,8 @@ The direct `docker run` option is disposable: `docker stop songmirror` removes t
 Prefer running it without Docker?
 
 ```bash
+git clone https://github.com/ahnafnafee/songmirror.git
+cd songmirror
 uv sync
 uv run uvicorn songmirror.web:app --host 0.0.0.0 --port 8080   # then open http://127.0.0.1:8080
 ```

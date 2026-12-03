@@ -32,16 +32,16 @@ Tự lưu trữ để đồng bộ theo lịch, sao chép danh sách phát một
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
+curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+& ([scriptblock]::Create((irm https://songmirror.ahnafnafee.dev/install.ps1))) latest
 ```
 
-Để cài một phiên bản cụ thể, thay `latest` bằng số phiên bản, chẳng hạn `0.2.9`.
+Để cài một phiên bản cụ thể, thay `latest` bằng số phiên bản, chẳng hạn `0.2.9`. Trước khi chạy các lệnh Docker Compose tiếp theo, hãy vào thư mục cài đặt bằng `cd songmirror`.
 
 Mở **http://localhost:8888**. Trong **Tài khoản**, kết nối các dịch vụ bạn dùng. Chọn **Chuyển danh sách** để sao chép một lần, hoặc **Đồng bộ** để cập nhật theo lịch.
 

@@ -32,16 +32,16 @@ Self-host scheduled syncs, copy a playlist once, or keep a local music mirror fo
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
+curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+& ([scriptblock]::Create((irm https://songmirror.ahnafnafee.dev/install.ps1))) latest
 ```
 
-For a specific release, replace `latest` with its version, for example `0.2.9`.
+For a specific release, replace `latest` with its version, for example `0.2.9`. Run subsequent Docker Compose commands from the installation directory with `cd songmirror`.
 
 Open **http://localhost:8888**. In **Accounts**, connect the services you use. Choose **Transfers** for a one-time copy, or **Sync** to keep playlists updated on a schedule.
 

@@ -29,7 +29,7 @@ install_songmirror() (
     else
         ref=$(curl -fsSL -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/ahnafnafee/songmirror/commits/refs/tags/$ref")
         case $ref in *[!0-9a-f]*) echo 'Invalid release commit.' >&2; exit 1;; esac
-        [ "${#ref}" -eq 40 ] || exit 1
+        if [ "${#ref}" -ne 40 ]; then echo 'Could not resolve the release commit.' >&2; exit 1; fi
         SONGMIRROR_IMAGE=$registry:sha-$(printf '%.7s' "$ref")
         if ! docker pull "$SONGMIRROR_IMAGE" ||
            [ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$SONGMIRROR_IMAGE")" != "$ref" ]; then

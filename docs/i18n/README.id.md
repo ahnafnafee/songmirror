@@ -32,16 +32,16 @@ Jalankan sinkronisasi terjadwal di server sendiri, salin playlist sekali saja, a
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
+curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+& ([scriptblock]::Create((irm https://songmirror.ahnafnafee.dev/install.ps1))) latest
 ```
 
-Untuk memasang rilis tertentu, ganti `latest` dengan nomor versinya, misalnya `0.2.9`.
+Untuk memasang rilis tertentu, ganti `latest` dengan nomor versinya, misalnya `0.2.9`. Sebelum menjalankan perintah Docker Compose berikutnya, masuk ke direktori instalasi dengan `cd songmirror`.
 
 Buka **http://localhost:8888**. Di **Akun**, hubungkan layanan Anda. Pilih **Transfer** untuk satu kali penyalinan, atau **Sinkronisasi** untuk memperbarui daftar sesuai jadwal.
 

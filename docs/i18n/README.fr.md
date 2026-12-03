@@ -32,16 +32,16 @@ Hébergez vos synchronisations planifiées, copiez une playlist une seule fois o
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
+curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+& ([scriptblock]::Create((irm https://songmirror.ahnafnafee.dev/install.ps1))) latest
 ```
 
-Pour installer une version précise, remplacez `latest` par son numéro, par exemple `0.2.9`.
+Pour installer une version précise, remplacez `latest` par son numéro, par exemple `0.2.9`. Avant d’exécuter d’autres commandes Docker Compose, placez-vous dans le répertoire d’installation avec `cd songmirror`.
 
 Ouvrez **http://localhost:8888**. Dans **Comptes**, connectez vos services. Choisissez **Transferts** pour une copie ponctuelle ou **Synchronisation** pour maintenir les listes à jour selon un calendrier.
 

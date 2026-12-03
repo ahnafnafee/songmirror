@@ -36,16 +36,16 @@
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
+curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+& ([scriptblock]::Create((irm https://songmirror.ahnafnafee.dev/install.ps1))) latest
 ```
 
-لتثبيت إصدار محدد، استبدل `latest` برقم الإصدار، مثل `0.2.9`.
+لتثبيت إصدار محدد، استبدل `latest` برقم الإصدار، مثل `0.2.9`. انتقل إلى مجلد التثبيت باستخدام `cd songmirror` قبل تشغيل أوامر Docker Compose اللاحقة.
 
 </div>
 

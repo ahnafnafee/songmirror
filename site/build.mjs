@@ -107,6 +107,10 @@ await Promise.all([
   writeFile(new URL(`${indexNowKey}.txt`, output), indexNowKey + '\n'),
   writeFile(new URL('index.html', trailer), trailerHtml.replace('{{TRAILER_SECONDS}}', String(duration))),
   writeFile(new URL('trailer.en.vtt', assets), captions),
+  ...['install.sh', 'install.ps1'].map(async (name) => {
+    const script = await readFile(new URL(`scripts/${name}`, repo), 'utf8')
+    await writeFile(new URL(name, output), script.replaceAll('\r\n', '\n'))
+  }),
   ...['caprover.yml', 'portainer.yml'].map((name) => cp(new URL(`deploy/${name}`, repo), new URL(name, deploy))),
   ...['styles.css', 'install.js', '_headers'].map((name) => cp(new URL(`src/${name}`, site), new URL(name, output))),
   ...['mark.png', 'songmirror-preview.webp', 'social-preview.png', 'songmirror-demo.mp4', 'trailer-poster.webp'].map((name) => cp(new URL(name, projectAssets), new URL(name, assets))),

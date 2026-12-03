@@ -76,16 +76,16 @@
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
+curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+& ([scriptblock]::Create((irm https://songmirror.ahnafnafee.dev/install.ps1))) latest
 ```
 
-নির্দিষ্ট সংস্করণ ইনস্টল করতে `latest`-এর বদলে সংস্করণ নম্বর লিখুন, যেমন `0.2.9`।
+নির্দিষ্ট সংস্করণ ইনস্টল করতে `latest`-এর বদলে সংস্করণ নম্বর লিখুন, যেমন `0.2.9`। পরবর্তী Docker Compose কমান্ড চালানোর আগে `cd songmirror` দিয়ে ইনস্টলেশন ফোল্ডারে যান।
 
 **http://localhost:8888** খুলুন। **অ্যাকাউন্ট** থেকে আপনার পরিষেবাগুলো যুক্ত করুন। একবার কপি করতে **স্থানান্তর**, বা সময়সূচি অনুযায়ী তালিকা আপডেট করতে **সিঙ্ক** বেছে নিন। প্রতিটি ফিচার পৃষ্ঠার **ট্যুর শুরু করুন** বোতাম ধাপে ধাপে নিয়ন্ত্রণগুলো দেখায়।
 
@@ -102,6 +102,8 @@ docker run --rm -d --name songmirror -p 127.0.0.1:8888:8080 ghcr.io/ahnafnafee/s
 Docker ছাড়া এটি চালানো পছন্দ করেন?
 
 ```bash
+git clone https://github.com/ahnafnafee/songmirror.git
+cd songmirror
 uv sync
 uv run uvicorn songmirror.web:app --host 0.0.0.0 --port 8080   # then open http://127.0.0.1:8080
 ```

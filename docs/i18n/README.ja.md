@@ -32,16 +32,16 @@
 **Linux / macOS**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh | sh -s -- latest
+curl -fsSL https://songmirror.ahnafnafee.dev/install.sh | sh -s -- latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
+& ([scriptblock]::Create((irm https://songmirror.ahnafnafee.dev/install.ps1))) latest
 ```
 
-特定のバージョンをインストールするには、`latest` を `0.2.9` などのバージョン番号に置き換えてください。
+特定のバージョンをインストールするには、`latest` を `0.2.9` などのバージョン番号に置き換えてください。 以降の Docker Compose コマンドを実行する前に、`cd songmirror` でインストール先のディレクトリに移動してください。
 
 **http://localhost:8888** を開き、**アカウント**で利用するサービスを接続します。一度だけコピーする場合は**転送**、定期的に更新する場合は**同期**を選びます。
 

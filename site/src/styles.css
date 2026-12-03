@@ -125,12 +125,18 @@ img.service-logo[src$="/amazon-music.png"] { filter: grayscale(1) brightness(1.7
 
 .text-link { display: inline-block; font-weight: 720; }
 .install .text-link { margin-top: .95rem; color: var(--orange); }
-.command-box { min-width: 0; border: 1px solid #684737; border-radius: .48rem; background: #211914; }
+.command-box { min-width: 0; margin-top: 1.7rem; border: 1px solid #684737; border-radius: .48rem; background: #211914; }
+.command-box [hidden] { display: none; }
+.shell-label { display: block; padding: .65rem .75rem 0; }
+.command-box p { padding: 0 .75rem .75rem; max-width: none; font-size: .86rem; }
+.command-header label { display: inline-flex; align-items: center; gap: .4rem; }
+.command-header select, .command-header input { font: inherit; color: inherit; background: #30221b; border: 1px solid #795644; padding: .4rem; border-radius: .25rem; }
+.command-header input { width: 7em; }
 .command-header {
   display: flex;
   min-height: 3.08rem;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: .65rem;
   padding: .45rem .75rem;
   border-bottom: 1px solid var(--line);
@@ -138,6 +144,7 @@ img.service-logo[src$="/amazon-music.png"] { filter: grayscale(1) brightness(1.7
   font-weight: 700;
 }
 .command-header button {
+  margin-inline-start: auto;
   padding: .36rem .55rem;
   border: 1px solid #795644;
   border-radius: .25rem;
@@ -193,6 +200,7 @@ img.service-logo[src$="/amazon-music.png"] { filter: grayscale(1) brightness(1.7
   .hero-copy > div { padding-bottom: .32rem; }
   .workflows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1.2rem, 3vw, 2.6rem); }
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); }
+  .install .languages { grid-column: 2; }
   .deployment-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
 }
 
