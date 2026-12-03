@@ -1017,9 +1017,7 @@ def test_apple_remove_occurrences_holds_a_song_it_cannot_re_add():
     assert removed == [] and added == []
 
 
-def test_apple_remove_occurrences_survives_a_failed_re_append(capsys):
-    """A kept copy that cannot be re-appended is logged and left to the next
-    sync pass; the removal itself still counts and nothing is raised."""
+def test_apple_remove_occurrences_propagates_a_failed_re_append():
     from songmirror.engine.targets.apple import AppleMusicTarget
 
     target = AppleMusicTarget.__new__(AppleMusicTarget)
@@ -1033,9 +1031,9 @@ def test_apple_remove_occurrences_survives_a_failed_re_append(capsys):
     target.remove = lambda _playlist, track: removed.append(track)
     target.add = add
 
-    assert target.remove_occurrences({"id": "playlist"}, [(1, row)]) == 1
+    with pytest.raises(RuntimeError, match="HTTP 400"):
+        target.remove_occurrences({"id": "playlist"}, [(1, row)])
     assert removed == [{"relationship_id": "library-song"}]
-    assert "couldn't re-append the kept copy of catalog-song" in capsys.readouterr().out
 
 
 def test_apple_remove_occurrences_still_allows_removing_every_copy():

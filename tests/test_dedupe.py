@@ -129,7 +129,12 @@ def test_apple_remove_occurrences_reappends_shared_id_keeper(monkeypatch):
     removed, added = [], []
     monkeypatch.setattr(ap, "playlist_tracks", lambda pl: list(tracks))
     monkeypatch.setattr(ap, "remove", lambda pl, t: removed.append(t["relationship_id"]))
-    monkeypatch.setattr(ap, "add", lambda pl, ids: added.extend(ids))
+
+    def add(_playlist, ids):
+        added.extend(ids)
+        return ids
+
+    monkeypatch.setattr(ap, "add", add)
     ap.remove_occurrences({"id": "p"}, [(1, tracks[1]), (2, tracks[2])])
     assert removed == ["L1", "L2"]
     assert added == ["c1"]  # L1's keeper re-appended; L2 had no unflagged copy in the group
@@ -160,6 +165,43 @@ def test_apple_delisted_copies_are_never_flagged(tmp_path, play_params):
     assert plan["apple"] == [] and held["apple"] == []
     assert result["apple"] == (0, 2) and deletes == []
     assert archive.get_playlist_state(conn, "mix", "apple") == {"i:A"}
+    conn.close()
+
+
+@pytest.mark.parametrize("failure", ["empty", "partial", "exception"])
+def test_apple_incomplete_keeper_restoration_preserves_cleanup_state(tmp_path, failure):
+    from songmirror.engine.targets.apple import AppleMusicTarget
+
+    conn = archive.connect(str(tmp_path / "s.db"))
+    archive.commit_reconcile_membership(conn, "mix", {"apple": {"i:A"}}, {"apple": {"i:B"}})
+    track = {"catalog_id": "123", "relationship_id": "i.local", "name": "Song", "artist": "Artist"}
+    rows = [dict(track) for _ in range(3)]
+    target = AppleMusicTarget.__new__(AppleMusicTarget)
+    target.playlist_tracks = lambda _playlist: list(rows)
+    target.remove = lambda _playlist, _track: rows.clear()
+
+    def restore(_playlist, ids):
+        assert ids == ["123", "123"]
+        assert rows == []
+        if failure == "exception":
+            raise RuntimeError("connection lost during restoration")
+        if failure == "partial":
+            rows.append(dict(track))
+            return ["123"]
+        return []
+
+    target.add = restore
+    playlists = {"apple": {"id": "p"}}
+    entries, _ = dedupe.scan([target], playlists, _caches("apple"), conn, "mix")
+    plan, _ = dedupe.dup_plan([target], entries)
+    plan["apple"] = plan["apple"][:1]  # Remove one selected copy and retain two.
+    with pytest.raises(RuntimeError, match="connection lost|Apple confirmed [01] of 2"):
+        dedupe.apply([target], playlists, _caches("apple"), conn, "mix", plan)
+
+    assert len(rows) == (1 if failure == "partial" else 0)
+    assert archive.get_playlist_state(conn, "mix", "apple") == {"i:A"}
+    assert archive.get_pending_removals(conn, "mix", "apple") == {"i:B"}
+    assert len(archive.get_order_history(conn, "mix", "apple")[0][1]) == 3
     conn.close()
 
 

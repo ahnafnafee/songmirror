@@ -1116,11 +1116,9 @@ class AppleMusicTarget(MirrorTarget):
         duplicate copies share one library id, so deleting a flagged copy would
         take its keeper with it. Delete each flagged song once, then re-append
         one copy per surviving (unflagged) entry of that song. The re-appended
-        keeper lands at the playlist's end (Apple has no positional insert); if
-        its catalog id is no longer addable (delisted release), the next sync
-        pass restores the song via search. A song with no catalog id at all
-        cannot be re-appended, so it is held, not deleted, while a copy must
-        stay. Returns the number of flagged entries removed."""
+        keeper lands at the playlist's end. Hold a partial removal without a
+        catalog id. If Apple fails to confirm every keeper after deletion,
+        abort cleanup so its caller retains the pre-cleanup state."""
         flagged, catalog = {}, {}
         for _, raw in positioned:
             rid = raw.get("relationship_id")
@@ -1140,13 +1138,16 @@ class AppleMusicTarget(MirrorTarget):
                          tag=self.tag)
                 continue
             self.remove(playlist, {"relationship_id": rid})
-            removed += n
             if keep > 0:
-                try:
-                    self.add(playlist, [catalog[rid]] * keep)
-                except Exception as e:
-                    log_warn(f"couldn't re-append the kept copy of {catalog[rid]} ({e!r}); "
-                             "the next sync pass restores it via search", tag=self.tag)
+                catalog_id = catalog[rid]
+                restored = self.add(playlist, [catalog_id] * keep)
+                confirmed = restored.count(catalog_id)
+                if confirmed != keep:
+                    raise RuntimeError(
+                        f"Apple confirmed {confirmed} of {keep} retained copies of {catalog_id} "
+                        "after deletion. Check the playlist before retrying."
+                    )
+            removed += n
         return removed
 
     # Apple has no positional insert, and its delete addresses the library
