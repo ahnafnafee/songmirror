@@ -269,7 +269,7 @@ def transfer(source, dest, src_pl, dest_pl, cache, *, execute, max_adds, preserv
             on_write_progress(0, write_total)
         if chronology_replay:
             result = dest.replay_chronology(dest_pl, chronology_replay)
-            additions, rejected = _split_add_results(additions, result, lambda item: item[0])
+            additions, _, rejected = _split_add_results(additions, result, lambda item: item[0])
             for _tid, norm in additions:
                 log_add(f"{norm['name']} - {norm['artist']}", tag="transfer")
             if on_write_progress:
@@ -288,7 +288,9 @@ def transfer(source, dest, src_pl, dest_pl, cache, *, execute, max_adds, preserv
                     break
                 batch = queued[offset:offset + batch_size]
                 result = dest.add(dest_pl, [target_id for target_id, _norm in batch])
-                confirmed, refused = _split_add_results(batch, result, lambda item: item[0])
+                confirmed, existing, refused = _split_add_results(batch, result, lambda item: item[0])
+                for tid, _norm in existing:
+                    applied_keys.update(queued_keys[str(tid)])
                 additions.extend(confirmed)
                 rejected.extend(refused)
                 for _tid, norm in confirmed:

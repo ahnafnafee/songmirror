@@ -19,7 +19,7 @@ from ..config import REQUEST_TIMEOUT, polite_sleep
 from ..logs import log_warn
 from ..matching import normalize_text, romanized, track_key
 from ..track_references import normalize_track_reference, reference_text, reference_url
-from .base import MirrorTarget, TargetAuthError, TargetTransientError
+from .base import AddResult, MirrorTarget, TargetAuthError, TargetCapabilityError, TargetTransientError
 from .provider_utils import best_candidate, compatible_isrc_candidates, source_playlist_details, title_with_version
 
 API = "https://api.deezer.com"
@@ -72,6 +72,7 @@ def _web_session_configured():
 
 
 class DeezerTarget(MirrorTarget):
+    transfer_batch_size = 1
     name = "Deezer"
     tag = "deezer"
     source = "deezer"
@@ -554,6 +555,8 @@ class DeezerTarget(MirrorTarget):
     def add(self, playlist, target_ids):
         written = []
         if self._web is not None:
+            duplicates = []
+            playlist_id = str(playlist["id"])
             try:
                 for target_id in target_ids:
                     try:
@@ -561,12 +564,25 @@ class DeezerTarget(MirrorTarget):
                     except (ValueError, TypeError):
                         log_warn(f"skipping invalid Deezer track ID: {target_id!r}", tag=self.tag)
                         continue
-                    self._web.add(
-                        str(playlist["id"]),
-                        [normalized],
-                    )
-                    written.append(target_id)
+                    added, existing = self._web.add(playlist_id, [normalized])
+                    if normalized in added:
+                        written.append(target_id)
+                    elif normalized in existing:
+                        duplicates.append(target_id)
+                    else:
+                        count = self.playlist_count(self._web.playlist(playlist_id))
+                        if isinstance(count, int) and count >= 5000:
+                            raise TargetCapabilityError(
+                                "The Deezer playlist has reached its 5,000-track limit. "
+                                "Free space or choose another destination playlist."
+                            )
+                        raise TargetTransientError(
+                            f"Deezer did not confirm track {normalized}. Check the destination "
+                            "playlist before retrying (Deezer limits playlists to 5,000 tracks)."
+                        )
                     polite_sleep(0.25)
+                if duplicates:
+                    return AddResult(written, duplicates)
                 return None if len(written) == len(target_ids) else written
             except DeezerWebAuthError as exc:
                 raise TargetAuthError(str(exc)) from exc
@@ -641,9 +657,11 @@ class DeezerTarget(MirrorTarget):
             if keep:
                 try:
                     restored = self.add(playlist, [tid] * keep)
+                    if isinstance(restored, AddResult):
+                        restored = restored.written
                     if restored is not None and len(restored) != keep:
                         raise RuntimeError("Deezer rejected keeper copies")
-                except (TargetAuthError, TargetTransientError):
+                except (TargetAuthError, TargetCapabilityError, TargetTransientError):
                     raise
                 except requests.RequestException as exc:
                     raise TargetTransientError(

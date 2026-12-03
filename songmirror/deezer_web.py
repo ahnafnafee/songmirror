@@ -500,13 +500,20 @@ class DeezerWebClient:
         )
         return ((data.get("createPlaylist") or {}).get("playlist")) or {}
 
-    def add(self, playlist_id: str, track_ids: list[str]) -> None:
-        self.execute(
+    def add(self, playlist_id: str, track_ids: list[str]) -> tuple[set[str], set[str]]:
+        data = self.execute(
             "SongMirrorDeezerAddTracks",
             ADD_MUTATION,
             {"input": {"playlistId": str(playlist_id), "trackIds": [str(i) for i in track_ids]}},
             mutation=True,
         )
+
+        receipt = data.get("addTracksToPlaylist")
+        if not isinstance(receipt, dict) or not all(
+            isinstance(receipt.get(key), list) for key in ("addedTrackIds", "duplicatedTrackIds")
+        ):
+            raise RuntimeError("Deezer returned an incomplete playlist add receipt.")
+        return set(map(str, receipt["addedTrackIds"])), set(map(str, receipt["duplicatedTrackIds"]))
 
     def remove(self, playlist_id: str, track_ids: list[str]) -> None:
         self.execute(

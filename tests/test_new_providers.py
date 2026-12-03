@@ -1,6 +1,7 @@
 """Contract tests for the additional account-authorized playlist peers."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -2505,9 +2506,12 @@ def test_deezer_web_adds_tracks_one_at_a_time_in_order(monkeypatch):
 
     calls = []
     target = DeezerTarget.__new__(DeezerTarget)
-    target._web = type("Web", (), {
-        "add": lambda self, playlist_id, track_ids: calls.append((playlist_id, track_ids)),
-    })()
+
+    def add(playlist_id, track_ids):
+        calls.append((playlist_id, track_ids))
+        return set(track_ids), set()
+
+    target._web = SimpleNamespace(add=add)
     monkeypatch.setattr(deezer, "polite_sleep", lambda _: None)
 
     target.add(
@@ -2529,9 +2533,12 @@ def test_deezer_add_skips_invalid_track_ids(monkeypatch):
     calls = []
     target = DeezerTarget.__new__(DeezerTarget)
     target.tag = "deezer"
-    target._web = type("Web", (), {
-        "add": lambda self, playlist_id, track_ids: calls.append((playlist_id, track_ids)),
-    })()
+
+    def add(playlist_id, track_ids):
+        calls.append((playlist_id, track_ids))
+        return set(track_ids), set()
+
+    target._web = SimpleNamespace(add=add)
     monkeypatch.setattr(deezer, "polite_sleep", lambda _: None)
 
     # Web path: all valid returns None
@@ -2561,6 +2568,33 @@ def test_deezer_add_skips_invalid_track_ids(monkeypatch):
         ("POST", "playlist/playlist-2/tracks", {"songs": "56"}),
     ]
     assert written_rest == ["12", "https://www.deezer.com/tr/track/34", "56"]
+
+
+@pytest.mark.parametrize("receipt", [None, {}, {"addedTrackIds": "123", "duplicatedTrackIds": []}])
+def test_deezer_add_requires_a_complete_receipt(receipt):
+    from songmirror.deezer_web import DeezerWebClient
+
+    web = DeezerWebClient.__new__(DeezerWebClient)
+    web.execute = lambda *args, **kwargs: {"addTracksToPlaylist": receipt}
+    with pytest.raises(RuntimeError, match="incomplete playlist add receipt"):
+        web.add("playlist", ["123"])
+
+
+def test_deezer_full_playlist_stops_a_sync_batch_after_one_mutation():
+    from songmirror.engine.targets.base import TargetCapabilityError
+    from songmirror.engine.targets.deezer import DeezerTarget
+
+    calls = []
+
+    def add(playlist_id, track_ids):
+        calls.append(track_ids)
+        return set(), set()
+
+    target = DeezerTarget.__new__(DeezerTarget)
+    target._web = SimpleNamespace(add=add, playlist=lambda _: {"estimatedTracksCount": 5000})
+    with pytest.raises(TargetCapabilityError, match="5,000-track limit"):
+        target.add({"id": "playlist"}, ["10", "20", "30"])
+    assert calls == [["10"]]
 
 
 def test_deezer_validate_link():

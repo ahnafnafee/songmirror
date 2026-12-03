@@ -1,6 +1,7 @@
 """Isolated transfer() copy engine + conflict reporting, and TransferService."""
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -837,10 +838,46 @@ def test_deezer_transfer_appends_every_match_past_the_sync_write_cap():
         execute=True, max_adds=1,
     )
 
-    assert calls["adds"] == [["a", "b"]]
+    assert calls["adds"] == [["a"], ["b"]]
     assert calls["removes"] == []
     assert result["added"] == 2 and result["deferred"] == 0
     assert result["chronology_replayed"] == 0
+
+
+@pytest.mark.parametrize("count", [5000, 42])
+def test_deezer_transfer_stops_on_unconfirmed_write(monkeypatch, count):
+    from songmirror.deezer_web import DeezerWebClient
+    from songmirror.engine.targets.deezer import DeezerTarget
+
+    target = DeezerTarget.__new__(DeezerTarget)
+    target._web = DeezerWebClient.__new__(DeezerWebClient)
+    target.playlist_tracks = lambda _: []
+    target.prefetch = lambda *args, **kwargs: None
+    target.resolve = lambda norm, _: (str("ABCD".index(norm["name"]) + 1), "search")
+    calls, progress = [], []
+
+    def execute(operation, query, variables, *, mutation=False):
+        if operation == "SongMirrorDeezerPlaylist":
+            assert variables == {"playlistId": "destination"}
+            return {"playlist": {"estimatedTracksCount": count}}
+        track_id, = variables["input"]["trackIds"]
+        calls.append(track_id)
+        return {"addTracksToPlaylist": {
+            "addedTrackIds": [1] if track_id == "1" else [],
+            "duplicatedTrackIds": ["2"] if track_id == "2" else [],
+        }}
+
+    target._web.execute = execute
+    monkeypatch.setattr("songmirror.engine.targets.deezer.polite_sleep", lambda _: None)
+    message = "reached its 5,000-track limit" if count == 5000 else "did not confirm track 3"
+    with pytest.raises(RuntimeError, match=message):
+        transfer(
+            _DeezerChronologySource(), target, {"id": "source"}, {"id": "destination"},
+            {"search": {}, "isrc": {}, "dirty": False}, execute=True, max_adds=100,
+            on_write_progress=lambda written, total: progress.append((written, total)),
+        )
+    assert calls == ["1", "2", "3"]
+    assert progress == [(0, 4), (1, 4), (1, 4)]
 
 
 def test_deezer_transfer_never_replays_chronology_on_a_lagging_read():
@@ -857,7 +894,7 @@ def test_deezer_transfer_never_replays_chronology_on_a_lagging_read():
             execute=True, max_adds=100, **options,
         )
 
-        assert calls["adds"] == [["a", "b"]]
+        assert calls["adds"] == [["a"], ["b"]]
         assert calls["removes"] == []
         assert result["added"] == 2 and result["deferred"] == 0
         assert result["chronology_replayed"] == 0
@@ -1750,9 +1787,12 @@ def test_transfer_to_deezer_reports_skipped_invalid_track_as_not_found(monkeypat
     target.name = "Deezer"
 
     added_calls = []
-    target._web = type("Web", (), {
-        "add": lambda self, playlist_id, track_ids: added_calls.append((playlist_id, track_ids)),
-    })()
+
+    def add(playlist_id, track_ids):
+        added_calls.append((playlist_id, track_ids))
+        return set(track_ids), set()
+
+    target._web = SimpleNamespace(add=add)
     monkeypatch.setattr(deezer, "polite_sleep", lambda _: None)
 
     source_tracks = [
