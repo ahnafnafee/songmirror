@@ -50,7 +50,9 @@ def make_target(monkeypatch):
                     if "1" in ids and keeper_fault:
                         return keeper_fault()
                     rows.extend(track(identifier) for identifier in ids)
-                    field = "addTracksToPlaylist"
+                    return response({"data": {"addTracksToPlaylist": {
+                        "addedTrackIds": ids, "duplicatedTrackIds": [],
+                    }}})
                 return response({"data": {field: {"playlist": {"id": "p"}}}})
 
         web = DeezerWebClient.__new__(DeezerWebClient)
@@ -170,9 +172,9 @@ def test_permanent_keeper_rejection_continues_then_reports_partial_cleanup(make_
     assert [row["id"] for row in rows] == ["2"]
 
 
-def test_unconfirmed_keeper_result_cannot_report_cleanup_success(make_target, monkeypatch):
-    dest, rows, calls = make_target(["1", "1"])
-    monkeypatch.setattr(dest, "add", lambda playlist, ids: [])
+def test_duplicate_receipt_cannot_confirm_a_new_keeper_copy(make_target):
+    dest, rows, calls = make_target(["1", "1"], keeper_fault=lambda:
+        response({"data": {"addTracksToPlaylist": {"addedTrackIds": [], "duplicatedTrackIds": ["1"]}}}))
     with pytest.raises(RuntimeError, match="could not restore keeper copies.*1"):
         dest.remove_occurrences({"id": "p"}, [(1, rows[1])])
     assert rows == []

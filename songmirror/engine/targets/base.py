@@ -11,6 +11,7 @@ all live here once.
 
 import time
 from collections import Counter
+from dataclasses import dataclass
 
 from .. import archive
 from ..track_references import normalize_track_reference
@@ -36,6 +37,14 @@ COLLAPSE_FRACTION = 0.4
 def _target_provider(target):
     """Catalog/protocol id, distinct from an account-bound archive identity."""
     return getattr(target, "provider", None) or target.source
+
+
+@dataclass
+class AddResult:
+    """Separate new writes from requested tracks the provider already has."""
+
+    written: list
+    already_present: list
 
 
 class TargetAuthError(RuntimeError):
@@ -403,7 +412,8 @@ class MirrorTarget:
 
         Return ``None`` when every requested id was written. A provider that
         can prove and quarantine a permanent per-track rejection may instead
-        return the requested ids that were actually written, in order.
+        return the requested ids that were actually written, in order. An
+        AddResult also identifies tracks confirmed as already present.
         """
         raise NotImplementedError
 
@@ -436,9 +446,10 @@ class MirrorTarget:
             result = self.add_chronology_copies(
                 playlist, [target_id for target_id, _original in ordered_entries]
             )
-            confirmed, rejected = _split_add_results(
+            confirmed, existing, rejected = _split_add_results(
                 ordered_entries, result, lambda item: item[0]
             )
+            rejected.extend(existing)  # Replaying an original requires a new copy.
             rejected_originals = [entry for entry in rejected if entry[1] is not None]
             if rejected_originals:
                 labels = ", ".join(str(target_id) for target_id, _original in rejected_originals[:3])
@@ -590,24 +601,32 @@ def _resource_id(target, resource):
 
 
 def _split_add_results(additions, result, id_at):
-    """Partition queued rows using an optional provider add-result sequence.
+    """Partition queued rows into new writes, existing tracks and rejections.
 
     ``None`` is the long-standing all-succeeded contract. A concrete sequence
     is a multiset of requested ids confirmed by a provider that deliberately
-    skipped a proven permanent rejection.
+    skipped a proven permanent rejection. AddResult distinguishes previously
+    present tracks from both outcomes.
     """
     if result is None:
-        return list(additions), []
+        return list(additions), [], []
+    existing_counts = Counter()
+    if isinstance(result, AddResult):
+        existing_counts.update(map(str, result.already_present))
+        result = result.written
     confirmed_counts = Counter(str(target_id) for target_id in result)
-    confirmed, rejected = [], []
+    confirmed, existing, rejected = [], [], []
     for addition in additions:
         key = str(id_at(addition))
         if confirmed_counts[key] > 0:
             confirmed.append(addition)
             confirmed_counts[key] -= 1
+        elif existing_counts[key] > 0:
+            existing.append(addition)
+            existing_counts[key] -= 1
         else:
             rejected.append(addition)
-    return confirmed, rejected
+    return confirmed, existing, rejected
 
 
 def _track_match_keys(track):
@@ -1138,7 +1157,7 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
                     tgt_playlist,
                     [tid for tid, _, _, _ in additions],
                 )
-            additions, rejected = _split_add_results(additions, result, lambda item: item[0])
+            additions, existing, rejected = _split_add_results(additions, result, lambda item: item[0])
             if rejected:
                 rejected_tracks = [track for _tid, _label, _method, track in rejected]
                 rejected_target_ids = {str(tid) for tid, _label, _method, _track in rejected}
@@ -1162,6 +1181,7 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
                 if removals:
                     held.extend(removals)
                     removals = []
+            if existing or rejected:
                 methods = {}
                 for _tid, _label, method, _track in additions:
                     methods[method] = methods.get(method, 0) + 1
@@ -2521,6 +2541,7 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                 f"{len(additions)} recovered addition(s) to preserve Recently Added order",
                 tag=p.tag,
             )
+        existing = []
         if execute and additions:
             try:
                 if chronology_replay:
@@ -2536,7 +2557,7 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
             except TargetAuthError as e:
                 record_mirror_auth_failure(p, e)
                 continue
-            additions, rejected = _split_add_results(additions, result, lambda item: item[1])
+            additions, existing, rejected = _split_add_results(additions, result, lambda item: item[1])
             if rejected:
                 rejected_norms = [norm for _cid, _tid, _method, norm in rejected]
                 not_found.extend(rejected_norms)
@@ -2545,7 +2566,7 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                     norm["_raw"]["id"] for norm in rejected_norms
                     if norm["_source"] == "spotify" and norm["_raw"].get("id")
                 )
-        for _, tid, _, norm in additions:
+        for _, tid, _, norm in additions + existing:
             if norm["_source"] == "spotify" and norm["_raw"].get("id"):
                 new_links[p.source][norm["_raw"]["id"]] = tid
         provider_add_incomplete = bool(add_blockers)
