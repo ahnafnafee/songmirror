@@ -66,11 +66,12 @@ def _is_library_id(target_id):
 def _normalized_playlist_track(track):
     attrs = track.get("attributes", {})
     play_params = attrs.get("playParams") or {}
+    catalog_id = play_params.get("catalogId") or play_params.get("id")
     artwork = attrs.get("artwork") or {}
     image = str(artwork.get("url") or "").replace("{w}", "128").replace("{h}", "128")
     return {
         "relationship_id": track.get("id"),
-        "catalog_id": play_params.get("catalogId") or play_params.get("id"),
+        "catalog_id": None if _is_library_id(catalog_id) else catalog_id,
         "name": attrs.get("name", ""),
         "artist": attrs.get("artistName", ""),
         "album": attrs.get("albumName"),

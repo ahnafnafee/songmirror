@@ -1,6 +1,8 @@
 """The duplicate-copy cleanup: flag only extra copies of one identity, keep
 membership intact, clear the baseline on apply so nothing propagates."""
 
+import pytest
+
 from songmirror.engine import archive, dedupe
 from songmirror.engine.targets.base import MirrorTarget, _normalize
 
@@ -133,7 +135,8 @@ def test_apple_remove_occurrences_reappends_shared_id_keeper(monkeypatch):
     assert added == ["c1"]  # L1's keeper re-appended; L2 had no unflagged copy in the group
 
 
-def test_apple_delisted_copies_are_never_flagged(tmp_path):
+@pytest.mark.parametrize("play_params", [None, {"id": "i.local", "kind": "song", "isLibrary": True}])
+def test_apple_delisted_copies_are_never_flagged(tmp_path, play_params):
     # A delisted release has no catalog id, so a kept copy could not be put
     # back after Apple's delete-every-copy. Cleanup must leave both copies and
     # the baseline alone.
@@ -142,7 +145,8 @@ def test_apple_delisted_copies_are_never_flagged(tmp_path):
     conn = archive.connect(str(tmp_path / "s.db"))
     archive.set_playlist_state(conn, "mix", "apple", {"i:A"})
     rows = [{"id": "i.local", "type": "library-songs", "attributes": {
-        "name": "Song", "artistName": "Artist", "durationInMillis": 1000}} for _ in range(2)]
+        "name": "Song", "artistName": "Artist", "durationInMillis": 1000,
+        "playParams": play_params}} for _ in range(2)]
     ap = AppleMusicTarget.__new__(AppleMusicTarget)
     deletes = []
     ap.playlist_tracks = lambda pl: [_normalized_playlist_track(row) for row in rows]

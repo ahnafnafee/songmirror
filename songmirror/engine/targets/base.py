@@ -962,7 +962,15 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
             manual_resolver = getattr(target, "manual_resolution", None)
             manual = manual_resolver(track, cache) if manual_resolver else None
             if manual:
-                tid, method = manual
+                # Apple can read a catalog song back under a library-only id.
+                # Keep that local match when the chosen catalog recording is
+                # independently confirmed. A different choice still takes effect.
+                manual_already_present = (
+                    membership_only(tid) and str(tid) in entries_by_id
+                    and manual[0] in expected_by_source.get(track.get("id"), ())
+                )
+                if not manual_already_present:
+                    tid, method = manual
             elif tid:
                 validator = getattr(target, "validate_link", None)
                 if validator:

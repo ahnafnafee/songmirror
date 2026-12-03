@@ -2544,3 +2544,37 @@ def test_apple_library_id_is_never_added_or_linked(tmp_path, case):
     assert archive.get_links(songs, "apple", ["recovered"]) == {"recovered": "recovered"}
     songs.close()
 
+
+def test_apple_manual_mapping_recognizes_delisted_row_until_remapped(tmp_path):
+    from songmirror.engine.targets.base import mirror_pair
+
+    songs = archive.connect(str(tmp_path / "apple-manual.db"))
+    target, rows, _calls = _apple_playlist_with_failing_delete()
+    rows.clear()
+    source = {"id": "original", "name": "Recovered", "artists": ["Artist"],
+              "duration_ms": 199661, "isrc": "USAAA0000001"}
+    key = target.search_cache_key(source["name"], source["artists"])
+    cache = {"isrc": {source["isrc"]: [{**source, "id": "123", "artist": "Artist"}]},
+             "search": {key: "123"}, "manual": {key}, "dirty": False}
+    adds = []
+
+    def add(_playlist, ids):
+        adds.extend(ids)
+        for catalog_id in ids:
+            attrs = {"name": "Recovered", "artistName": "Artist, Second & Third",
+                     "durationInMillis": 199661}
+            if catalog_id != "123":
+                attrs["playParams"] = {"catalogId": catalog_id}
+            rows.append({"id": f"i.{catalog_id}", "type": "library-songs", "attributes": attrs})
+        return ids
+
+    target.add = add
+    for selected in ("123", "123", "123", "456", "456"):
+        cache["search"][key] = selected
+        mirror_pair(target, [source], {"name": "Manual"}, {"id": "playlist"}, cache, songs,
+                    execute=True, max_removals=0, max_adds=50)
+
+    assert adds == ["123", "456"]
+    assert archive.get_links(songs, "apple", ["original"]) == {"original": "456"}
+    songs.close()
+
