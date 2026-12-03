@@ -2,7 +2,13 @@ name: Assign PR author to pull request and linked issues
 
 on:
   pull_request_target:
-    types: [opened]
+    types: [opened, reopened]
+  workflow_dispatch:
+    inputs:
+      pull_request_number:
+        description: Open pull request to assign
+        required: true
+        type: number
 
 permissions:
   issues: write
@@ -10,6 +16,7 @@ permissions:
 
 jobs:
   assign:
+    if: github.event_name != 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -18,7 +25,20 @@ jobs:
         with:
           script: |
             const { owner, repo } = context.repo
-            const { number, title, body, user, assignees } = context.payload.pull_request
+            let pr = context.payload.pull_request
+            if (context.eventName === 'workflow_dispatch') {
+              const pull_number = Number(context.payload.inputs.pull_request_number)
+              if (!Number.isSafeInteger(pull_number) || pull_number < 1) {
+                throw new Error('Enter a positive integer pull request number.')
+              }
+              const response = await github.rest.pulls.get({ owner, repo, pull_number })
+              pr = response.data
+            }
+            if (pr.state !== 'open') {
+              core.notice(`Pull request #${pr.number} is closed. Skipping assignment.`)
+              return
+            }
+            const { number, title, body, user, assignees } = pr
             const assignee = user.login
             const repository = `${owner}/${repo}`
 
