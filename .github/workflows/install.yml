@@ -1,0 +1,64 @@
+name: Install and update
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/install.yml'
+      - '.github/tests/install.py'
+      - 'scripts/install.*'
+      - 'docker-compose.yml'
+      - 'README.md'
+      - 'site/src/index.html'
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install and update (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15-intel, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Start Linux Docker on macOS
+        if: runner.os == 'macOS'
+        uses: docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6 # v5.7.0
+        env:
+          LIMA_START_ARGS: --mount-writable
+
+      - name: Set up Compose on macOS
+        if: runner.os == 'macOS'
+        uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
+
+      - name: Start Linux Docker on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Stop-Service docker -ErrorAction SilentlyContinue
+          $msi = Join-Path $env:RUNNER_TEMP 'rancher-desktop.msi'
+          curl.exe --fail --location --silent --show-error --retry 3 -o $msi https://github.com/rancher-sandbox/rancher-desktop/releases/download/v1.25.0/Rancher.Desktop.Setup.1.25.0.msi
+          if ((Get-FileHash -LiteralPath $msi).Hash -ne '8e8a703cafc101495bfc9aecc515a91f9c781e572c39d93698bfa96655ec21f8') { throw 'Unexpected Rancher Desktop installer' }
+          $setup = Start-Process msiexec -ArgumentList @('/i', $msi, '/qn', '/norestart', 'ALLUSERS=1') -Wait -PassThru -WindowStyle Hidden
+          if ($setup.ExitCode -notin 0, 3010) { throw "Rancher Desktop installer exited $($setup.ExitCode)" }
+          $bin = Join-Path $env:ProgramFiles 'Rancher Desktop/resources/resources/win32/bin'
+          $bin >> $env:GITHUB_PATH
+          & "$bin/rdctl.exe" start --application.start-in-background --container-engine.name=moby --kubernetes.enabled=false
+          if ($LASTEXITCODE) { throw 'Could not start Rancher Desktop' }
+          $deadline = (Get-Date).AddMinutes(8)
+          do {
+            $engine = & "$bin/docker.exe" info --format '{{.OSType}}' 2>$null
+            if ($engine -eq 'linux') { break }
+            if ((Get-Date) -gt $deadline) { throw 'Timed out waiting for Linux Docker' }
+            Start-Sleep -Seconds 5
+          } while ($true)
+
+      - name: Run the installer and update from the homepage
+        run: python .github/tests/install.py
