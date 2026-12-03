@@ -27,7 +27,16 @@ install_songmirror() (
         SONGMIRROR_IMAGE=$registry:latest
         docker pull "$SONGMIRROR_IMAGE"
     else
-        ref=$(curl -fsSL -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/ahnafnafee/songmirror/commits/refs/tags/$ref")
+        if command -v git >/dev/null 2>&1; then
+            # The peeled ref sorts last for annotated tags.
+            if ! tags=$(git ls-remote --exit-code --sort=refname https://github.com/ahnafnafee/songmirror.git "refs/tags/$ref" "refs/tags/$ref^{}"); then
+                echo "Could not resolve release $ref." >&2
+                exit 1
+            fi
+            ref=$(printf '%s\n' "$tags" | awk 'END {print $1}')
+        else
+            ref=$(curl -fsSL -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/ahnafnafee/songmirror/commits/refs/tags/$ref")
+        fi
         case $ref in *[!0-9a-f]*) echo 'Invalid release commit.' >&2; exit 1;; esac
         if [ "${#ref}" -ne 40 ]; then echo 'Could not resolve the release commit.' >&2; exit 1; fi
         SONGMIRROR_IMAGE=$registry:sha-$(printf '%.7s' "$ref")
@@ -49,7 +58,7 @@ install_songmirror() (
     else
         printf 'SONGMIRROR_UID=%s\nSONGMIRROR_GID=%s\n' "$(id -u)" "$(id -g)" >> .env
     fi
-    docker compose -f compose.yaml up --pull never --no-build -d --wait
+    docker compose -f compose.yaml up --pull never --no-build -d --wait --wait-timeout 180
     echo 'Open http://localhost:8888. Manage the installation from the songmirror directory.'
 )
 install_songmirror "$@"

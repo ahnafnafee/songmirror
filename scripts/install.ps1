@@ -21,7 +21,14 @@ if ($Version -eq 'latest') {
     docker pull $image
     if ($LASTEXITCODE) { throw 'Could not pull the latest SongMirror image.' }
 } else {
-    $ref = (Invoke-RestMethod "https://api.github.com/repos/ahnafnafee/songmirror/commits/refs/tags/$ref").sha
+    if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
+        # The peeled ref sorts last for annotated tags.
+        $tags = @(git ls-remote --exit-code --sort=refname https://github.com/ahnafnafee/songmirror.git "refs/tags/$ref" "refs/tags/$ref^{}")
+        if ($LASTEXITCODE -ne 0) { throw "Could not resolve release $ref." }
+        $ref = ($tags[-1] -split '\s+')[0]
+    } else {
+        $ref = (Invoke-RestMethod "https://api.github.com/repos/ahnafnafee/songmirror/commits/refs/tags/$ref").sha
+    }
     if ($ref -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid release commit.' }
     $image = "${registry}:sha-$($ref.Substring(0, 7))"
     docker pull $image
@@ -50,7 +57,7 @@ try {
         --mount "type=bind,src=$($dir.FullName)/downloads,dst=/music" `
         $image 1000:1000 /data /music
     if ($LASTEXITCODE) { throw 'Could not prepare the new data and downloads directories.' }
-    docker compose -f compose.yaml up --pull never --no-build -d --wait
+    docker compose -f compose.yaml up --pull never --no-build -d --wait --wait-timeout 180
     if ($LASTEXITCODE) { throw 'Docker Compose could not start SongMirror. Inspect the installation with docker compose logs.' }
     Write-Output 'Open http://localhost:8888. Manage the installation from the songmirror directory.'
 } finally {
