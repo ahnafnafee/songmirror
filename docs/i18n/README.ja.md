@@ -11,7 +11,7 @@
 [![GHCR][registry-badge]][registry-link]
 [![Ko-fi で支援する][kofi-badge]][kofi-link]
 
-[ガイド付きインストール](#guided-install) · [対応サービス](#supported-services) · [特徴](#features) · [スクリーンショット](guide.ja.md#screenshots) · [SongMirror を支援](#support) · [ウェブサイト][website-link]
+[ガイド付きインストール](#guided-install) · [対応サービス](#supported-services) · [特徴](#features) · [スクリーンショット](guide.ja.md#screenshots) · [貢献するには](#contributing) · [SongMirror を支援](#support) · [ウェブサイト][website-link]
 
 <!-- LANGUAGE NAVIGATION -->
 <p align="center"><a href="../../README.md" lang="en">English</a> · <a href="README.ar.md" lang="ar" dir="rtl">العربية</a> · <a href="README.tr.md" lang="tr">Türkçe</a> · <a href="README.es.md" lang="es">Español</a> · <a href="README.zh.md" lang="zh">简体中文</a> · <a href="README.fr.md" lang="fr">Français</a> · <a href="README.pt.md" lang="pt">Português</a> · <a href="README.de.md" lang="de">Deutsch</a> · <a href="README.ja.md" lang="ja">日本語</a> · <a href="README.hi.md" lang="hi">हिन्दी</a> · <a href="README.bn.md" lang="bn">বাংলা</a> · <a href="README.id.md" lang="id">Bahasa Indonesia</a> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.it.md" lang="it">Italiano</a> · <a href="README.vi.md" lang="vi">Tiếng Việt</a></p>
@@ -76,6 +76,22 @@ docker compose up -d
 - [プレイリストのメタデータのバックアップ](guide.ja.md#playlist-metadata-backups) · [保存済みアルバムの転送](../saved-albums.md) · [ローカル ダウンロード ミラー (Jellyfin)](guide.ja.md#local-download-mirror-jellyfin)
 
 [ユーザーガイド](guide.ja.md)
+
+<a id="contributing"></a>
+
+## 貢献するには
+
+同期の問題を報告する際は、使用した音楽サービスと期待していた結果をお知らせください。コードの修正、翻訳、ドキュメントの改善も歓迎します。
+
+[未解決の Issue を見る](https://github.com/ahnafnafee/songmirror/issues) · [音楽サービスを追加する](../adding-a-provider.md)
+
+<a id="top-contributors"></a>
+
+### 主な貢献者
+
+[![主な貢献者](https://contrib.rocks/image?repo=ahnafnafee/songmirror&max=8&columns=8)](https://github.com/ahnafnafee/songmirror/graphs/contributors)
+
+[GitHub ですべての貢献者を見る](https://github.com/ahnafnafee/songmirror/graphs/contributors)
 
 <a id="support"></a>
 

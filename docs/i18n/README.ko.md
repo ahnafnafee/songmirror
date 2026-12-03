@@ -11,7 +11,7 @@
 [![GHCR][registry-badge]][registry-link]
 [![Ko-fi에서 후원하기][kofi-badge]][kofi-link]
 
-[설치 마법사](#guided-install) · [지원 서비스](#supported-services) · [특징](#features) · [스크린샷](guide.ko.md#screenshots) · [SongMirror 후원하기](#support) · [웹사이트][website-link]
+[설치 마법사](#guided-install) · [지원 서비스](#supported-services) · [특징](#features) · [스크린샷](guide.ko.md#screenshots) · [기여하기](#contributing) · [SongMirror 후원하기](#support) · [웹사이트][website-link]
 
 <!-- LANGUAGE NAVIGATION -->
 <p align="center"><a href="../../README.md" lang="en">English</a> · <a href="README.ar.md" lang="ar" dir="rtl">العربية</a> · <a href="README.tr.md" lang="tr">Türkçe</a> · <a href="README.es.md" lang="es">Español</a> · <a href="README.zh.md" lang="zh">简体中文</a> · <a href="README.fr.md" lang="fr">Français</a> · <a href="README.pt.md" lang="pt">Português</a> · <a href="README.de.md" lang="de">Deutsch</a> · <a href="README.ja.md" lang="ja">日本語</a> · <a href="README.hi.md" lang="hi">हिन्दी</a> · <a href="README.bn.md" lang="bn">বাংলা</a> · <a href="README.id.md" lang="id">Bahasa Indonesia</a> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.it.md" lang="it">Italiano</a> · <a href="README.vi.md" lang="vi">Tiếng Việt</a></p>
@@ -76,6 +76,22 @@ docker compose up -d
 - [재생목록 메타데이터 백업](guide.ko.md#playlist-metadata-backups) · [저장한 앨범 전송](../saved-albums.md) · [로컬 다운로드 미러(Jellyfin)](guide.ko.md#local-download-mirror-jellyfin)
 
 [사용자 가이드](guide.ko.md)
+
+<a id="contributing"></a>
+
+## 기여하기
+
+동기화 문제를 제보할 때는 사용한 음악 서비스와 기대한 결과를 알려 주세요. 코드 수정, 번역, 문서 개선도 환영합니다.
+
+[열린 이슈 보기](https://github.com/ahnafnafee/songmirror/issues) · [음악 서비스 추가하기](../adding-a-provider.md)
+
+<a id="top-contributors"></a>
+
+### 주요 기여자
+
+[![주요 기여자](https://contrib.rocks/image?repo=ahnafnafee/songmirror&max=8&columns=8)](https://github.com/ahnafnafee/songmirror/graphs/contributors)
+
+[GitHub에서 모든 기여자 보기](https://github.com/ahnafnafee/songmirror/graphs/contributors)
 
 <a id="support"></a>
 

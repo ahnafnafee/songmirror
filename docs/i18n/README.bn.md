@@ -11,7 +11,7 @@
 [![GHCR][registry-badge]][registry-link]
 [![Ko-fi-এ সহায়তা করুন][kofi-badge]][kofi-link]
 
-[নির্দেশিত ইনস্টলেশন](#guided-install) · [সমর্থিত পরিষেবা](#supported-services) · [বৈশিষ্ট্য](#features) · [স্ক্রিনশট](guide.bn.md#screenshots) · [SongMirror-কে সহায়তা করুন](#support) · [ওয়েবসাইট][website-link]
+[নির্দেশিত ইনস্টলেশন](#guided-install) · [সমর্থিত পরিষেবা](#supported-services) · [বৈশিষ্ট্য](#features) · [স্ক্রিনশট](guide.bn.md#screenshots) · [অবদান রাখুন](#contributing) · [SongMirror-কে সহায়তা করুন](#support) · [ওয়েবসাইট][website-link]
 
 <!-- LANGUAGE NAVIGATION -->
 <p align="center"><a href="../../README.md" lang="en">English</a> · <a href="README.ar.md" lang="ar" dir="rtl">العربية</a> · <a href="README.tr.md" lang="tr">Türkçe</a> · <a href="README.es.md" lang="es">Español</a> · <a href="README.zh.md" lang="zh">简体中文</a> · <a href="README.fr.md" lang="fr">Français</a> · <a href="README.pt.md" lang="pt">Português</a> · <a href="README.de.md" lang="de">Deutsch</a> · <a href="README.ja.md" lang="ja">日本語</a> · <a href="README.hi.md" lang="hi">हिन्दी</a> · <a href="README.bn.md" lang="bn">বাংলা</a> · <a href="README.id.md" lang="id">Bahasa Indonesia</a> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.it.md" lang="it">Italiano</a> · <a href="README.vi.md" lang="vi">Tiếng Việt</a></p>
@@ -76,6 +76,22 @@ docker compose up -d
 - [প্লেলিস্ট মেটাডেটা ব্যাকআপ](guide.bn.md#playlist-metadata-backups) · [সংরক্ষিত অ্যালবাম স্থানান্তর](../saved-albums.md) · [স্থানীয় ডাউনলোড মিরর (Jellyfin)](guide.bn.md#local-download-mirror-jellyfin)
 
 [ব্যবহার নির্দেশিকা](guide.bn.md)
+
+<a id="contributing"></a>
+
+## অবদান রাখুন
+
+সিঙ্কের কোনো সমস্যা জানাতে কোন কোন সঙ্গীত পরিষেবা ব্যবহার করেছেন এবং কী ফল আশা করেছিলেন তা লিখুন। কোড সংশোধন, অনুবাদ ও নির্দেশিকার উন্নতিতে অবদান রাখতে পারেন।
+
+[খোলা ইস্যুগুলি দেখুন](https://github.com/ahnafnafee/songmirror/issues) · [একটি সঙ্গীত পরিষেবা যুক্ত করুন](../adding-a-provider.md)
+
+<a id="top-contributors"></a>
+
+### প্রধান অবদানকারী
+
+[![প্রধান অবদানকারী](https://contrib.rocks/image?repo=ahnafnafee/songmirror&max=8&columns=8)](https://github.com/ahnafnafee/songmirror/graphs/contributors)
+
+[GitHub-এ সব অবদানকারীকে দেখুন](https://github.com/ahnafnafee/songmirror/graphs/contributors)
 
 <a id="support"></a>
 
