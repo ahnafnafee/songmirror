@@ -100,7 +100,7 @@ p { max-width: 52ch; color: var(--muted); }
 
 .light-section { color: var(--ink); background: var(--paper); color-scheme: light; }
 .split { display: grid; gap: clamp(1.45rem, 4vw, 3rem); align-items: start; }
-.light-section .split, .install, .support-section .split { padding-block: clamp(3rem, 7vw, 6rem); }
+.light-section .split, .install, .contributors, .support-section .split { padding-block: clamp(3rem, 7vw, 6rem); }
 .split h2 { margin-bottom: .8rem; }
 .light-section p, .support-section p { color: #553c30; }
 .services > div { padding-block: .7rem .9rem; border-top: 1px solid #cfb39f; }
@@ -176,6 +176,9 @@ img.service-logo[src$="/amazon-music.png"] { filter: grayscale(1) brightness(1.7
   white-space: nowrap;
 }
 
+.contribution-links { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.contributor-gallery { display: grid; justify-items: start; gap: .75rem; margin-top: .75rem; text-decoration: none; }
+.contributor-gallery img { max-width: 100%; height: auto; }
 .support-section { color: #311b12; background: #ffae80; color-scheme: light; }
 .support-section .split { align-items: center; }
 .support-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }

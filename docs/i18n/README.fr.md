@@ -11,7 +11,7 @@ Hébergez vos synchronisations planifiées, copiez une playlist une seule fois o
 [![GHCR][registry-badge]][registry-link]
 [![Soutenir sur Ko-fi][kofi-badge]][kofi-link]
 
-[Installation guidée](#guided-install) · [Services compatibles](#supported-services) · [Caractéristiques](#features) · [Captures d'écran](guide.fr.md#screenshots) · [Soutenir SongMirror](#support) · [Site web][website-link]
+[Installation guidée](#guided-install) · [Services compatibles](#supported-services) · [Caractéristiques](#features) · [Captures d'écran](guide.fr.md#screenshots) · [Contribuer](#contributing) · [Soutenir SongMirror](#support) · [Site web][website-link]
 
 <!-- LANGUAGE NAVIGATION -->
 <p align="center"><a href="../../README.md" lang="en">English</a> · <a href="README.ar.md" lang="ar" dir="rtl">العربية</a> · <a href="README.tr.md" lang="tr">Türkçe</a> · <a href="README.es.md" lang="es">Español</a> · <a href="README.zh.md" lang="zh">简体中文</a> · <a href="README.fr.md" lang="fr">Français</a> · <a href="README.pt.md" lang="pt">Português</a> · <a href="README.de.md" lang="de">Deutsch</a> · <a href="README.ja.md" lang="ja">日本語</a> · <a href="README.hi.md" lang="hi">हिन्दी</a> · <a href="README.bn.md" lang="bn">বাংলা</a> · <a href="README.id.md" lang="id">Bahasa Indonesia</a> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.it.md" lang="it">Italiano</a> · <a href="README.vi.md" lang="vi">Tiếng Việt</a></p>
@@ -76,6 +76,22 @@ Ouvrez **Comptes → Ajouter un compte** et recherchez un service.
 - [Sauvegardes des métadonnées de la playlist](guide.fr.md#playlist-metadata-backups) · [Transfert des albums enregistrés](../saved-albums.md) · [Miroir de téléchargement local (Jellyfin)](guide.fr.md#local-download-mirror-jellyfin)
 
 [Guide d’utilisation](guide.fr.md)
+
+<a id="contributing"></a>
+
+## Contribuer
+
+Pour signaler un problème de synchronisation, précisez les services de musique concernés et le résultat attendu. Les correctifs, les traductions et les améliorations de la documentation sont les bienvenus.
+
+[Consulter les tickets ouverts](https://github.com/ahnafnafee/songmirror/issues) · [Ajouter un service de musique](../adding-a-provider.md)
+
+<a id="top-contributors"></a>
+
+### Principaux contributeurs
+
+[![Principaux contributeurs](https://contrib.rocks/image?repo=ahnafnafee/songmirror&max=8&columns=8)](https://github.com/ahnafnafee/songmirror/graphs/contributors)
+
+[Voir toutes les contributions sur GitHub](https://github.com/ahnafnafee/songmirror/graphs/contributors)
 
 <a id="support"></a>
 
