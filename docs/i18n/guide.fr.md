@@ -76,13 +76,13 @@ Pour une installation persistante avec redémarrages automatiques :
 **Linux / macOS**
 
 ```bash
-script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
 ```
 
 Pour installer une version précise, remplacez `latest` par son numéro, par exemple `0.2.9`. Avant d’exécuter d’autres commandes Docker Compose, placez-vous dans le répertoire d’installation avec `cd songmirror`.

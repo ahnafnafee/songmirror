@@ -76,13 +76,13 @@ Otomatik yeniden başlatmalarla kalıcı bir kurulum için:
 **Linux / macOS**
 
 ```bash
-script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
 ```
 
 Belirli bir sürümü yüklemek için `latest` yerine sürüm numarasını yazın, örneğin `0.2.9`. Sonraki Docker Compose komutlarını çalıştırmadan önce `cd songmirror` ile kurulum dizinine geçin.

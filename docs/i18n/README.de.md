@@ -32,13 +32,13 @@ Führe geplante Synchronisierungen auf deinem eigenen Server aus, kopiere eine P
 **Linux / macOS**
 
 ```bash
-script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.sh) && sh -c "$script" sh latest
+script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.sh) && sh -c "$script" sh latest
 ```
 
 **Windows PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/06d03f72dd2524e980ca1bb4e3818f96c9f85146/scripts/install.ps1))) latest
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/install.ps1))) latest
 ```
 
 Für eine bestimmte Version ersetze `latest` durch die Versionsnummer, zum Beispiel `0.2.9`. Wechsle mit `cd songmirror` in das Installationsverzeichnis, bevor du weitere Docker-Compose-Befehle ausführst.

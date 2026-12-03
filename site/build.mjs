@@ -50,17 +50,14 @@ const powershell = quickStart?.match(/^\x60{3}powershell\r?\n([\s\S]+?)\r?\n\x60
 if (!commands || !powershell) throw new Error('README Quick Start is missing a platform install command')
 
 const escapeHtml = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+const installerRoot = 'https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts/'
 function highlightCommand(command) {
   const tokens = /https:\/\/[^\s)]+|"[^"]*"|\$?\w[\w.-]*|--?[\w-]+|&&|::|[&=$()[\]]|\s+|./g
-  return command.match(tokens).map(token => {
+  return command.replace(installerRoot, siteUrl).match(tokens).map(token => {
     const text = escapeHtml(token)
     if (token === 'latest') return `<span class="syntax-release">${text}</span>`
     let kind
-    if (token.startsWith('https://')) {
-      const url = text.replace(/\/([a-f0-9]{40})\//, (_, sha) => `/<span class="commit-ref" title="${sha}">${sha}</span>/`)
-      return `<span class="syntax-string">${url}</span>`
-    }
-    if (token.startsWith('"')) kind = 'string'
+    if (token.startsWith('https://') || token.startsWith('"')) kind = 'string'
     else if (token.startsWith('-')) kind = 'flag'
     else if (token === 'scriptblock') kind = 'type'
     else if (token === 'script') kind = 'variable'

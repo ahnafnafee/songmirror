@@ -65,4 +65,7 @@ jobs:
           } while ($true)
 
       - name: Run the installer and update from the homepage
+        env:
+          INSTALLER_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          INSTALLER_REF: ${{ github.event.pull_request.head.sha || github.ref_name }}
         run: python .github/tests/install.py
