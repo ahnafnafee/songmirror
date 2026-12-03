@@ -24,9 +24,9 @@ if ($Version -eq 'latest') {
     if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
         # The peeled ref sorts last for annotated tags.
         $tags = @(git ls-remote --exit-code --sort=refname https://github.com/ahnafnafee/songmirror.git "refs/tags/$ref" "refs/tags/$ref^{}")
-        if ($LASTEXITCODE -ne 0) { throw "Could not resolve release $ref." }
-        $ref = ($tags[-1] -split '\s+')[0]
-    } else {
+        if ($LASTEXITCODE -eq 0 -and $tags.Count) { $ref = ($tags[-1] -split '\s+')[0] }
+    }
+    if ($ref -eq "v$Version") {
         $ref = (Invoke-RestMethod "https://api.github.com/repos/ahnafnafee/songmirror/commits/refs/tags/$ref").sha
     }
     if ($ref -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid release commit.' }

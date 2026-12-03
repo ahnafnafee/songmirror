@@ -228,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-Để cập nhật, hãy chạy `docker compose up -d --pull always`. Xem [hướng dẫn hình ảnh container](../docker-image.md) để biết thẻ, ghim thông báo, kéo trực tiếp, xác minh, cập nhật và khôi phục.
+Để cập nhật bản cài đặt dùng `latest`, hãy chạy `docker compose up -d --pull always`. Xem [hướng dẫn hình ảnh container](../docker-image.md) để biết thẻ, ghim thông báo, kéo trực tiếp, xác minh, cập nhật và khôi phục.
 
 Không cần `.env` để bắt đầu - mọi thứ đều được định cấu hình trong trình duyệt và được lưu trong `./data`. OAuth, mã thông báo đối tác và thiết lập khóa API đều có trên trang Tài khoản; mỗi trình hướng dẫn giải thích các điều kiện tiên quyết dành riêng cho từng dịch vụ và URI gọi lại chính xác. Sau đó xây dựng đồng bộ hóa của bạn trên trang Đồng bộ hóa.
 

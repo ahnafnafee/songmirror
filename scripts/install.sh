@@ -27,12 +27,13 @@ install_songmirror() (
         SONGMIRROR_IMAGE=$registry:latest
         docker pull "$SONGMIRROR_IMAGE"
     else
-        if command -v git >/dev/null 2>&1; then
+        git_path=$(command -v git || true)
+        # macOS ships a launcher even before the command line tools are installed.
+        if [ "$git_path" = /usr/bin/git ] && [ "$(uname -s)" = Darwin ] && ! xcode-select -p >/dev/null 2>&1; then
+            git_path=
+        fi
+        if [ -n "$git_path" ] && tags=$("$git_path" ls-remote --exit-code --sort=refname https://github.com/ahnafnafee/songmirror.git "refs/tags/$ref" "refs/tags/$ref^{}"); then
             # The peeled ref sorts last for annotated tags.
-            if ! tags=$(git ls-remote --exit-code --sort=refname https://github.com/ahnafnafee/songmirror.git "refs/tags/$ref" "refs/tags/$ref^{}"); then
-                echo "Could not resolve release $ref." >&2
-                exit 1
-            fi
             ref=$(printf '%s\n' "$tags" | awk 'END {print $1}')
         else
             ref=$(curl -fsSL -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/ahnafnafee/songmirror/commits/refs/tags/$ref")

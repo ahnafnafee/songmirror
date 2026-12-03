@@ -228,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-要更新，请运行 `docker compose up -d --pull always`。请参阅[容器镜像指南](../docker-image.md)了解标签、摘要固定、直接拉取、验证、更新和回滚。
+要更新使用 `latest` 的安装，请运行 `docker compose up -d --pull always`。请参阅[容器镜像指南](../docker-image.md)了解标签、摘要固定、直接拉取、验证、更新和回滚。
 
 无需 `.env` 即可启动 — 所有内容均在浏览器中配置并保存在 `./data` 下。 OAuth、合作伙伴令牌和API密钥设置均位于帐户页面上；每个向导都会解释特定于服务的先决条件和确切的回调 URI。然后在“同步”页面上构建同步。
 

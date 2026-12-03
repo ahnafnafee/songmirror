@@ -228,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-Güncellemek için `docker compose up -d --pull always` komutunu çalıştırın. Etiketler, özet sabitleme, doğrudan çekme, doğrulama, güncellemeler ve geri alma için **[konteyner görseli kılavuzu](../docker-image.md)** bölümüne bakın.
+`latest` kullanan kurulumları güncellemek için `docker compose up -d --pull always` komutunu çalıştırın. Etiketler, özet sabitleme, doğrudan çekme, doğrulama, güncellemeler ve geri alma için **[konteyner görseli kılavuzu](../docker-image.md)** bölümüne bakın.
 
 **Başlamak için `.env` gerekmez** — her şey tarayıcıda yapılandırılır ve `./data` altına kaydedilir. OAuth, ortak belirteci ve API anahtarı kurulumunun tümü Hesaplar sayfasındadır; her sihirbaz servise özel önkoşulları ve tam geri arama URI'sini açıklar. Daha sonra senkronizasyonlarınızı Senkronizasyon sayfasında oluşturun.
 

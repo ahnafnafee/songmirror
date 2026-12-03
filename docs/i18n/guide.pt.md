@@ -228,7 +228,7 @@ docker compose up -d             # pull the published image + start in the backg
 docker compose logs -f           # watch it work
 ```
 
-Para atualizar, execute `docker compose up -d --pull always`. Consulte [guia de imagem de contêiner](../docker-image.md) para tags, fixação de resumo, pulls diretos, verificação, atualizações e reversão.
+Para atualizar uma instalação que usa `latest`, execute `docker compose up -d --pull always`. Consulte [guia de imagem de contêiner](../docker-image.md) para tags, fixação de resumo, pulls diretos, verificação, atualizações e reversão.
 
 Não é necessário `.env` para iniciar — tudo é configurado no navegador e salvo em `./data`. Configuração de OAuth, token de parceiro e chave API, todos ativos na página Contas; cada assistente explica os pré-requisitos específicos do serviço e o URI de retorno de chamada exato. Em seguida, crie suas sincronizações na página Sincronizar.
 
