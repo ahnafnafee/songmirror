@@ -231,6 +231,7 @@ img.service-logo[src$="/amazon-music.png"] { filter: grayscale(1) brightness(1.7
 .support-actions .text-link { margin-inline: .15rem; font-size: .9rem; }
 .site-footer { color: var(--muted); }
 .site-footer .brand { margin-inline-end: auto; color: var(--paper); }
+.site-footer nav { display: flex; flex-wrap: wrap; gap: inherit; }
 
 @media (min-width: 46rem) {
   .frame { width: min(100% - 4rem, 71rem); }
@@ -287,6 +288,16 @@ img.service-logo[src$="/amazon-music.png"] { filter: grayscale(1) brightness(1.7
   .site-header nav a { display: flex; align-items: center; min-height: 2.75rem; }
   .nav-toggle:not([hidden]) + nav a { padding-inline: .7rem; border-radius: .3rem; }
   .nav-toggle:not([hidden]) + nav a:hover { background: #30221b; }
+
+  .deployment-options { gap: 1rem; }
+  .deployment-options > div + div { padding-top: 1rem; border-top: 1px solid var(--line); }
+  .deployment-options .button { width: min(100%, 26rem); }
+  .deployment-options .button span { flex: none; }
+
+  .site-footer { display: grid; justify-items: start; gap: .15rem; padding-block: .7rem 1rem; }
+  .site-footer nav { gap: 0 clamp(.5rem, 3vw, 1.1rem); }
+  .site-footer a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  .site-footer nav a { font-size: .85rem; }
 }
 
 @media (max-width: 32rem) {

@@ -30,10 +30,12 @@ const providerIcons = {
   portainer: SiPortainer,
 }
 const providerImages = {
-  qobuz: new URL('qobuz.svg', logoAssets),
+  ...Object.fromEntries([
+    'anghami', 'audiomack', 'emby', 'gaana', 'jiosaavn', 'linemusic',
+    'listenbrainz', 'lyrion', 'mopidy', 'navidrome', 'netease', 'pandora',
+    'plex', 'qobuz', 'qqmusic', 'vibe',
+  ].map((provider) => [provider, new URL(`${provider}.svg`, logoAssets)])),
   amazon: new URL('src/amazon-music.png', site),
-  listenbrainz: new URL('listenbrainz.svg', logoAssets),
-  navidrome: new URL('navidrome.svg', logoAssets),
 }
 
 const [template, readme, registry, trailerHtml, cueText] = await Promise.all([
