@@ -47,20 +47,27 @@ button { font: inherit; }
   flex-wrap: wrap;
   padding-block: 1.15rem;
 }
-.site-header { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.site-header { position: relative; border-bottom: 1px solid var(--line); }
+.site-header .brand { margin-inline-end: auto; }
 .site-header nav { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(.65rem, 2.8vw, 1.8rem); }
-.site-header nav a, .site-footer a { font-size: .92rem; font-weight: 650; text-decoration: none; }
+.site-header nav a, .nav-support, .site-footer a { font-size: .92rem; font-weight: 650; text-decoration: none; }
 .site-header nav a:hover, .site-footer a:hover { text-decoration: underline; }
-.site-header .nav-support {
+.nav-support {
   display: inline-flex;
   align-items: center;
-  gap: .38em;
+  gap: .4em;
   padding: .48rem .8rem;
   border: 1px solid #a45231;
   border-radius: .35rem;
   color: var(--orange);
 }
-.nav-support span { font-size: 1.2em; line-height: 1; }
+.nav-support:hover, .nav-toggle:hover { background: #30221b; }
+.nav-toggle { display: none; }
+.nav-support svg, .nav-toggle svg { width: 1.15rem; height: 1.15rem; }
+.nav-support svg { fill: currentColor; }
+.nav-toggle svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
+.nav-toggle[aria-expanded="false"] path:last-child,
+.nav-toggle[aria-expanded="true"] path:first-child { display: none; }
 .brand { display: inline-flex; align-items: center; gap: .55rem; font-weight: 800; text-decoration: none; }
 .brand img { flex: none; }
 
@@ -236,16 +243,64 @@ img.service-logo[src$="/amazon-music.png"] { filter: grayscale(1) brightness(1.7
 
 @media (max-width: 24rem) {
   .frame { width: calc(100% - 1.75rem); }
-  .site-header { column-gap: .45rem; }
-  .site-header nav { gap: .55rem; }
-  .site-header nav a { font-size: .82rem; }
-  .site-header .nav-support { padding-inline: .55rem; }
+}
+
+@media (width < 46rem) {
+  .site-header { gap: .5rem; padding-block: .75rem; }
+  .nav-toggle:not([hidden]), .nav-support {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border-radius: .55rem;
+  }
+  .nav-toggle {
+    border: 1px solid var(--line);
+    color: var(--paper);
+    background: transparent;
+    cursor: pointer;
+  }
+  .nav-support span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .nav-toggle:not([hidden]) + nav {
+    position: absolute;
+    z-index: 3;
+    inset: calc(100% + .5rem) 0 auto auto;
+    display: grid;
+    gap: 0;
+    min-width: 11rem;
+    padding: .3rem;
+    border: 1px solid var(--line);
+    border-radius: .55rem;
+    background: #211914;
+    box-shadow: 0 .7rem 1.5rem #0005;
+  }
+  .nav-toggle:not([hidden])[aria-expanded="false"] + nav { display: none; }
+  .site-header nav a { display: flex; align-items: center; min-height: 2.75rem; }
+  .nav-toggle:not([hidden]) + nav a { padding-inline: .7rem; border-radius: .3rem; }
+  .nav-toggle:not([hidden]) + nav a:hover { background: #30221b; }
 }
 
 @media (max-width: 32rem) {
-  .site-header { gap: .4rem; padding-block: .8rem; }
-  .site-header nav { gap: .58rem; }
-  .site-header nav a { display: inline-flex; align-items: center; min-height: 44px; font-size: .82rem; }
-  .site-header .nav-support { padding-inline: .55rem; }
+  .hero { padding-top: 2.35rem; }
+  .hero-copy { gap: 1.15rem; }
+  .hero h1 {
+    max-width: none;
+    font-size: clamp(2.15rem, 10vw, 3.5rem);
+    line-height: 1.04;
+    letter-spacing: -.055em;
+    text-wrap: balance;
+  }
+  .hero-copy .actions > * { flex: 1 0 auto; }
+  .hero .button { padding-inline: .7rem; }
+  .hero-install > .button { width: 100%; }
   .services a { min-height: 44px; }
 }

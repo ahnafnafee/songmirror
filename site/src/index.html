@@ -25,6 +25,7 @@
   <link rel="icon" href="/assets/mark.png" type="image/png">
   <link rel="preload" href="/assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
+  <script src="/navigation.js" type="module"></script>
   <script src="/install.js" type="module"></script>
   <script type="application/ld+json">
     {
@@ -59,11 +60,17 @@
   <a class="skip-link" href="#content">Skip to content</a>
   <header class="site-header frame">
     <a class="brand" href="/" aria-label="SongMirror home"><img src="/assets/mark.png" width="23" height="27" alt="">SongMirror</a>
-    <nav aria-label="Main navigation">
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-controls="site-navigation" aria-expanded="false" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+    <nav id="site-navigation" aria-label="Main navigation">
       <a href="#services">Services</a>
       <a href="#install">Install</a>
-      <a class="nav-support" href="#support"><span aria-hidden="true">♡</span> Support</a>
     </nav>
+    <a class="nav-support" href="#support">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C8.5 2.2 2 4.5 2 9.6c0 4.4 5.5 8.3 10 11.4 4.5-3.1 10-7 10-11.4 0-5.1-6.5-7.4-10-3.1Z"/></svg>
+      <span>Support</span>
+    </a>
   </header>
   <main id="content">
     <section class="hero frame" aria-labelledby="hero-title">
