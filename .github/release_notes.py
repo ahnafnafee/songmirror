@@ -120,6 +120,8 @@ def installation_notes(tag, revision):
     archive = f"songmirror-{tag}.tar.gz"
     download = f"{REPOSITORY}/releases/download/{tag}/{archive}"
     docs = f"{REPOSITORY}/blob/{revision}/docs"
+    installer_root = "https://raw.githubusercontent.com/ahnafnafee/songmirror/main/scripts"
+    version = tag.removeprefix("v")
     return f"""## Download and verify
 
 - [Source archive for {tag}]({download})
@@ -127,16 +129,23 @@ def installation_notes(tag, revision):
 
 [Verify the archive]({docs}/releases.md#verify-a-release) before building it.
 
-## Deploy with Docker Compose
+## Install with Docker
 
-Extract the archive and run these commands in the `songmirror-{tag}` directory to build and start this release. For source builds, leave `SONGMIRROR_IMAGE` unset or point it to a taggable image name, such as `songmirror:{tag}`.
+Start Docker and make sure Docker Compose is available. Run the command for your shell from the folder where you want the installer to create the `songmirror` directory.
 
-```sh
-mkdir -p data downloads
-docker compose up -d --build
+**Linux or macOS**
+
+```bash
+script=$(curl -fsSL {installer_root}/install.sh) && sh -c "$script" sh {version}
 ```
 
-Open http://localhost:8888 and connect your music services. The [container image guide]({docs}/docker-image.md) covers using the prebuilt image.
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((irm {installer_root}/install.ps1))) {version}
+```
+
+Open http://localhost:8888 and connect your music services. Run subsequent Docker Compose commands from the new `songmirror` directory. See the [container image guide]({docs}/docker-image.md) for other ways to deploy.
 
 ## Update an existing installation
 
