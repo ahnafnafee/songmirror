@@ -51,6 +51,47 @@ def metadata(repo, revision="HEAD"):
     return values, body.read_text(encoding="utf-8")
 
 
+def release_required(repo, base, revision="HEAD"):
+    result = subprocess.check_output(
+        [sys.executable, str(RELEASE_SCRIPT), revision, "--check-since", base],
+        cwd=repo, text=True,
+    )
+    return result.strip() == "true"
+
+
+def commit_files(repo, message, *paths):
+    for path in paths:
+        file = repo / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("fixture\n", encoding="utf-8")
+    git(repo, "add", *paths)
+    git(repo, "commit", "-m", message)
+
+
+def test_release_requires_app_changes_across_the_push(repo):
+    base = git(repo, "rev-parse", "HEAD")
+    commit_files(
+        repo, "chore: update maintenance files",
+        "site/src/index.html", "docs/releases.md", "README.md", ".github/workflows/ci.yml",
+        "tests/test_release.py", "frontend/e2e/smoke.spec.ts",
+    )
+    assert not release_required(repo, base)
+    maintenance = git(repo, "rev-parse", "HEAD")
+    commit_files(repo, "fix: update the installer", "scripts/install.ps1")
+    installer = git(repo, "rev-parse", "HEAD")
+    commit_files(repo, "docs: update the website", "site/src/styles.css")
+    assert release_required(repo, maintenance)
+    assert not release_required(repo, installer)
+    commit_files(repo, "fix: update the frontend", "frontend/src/App.tsx")
+    assert release_required(repo, installer)
+
+
+def test_release_allows_an_explicit_major_request_without_app_changes(repo):
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "commit", "--allow-empty", "-m", "chore: request a major release", "-m", "Release-As: major")
+    assert release_required(repo, base)
+
+
 def test_first_release_uses_project_version_and_curated_headline(repo):
     values, body = metadata(repo)
     assert values == {

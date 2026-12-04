@@ -13,6 +13,14 @@ REPOSITORY = "https://github.com/ahnafnafee/songmirror"
 SUBJECT = re.compile(r"^(\w+)(?:\([^)]+\))?(!)?:\s+(.+)$")
 MERGE = re.compile(r"^Merge pull request #\d+\b")
 VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
+RELEASE_PATHS = (
+    ".dockerignore", ".env.example", ".python-version", "Dockerfile", "LICENSE",
+    "deploy/", "docker-compose.yml", "frontend/", "main.py", "pyproject.toml",
+    "render.yaml", "scripts/install.ps1", "scripts/install.sh", "songmirror/",
+    "uv.lock", ":(exclude)frontend/.gitignore", ":(exclude)frontend/.oxlintrc.json",
+    ":(exclude)frontend/README.md", ":(exclude)frontend/design-source/",
+    ":(exclude)frontend/e2e/", ":(exclude)frontend/scripts/",
+)
 
 
 def git(*arguments):
@@ -46,6 +54,16 @@ def tag_of(version):
     return "v" + ".".join(map(str, version))
 
 
+def major_requested(revision):
+    return git("show", "-s", "--format=%(trailers:key=Release-As,valueonly)", revision).casefold() == "major"
+
+
+def release_required(base, revision):
+    if not base.strip("0") or major_requested(revision):
+        return True
+    return bool(git("diff", "--name-only", base, revision, "--", *RELEASE_PATHS))
+
+
 def release_history(revision):
     additions = git(
         "log", "--first-parent", "--diff-merges=first-parent", "--reverse",
@@ -62,8 +80,7 @@ def release_history(revision):
     history = [(first, tag_of(version))]
     parent = first
     for commit in git("rev-list", "--first-parent", "--reverse", f"{first}..{revision}").splitlines():
-        trailers = git("show", "-s", "--format=%(trailers:key=Release-As,valueonly)", commit)
-        version = bump(version, commits(f"{parent}..{commit}"), major_requested=trailers.casefold() == "major")
+        version = bump(version, commits(f"{parent}..{commit}"), major_requested=major_requested(commit))
         history.append((commit, tag_of(version)))
         parent = commit
     return history
@@ -161,9 +178,15 @@ If you pinned `SONGMIRROR_IMAGE`, set it to the desired image tag or digest befo
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision")
-    parser.add_argument("--notes", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--check-since", metavar="BASE", help="Report whether changes since BASE require a release.")
+    parser.add_argument("--notes", type=Path)
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
+    if args.check_since:
+        print("true" if release_required(args.check_since, args.revision) else "false")
+        return
+    if args.notes is None or args.output is None:
+        parser.error("generating release metadata requires --notes and --output")
 
     history = release_history(args.revision)
     revision, tag = history[-1]

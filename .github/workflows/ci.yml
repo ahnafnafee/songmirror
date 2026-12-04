@@ -130,8 +130,15 @@ jobs:
       - name: Prepare release notes and archive the tested commit
         id: archive
         shell: bash
+        env:
+          RELEASE_BASE: ${{ github.event.before }}
         run: |
           set -euo pipefail
+          publish=$(python3 .github/release_notes.py "$GITHUB_SHA" --check-since "$RELEASE_BASE")
+          if [[ "$publish" == false ]]; then
+            echo "No application, packaging, or installer changes to release."
+            exit 0
+          fi
           notes="$RUNNER_TEMP/release-notes.md"
           tag=$(python3 .github/release_notes.py "$GITHUB_SHA" --notes "$notes" --output "$GITHUB_OUTPUT")
           filename="songmirror-${tag}.tar.gz"
@@ -140,12 +147,14 @@ jobs:
           printf 'path=%s\nnotes=%s\n' "$path" "$notes" >> "$GITHUB_OUTPUT"
 
       - name: Sign source archive provenance
+        if: steps.archive.outputs.tag != ''
         id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ steps.archive.outputs.path }}
 
       - name: Verify and publish GitHub release
+        if: steps.archive.outputs.tag != ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

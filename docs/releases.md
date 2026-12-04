@@ -1,8 +1,8 @@
 # SongMirror releases
 
-Each push to `main`, including a pull request merge, can publish a GitHub release after the Python and frontend CI jobs pass for that commit. Tags use `vMAJOR.MINOR.PATCH`. The first automated release uses the project version in `pyproject.toml` at the commit that introduces the release generator.
+Pushes to `main` publish a GitHub release after the Python and frontend CI jobs pass when the push changes the app, dependencies, packaging, deployment templates, or installers. Website, documentation, test, and CI-only pushes run the checks and skip publication. An explicit major release request can also trigger publication. Tags use `vMAJOR.MINOR.PATCH`. The first automated release uses the project version in `pyproject.toml` at the commit that introduces the release generator.
 
-Each later mainline commit advances the version once. A `feat` raises the minor version and other changes raise the patch version. For a merge, the generator checks the PR title and the commits it introduces for `feat`. To explicitly request a major release, add `Release-As: major` as a footer on the direct commit or merge commit that lands on `main`. A breaking-change marker alone follows the normal minor or patch rule. Failed checks and pushes containing several commits can cause gaps in published versions. Retries keep their original tag.
+Each later mainline commit advances the computed version once. A `feat` raises the minor version and other changes raise the patch version. For a merge, the generator checks the PR title and the commits it introduces for `feat`. To explicitly request a major release, add `Release-As: major` as a footer on the direct commit or merge commit at the tip of the push to `main`. A breaking-change marker alone follows the normal minor or patch rule. Skipped releases, failed checks, and pushes containing several commits can cause gaps in published versions. Retries keep their original tag.
 
 To receive release notifications, open the repository on GitHub and choose **Watch → Custom → Releases**. You can also follow the [releases feed](https://github.com/ahnafnafee/songmirror/releases.atom).
 

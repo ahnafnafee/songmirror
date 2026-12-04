@@ -41,5 +41,15 @@ tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
 latest=false
 if [[ "$tip" == "$GITHUB_SHA" ]]; then
   latest=true
+else
+  if ! git cat-file -e "$tip^{commit}" 2>/dev/null; then
+    git fetch --no-tags origin "$tip"
+  fi
+  if git merge-base --is-ancestor "$GITHUB_SHA" "$tip"; then
+    newer_release=$(python3 .github/release_notes.py "$tip" --check-since "$GITHUB_SHA")
+    if [[ "$newer_release" == false ]]; then
+      latest=true
+    fi
+  fi
 fi
 gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest="$latest"
