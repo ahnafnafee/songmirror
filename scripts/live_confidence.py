@@ -520,11 +520,13 @@ def pairing_checks(seed, peer, songs, name, created, writes, scratch, rec):
     created.append((seed, renamed))
     mirror = peer.create({"name": f"{name} pair mirror"})
     created.append((peer, mirror))
-    # A pairing stores IDs from the library listing, which can lag a create (Apple Music).
-    for _attempt in range(30):
-        if any(str(peer.playlist_id(p)) == str(peer.playlist_id(mirror)) for p in list_playlists(peer)):
+    # A pairing stores IDs from the library listing, which can lag a create by
+    # minutes (Apple Music lists a new playlist after about 200 seconds).
+    deadline = time.time() + 300
+    while not any(str(peer.playlist_id(p)) == str(peer.playlist_id(mirror)) for p in list_playlists(peer)):
+        if time.time() > deadline:
             break
-        time.sleep(2)
+        time.sleep(5)
 
     store = LinkStore(dir=scratch / "pairing")
     store.upsert(PlaylistLink(name=label, direction="oneway", source=seed.source, members={
