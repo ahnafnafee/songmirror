@@ -79,6 +79,7 @@ class SyncJob:
     max_adds: int = DEFAULT_MAX_ADDS
     max_removals: int = DEFAULT_MAX_REMOVALS
     apply_large_removals: bool = False        # drain removals over max_removals across passes (default: hold back)
+    match_originals: bool = False             # fall back to plain original song when exact version is missing
     download: bool = False                    # opt into the global download mirror
     sources: list[SyncSource] = field(default_factory=list)  # merge source priority order
     destination: SyncDestination | None = None               # merge's one writable target

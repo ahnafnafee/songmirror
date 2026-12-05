@@ -16,7 +16,7 @@ router = APIRouter()
 
 _FIELDS = {"name", "enabled", "mode", "source", "authorities", "providers", "playlists", "sync_playlists",
            "liked_tracks", "liked_routes", "saved_albums",
-           "interval", "max_adds", "max_removals", "apply_large_removals", "download",
+           "interval", "max_adds", "max_removals", "apply_large_removals", "match_originals", "download",
            "sources", "destination", "removal_strategy", "id"}
 
 
@@ -26,7 +26,7 @@ def _job_from(values, profiles=None):
     for k in ("max_adds", "max_removals"):
         if k in data:
             data[k] = int(data[k])
-    for k in ("enabled", "download", "apply_large_removals", "sync_playlists", "liked_tracks", "saved_albums"):
+    for k in ("enabled", "download", "apply_large_removals", "match_originals", "sync_playlists", "liked_tracks", "saved_albums"):
         if k in data:
             data[k] = bool(data[k])
     try:

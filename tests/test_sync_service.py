@@ -49,6 +49,51 @@ def test_liked_track_routes_reach_engine_options(tmp_path):
     assert opts.liked_routes == {"tidal": {"kind": "native"}}
 
 
+def test_match_originals_defaults_off(tmp_path):
+    from songmirror.engine.config import parse_args
+    from songmirror.services.sync_service import SyncService
+
+    job = SyncJob(name="Default")
+    assert job.match_originals is False
+
+    service = SyncService(SettingsStore(dir=tmp_path), EventBus(), SyncStore(dir=tmp_path))
+    opts = service._opts_for(job, execute=False)
+    assert opts.match_originals is False
+
+    cli_opts = parse_args([])
+    assert cli_opts.match_originals is False
+
+
+def test_legacy_syncs_json_loads_with_match_originals_off(tmp_path):
+    import json
+
+    (tmp_path / "syncs.json").write_text(
+        json.dumps([{"id": "legacy01", "name": "Old Sync", "mode": "oneway", "source": "ytmusic"}]),
+        encoding="utf-8",
+    )
+    store = SyncStore(dir=tmp_path)
+    loaded = store.get("legacy01")
+    assert loaded is not None
+    assert loaded.match_originals is False
+
+
+def test_cli_flag_and_env_enable_match_originals(monkeypatch, tmp_path):
+    from songmirror.engine.config import parse_args
+    from songmirror.services.sync_service import SyncService
+
+    assert parse_args(["--match-originals"]).match_originals is True
+
+    monkeypatch.setenv("MATCH_ORIGINALS", "1")
+    assert parse_args([]).match_originals is True
+
+    monkeypatch.setenv("MATCH_ORIGINALS", "0")
+    assert parse_args([]).match_originals is False
+
+    service = SyncService(SettingsStore(dir=tmp_path), EventBus(), SyncStore(dir=tmp_path))
+    opts = service._opts_for(SyncJob(name="Orig", match_originals=True), execute=False)
+    assert opts.match_originals is True
+
+
 def test_run_job_coalesces(monkeypatch, tmp_path):
     calls = []
 

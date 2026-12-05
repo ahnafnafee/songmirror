@@ -878,8 +878,8 @@ def _enrich_hard_isrcs(songs, source_key, source_tracks):
 
 
 def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, execute, max_removals,
-                max_adds, drain_removals=False, should_continue=None, source_key="spotify",
-                source_provider=None, source_name="Spotify", name=None,
+                max_adds, drain_removals=False, match_originals=False, should_continue=None,
+                source_key="spotify", source_provider=None, source_name="Spotify", name=None,
                 allow_empty_source=False, catalog_peers=None, check_key=None):
     """Reconcile one source→target playlist pair. Returns a stats dict; `clean`
     is True when everything applied with no guard tripped.
@@ -1761,7 +1761,7 @@ def _partition_reconcile_rows(songs, peer, provider_rows):
 
 
 def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, max_adds,
-              drain_removals=False, should_continue=None, link_key=None,
+              drain_removals=False, match_originals=False, should_continue=None, link_key=None,
               authority_sources=None):
     """Reconcile one logical playlist across provider peers.
 

@@ -85,6 +85,7 @@ class SyncService:
         opts.max_adds = job.max_adds
         opts.max_removals = job.max_removals
         opts.apply_large_removals = job.apply_large_removals
+        opts.match_originals = job.match_originals
         # Explicit UI folder choices are validated on the server. Legacy host
         # paths still fall back to Docker's configured mount.
         opts.download_dir = download_directory(self._settings) if job.download else ""
