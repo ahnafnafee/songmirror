@@ -96,9 +96,11 @@ class JellyfinTarget(MirrorTarget):
 
     def browse_playlists(self):
         # Every page is read before any probe. A playlist deleted mid-listing can
-        # shift later pages, so the listing restarts instead of returning a gap.
+        # shift later pages, so a multi-page listing restarts instead of returning a gap.
         for _attempt in range(3):
-            items = [item for item in api._playlist_items(self._url, self._key, self._user, fields="Path")
+            pages = []
+            items = [item for item in api._playlist_items(self._url, self._key, self._user,
+                                                          fields="Path", pages=pages)
                      if item.get("Id")]
             playlists, vanished = [], False
             for item in items:
@@ -111,7 +113,7 @@ class JellyfinTarget(MirrorTarget):
                     if not isinstance(matches, list) or matches:
                         raise
                     vanished = True
-            if not vanished:
+            if not vanished or len(pages) < 2:
                 return playlists
         raise api.JellyfinError("Jellyfin playlists kept changing while they were listed. Retry the sync.")
 

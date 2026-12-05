@@ -459,6 +459,9 @@ def test_browse_fails_when_deletion_is_unconfirmed_or_the_library_keeps_changing
         return real(method, url, **kwargs)
 
     server.handle = churn
+    # One page cannot shift, so the vanished playlist is skipped without a restart.
+    assert [row["id"] for row in JellyfinTarget(CONFIG).browse_playlists()] == ["kept"]
+    server.playlists["tail"] = {"Name": "Tail", "children": []}
     with pytest.raises(RuntimeError, match="kept changing"):
         JellyfinTarget(CONFIG).browse_playlists()
 

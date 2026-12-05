@@ -114,8 +114,10 @@ def _call(method, url, key, path, *, params=None, json=None, timeout=30, shape=d
     return data
 
 
-def _playlist_items(url, key, uid, *, fields=None):
-    """Read every page using the current /Items endpoint and optional user."""
+def _playlist_items(url, key, uid, *, fields=None, pages=None):
+    """Read every page using the current /Items endpoint and optional user.
+
+    `pages`, when given, receives each nonempty page's item count."""
     start, seen = 0, set()
     while True:
         params = {"IncludeItemTypes": "Playlist", "Recursive": "true",
@@ -135,6 +137,8 @@ def _playlist_items(url, key, uid, *, fields=None):
         if page_ids <= seen:
             raise JellyfinError("Jellyfin repeated a playlist page. Refresh the library and retry.")
         seen.update(page_ids)
+        if pages is not None:
+            pages.append(len(items))
         yield from items
         start += len(items)
         total = data.get("TotalRecordCount")
