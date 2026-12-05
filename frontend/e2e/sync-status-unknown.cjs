@@ -14,7 +14,7 @@ const ACCOUNT = {
 const JOB = {
   id: 'job', name: 'Nightly', enabled: true, mode: 'oneway', source: 'spotify', authorities: '', providers: 'spotify',
   playlists: '', sync_playlists: true, liked_tracks: false, liked_routes: {}, interval: '3h', max_adds: 200,
-  max_removals: 50, apply_large_removals: false, download: false, sources: [], destination: null, removal_strategy: 'none',
+  max_removals: 50, apply_large_removals: false, match_originals: false, download: false, sources: [], destination: null, removal_strategy: 'none',
 }
 const NEXT = Math.floor(Date.now() / 1000) + 3600
 const STATUS = {

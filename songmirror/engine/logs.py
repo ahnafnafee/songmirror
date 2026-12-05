@@ -172,9 +172,11 @@ def log_summary(msg, *, tag=None, indent=" "):
     _emit("summary", msg, tag)
 
 
-def fmt_counts(added, removed, missing=0, held=0, deferred=0):
+def fmt_counts(added, removed, missing=0, held=0, deferred=0, originals=0):
     parts = [paint(f"+{added}", "green", "bold"), paint(f"-{removed}", "red", "bold")]
     extra = []
+    if originals:
+        extra.append(f"{originals} originals")
     if missing:
         extra.append(f"{missing} missing")
     if held:

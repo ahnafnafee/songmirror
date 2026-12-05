@@ -1427,5 +1427,15 @@
   "Removed {{count, number}} track from this playlist._one": "{{count, number}} lagu dihapus dari playlist ini.",
   "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "{{restored, number}} dari {{count, number}} lagu dipulihkan. {{accountName}} menolak sisanya, seperti duplikat atau lagu yang tidak lagi tersedia.",
   "Removed {{count, number}} track from this playlist._other": "{{count, number}} lagu dihapus dari playlist ini.",
-  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{restored, number}} dari {{count, number}} lagu dipulihkan. {{accountName}} menolak sisanya, seperti duplikat atau lagu yang tidak lagi tersedia."
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{restored, number}} dari {{count, number}} lagu dipulihkan. {{accountName}} menolak sisanya, seperti duplikat atau lagu yang tidak lagi tersedia.",
+  "About original-song mappings": "Tentang pemetaan lagu asli",
+  "Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.": "Mati (bawaan): lagu tanpa kecocokan persis tetap tidak ada. Nyala: unggahan penggemar, versi diperlambat atau dipercepat, dan kover yang tidak ada di layanan ini diganti dengan lagu asli dari artis yang sama.",
+  "Match the original song when this exact version is missing": "Cocokkan dengan lagu asli jika versi persis ini tidak tersedia",
+  "Matched to the original song because this exact version is not on this service.": "Dicocokkan dengan lagu asli karena versi persis ini tidak ada di layanan ini.",
+  "Missing versions use the original song": "Versi yang tidak tersedia menggunakan lagu asli",
+  "Original song": "Lagu asli",
+  "Original.": "Asli.",
+  "original": "asli",
+  "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "Pencocokan bersifat ketat: judul yang sama dan artis yang sama, dan tidak pernah versi live, remix, akustik, atau kover yang berbeda. Jika SongMirror tidak yakin, lagu tetap tidak ada. Pada sinkronisasi grup, hanya cermin yang mendapat lagu asli.",
+  "About matching original songs": "Tentang pencocokan lagu asli"
 }

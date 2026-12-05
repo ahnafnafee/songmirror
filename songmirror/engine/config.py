@@ -86,6 +86,7 @@ class Options:
     authorities: str = ""
     spotify_cache_file: str = DEFAULT_SPOTIFY_CACHE_FILE
     apply_large_removals: bool = False
+    match_originals: bool = False
     sync_playlists: bool = True
     liked_tracks: bool = False
     saved_albums: bool = False
@@ -120,6 +121,9 @@ def parse_args(argv=None):
     p.add_argument("--apply-large-removals", action="store_true", default=os.getenv("APPLY_LARGE_REMOVALS") == "1",
                    help="Drain removals over --max-removals in batches across passes instead of holding "
                         "them back (default: held back for safety).")
+    p.add_argument("--match-originals", action="store_true", default=os.getenv("MATCH_ORIGINALS") == "1",
+                   help="When an exact version is missing on a target, fall back to the plain original "
+                        "song by the same artist (default: off).")
     p.add_argument("--download-dir", default=os.getenv("DOWNLOAD_DIR", ""),
                    help="Also mirror the paired playlists to local audio files under this folder (requires --execute).")
     p.add_argument("--refresh-local", action="store_true",
@@ -168,4 +172,5 @@ def parse_args(argv=None):
         sync_source=a.sync_source, authorities=a.authorities,
         spotify_cache_file=a.spotify_cache_file,
         apply_large_removals=a.apply_large_removals,
+        match_originals=a.match_originals,
     )

@@ -284,7 +284,7 @@ def test_providers_lists_only_services_with_a_cache_on_disk(tmp_path, monkeypatc
     rows = {row["id"]: row for row in store.providers()}
     assert set(rows) == {"deezer"}    # the other seven have no file
     assert rows["deezer"] == {
-        "id": "deezer", "name": "Deezer", "total": 4, "manual": 1, "unmatched": 2,
+        "id": "deezer", "name": "Deezer", "total": 4, "manual": 1, "unmatched": 2, "original": 0,
     }
 
 
@@ -293,7 +293,7 @@ def test_entries_splits_the_key_and_links_the_resolved_id(tmp_path, monkeypatch)
     row = store.entries("deezer")["entries"][0]
     assert row == {
         "key": "midnight|aurora", "name": "midnight", "artist": "aurora",
-        "target_id": "111", "manual": False,
+        "target_id": "111", "manual": False, "original": False,
         "url": "https://www.deezer.com/track/111",
     }
 
@@ -521,3 +521,531 @@ def test_api_rejects_a_bad_id_with_the_providers_own_message(tmp_path, monkeypat
         )
     assert response.status_code == 422
     assert "Deezer" in response.json()["detail"]
+
+
+# -- original-song fallback section ------------------------------------------
+def test_original_section_round_trips(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import (
+        original_lookup,
+        reject_original,
+        remember_original,
+    )
+
+    path = tmp_path / "cache.json"
+    cache = load_cache(path)
+    today = datetime.date(2026, 12, 5)
+    remember_original(cache, "bad karma slowed|axel thesleff", "1001", today)
+    remember_original(cache, "missing edit|unknown", None, today)
+    reject_original(cache, "rejected edit|artist", today)
+    assert cache["dirty"] is True
+    save_cache(path, cache)
+
+    reloaded = load_cache(path)
+    assert reloaded["dirty"] is False
+    assert original_lookup(reloaded, "bad karma slowed|axel thesleff", today) == ("hit", "1001")
+    assert original_lookup(reloaded, "missing edit|unknown", today) == ("fresh-miss", None)
+    assert original_lookup(reloaded, "rejected edit|artist", today) == ("rejected", None)
+    assert original_lookup(reloaded, "unseen|artist", today) == ("search", None)
+
+
+def test_legacy_file_loads_empty_original_section(tmp_path):
+    path = tmp_path / "cache.json"
+    path.write_text(
+        json.dumps(
+            {
+                "matching_version": MATCHING_CACHE_VERSION,
+                "isrc": {},
+                "search": {"song|artist": "123"},
+                "manual": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    cache = load_cache(path)
+    assert cache["original"] == {}
+    assert cache["dirty"] is False
+
+
+def test_original_entries_merge_under_concurrent_save(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import remember_original
+
+    path = tmp_path / "cache.json"
+    save_cache(
+        path,
+        {
+            "isrc": {},
+            "search": {},
+            "manual": set(),
+            "original": {
+                "existing|artist": {"id": "10", "checked": "2026-12-01", "rejected": False},
+            },
+            "dirty": True,
+        },
+    )
+
+    worker_a = load_cache(path)
+    worker_b = load_cache(path)
+
+    remember_original(worker_a, "song a|artist", "11", datetime.date(2026, 12, 5))
+    remember_original(worker_a, "shared|artist", "older", datetime.date(2026, 12, 2))
+    remember_original(worker_b, "song b|artist", "22", datetime.date(2026, 12, 5))
+    remember_original(worker_b, "shared|artist", "newer", datetime.date(2026, 12, 4))
+
+    save_cache(path, worker_b)
+    save_cache(path, worker_a)
+
+    merged = load_cache(path)["original"]
+    assert merged["existing|artist"]["id"] == "10"
+    assert merged["song a|artist"]["id"] == "11"
+    assert merged["song b|artist"]["id"] == "22"
+    assert merged["shared|artist"] == {"id": "newer", "checked": "2026-12-04", "rejected": False}
+
+
+def test_rejection_wins_merge(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import reject_original, remember_original
+
+    path = tmp_path / "cache.json"
+    # Case 1: disk already has rejection; stale worker saves a newer non-rejected hit.
+    writer1 = load_cache(path)
+    writer2 = load_cache(path)
+    reject_original(writer1, "track|artist", datetime.date(2026, 12, 1))
+    save_cache(path, writer1)
+
+    remember_original(writer2, "track|artist", "999", datetime.date(2026, 12, 5))
+    save_cache(path, writer2)
+    assert load_cache(path)["original"]["track|artist"]["rejected"] is True
+
+    # Case 2: disk has a newer hit; concurrent worker saves a rejection.
+    writer3 = load_cache(path)
+    writer4 = load_cache(path)
+    remember_original(writer3, "track2|artist", "888", datetime.date(2026, 12, 6))
+    save_cache(path, writer3)
+
+    reject_original(writer4, "track2|artist", datetime.date(2026, 12, 5))
+    save_cache(path, writer4)
+    assert load_cache(path)["original"]["track2|artist"]["rejected"] is True
+
+
+def test_version_bump_keeps_original_hits_and_rejections(tmp_path):
+    path = tmp_path / "cache.json"
+    path.write_text(
+        json.dumps(
+            {
+                "matching_version": MATCHING_CACHE_VERSION - 1,
+                "isrc": {},
+                "search": {},
+                "manual": [],
+                "original": {
+                    "hit|artist": {"id": "111", "checked": "2026-12-01", "rejected": False},
+                    "miss|artist": {"id": None, "checked": "2026-12-01", "rejected": False},
+                    "rej|artist": {"id": None, "checked": "2026-12-01", "rejected": True},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    cache = load_cache(path)
+    assert cache["dirty"] is True
+    expected = {
+        "hit|artist": {"id": "111", "checked": "2026-12-01", "rejected": False},
+        "rej|artist": {"id": None, "checked": "2026-12-01", "rejected": True},
+    }
+    assert cache["original"] == expected
+    save_cache(path, cache)
+    reloaded = load_cache(path)
+    assert reloaded["dirty"] is False
+    assert reloaded["original"] == expected
+
+
+def test_originals_are_not_inherited_from_siblings(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import original_lookup, remember_original
+
+    donor = tmp_path / "donor.json"
+    donor_cache = load_cache(donor)
+    donor_cache["search"]["normal|artist"] = "111"
+    remember_original(donor_cache, "slowed|artist", "222", datetime.date(2026, 12, 5))
+    donor_cache["dirty"] = True
+    save_cache(donor, donor_cache)
+
+    target = tmp_path / "target.json"
+    loaded = load_cache(target, fallbacks=(donor,), provider="deezer")
+    assert loaded["search"].get("normal|artist") == "111"
+    assert loaded["original"] == {}
+    assert original_lookup(loaded, "slowed|artist", datetime.date(2026, 12, 5)) == ("search", None)
+
+
+def test_original_lookup_retries_after_30_days(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import (
+        ORIGINAL_RETRY_DAYS,
+        original_lookup,
+        remember_original,
+    )
+
+    assert ORIGINAL_RETRY_DAYS == 30
+    cache = load_cache(tmp_path / "cache.json")
+    day0 = datetime.date(2026, 11, 1)
+    remember_original(cache, "missing|artist", None, day0)
+
+    assert original_lookup(cache, "missing|artist", day0 + datetime.timedelta(days=29)) == ("fresh-miss", None)
+    assert original_lookup(cache, "missing|artist", day0 + datetime.timedelta(days=30)) == ("search", None)
+
+
+def _store_with_originals(tmp_path, monkeypatch):
+    import datetime
+
+    from songmirror.engine.resolve_cache import reject_original, remember_original
+
+    rows = {
+        "midnight|aurora": "111",
+        "sunrise|beacon": "222",
+        "bad karma slowed|fanchannel": None,
+        "missing edit|unknown": None,
+        "rejected edit|artist": None,
+        "plain miss|delta": None,
+    }
+    store, path = _store(tmp_path, monkeypatch, rows, manual=["sunrise|beacon"])
+    cache = load_cache(path)
+    today = datetime.date(2026, 12, 5)
+    remember_original(cache, "bad karma slowed|fanchannel", "777", today)
+    remember_original(cache, "missing edit|unknown", None, today)
+    reject_original(cache, "rejected edit|artist", today)
+    save_cache(path, cache)
+    app = create_app(settings=SettingsStore(dir=tmp_path), resolve_cache=store)
+    return store, TestClient(app), path
+
+
+def test_original_rows_listed_and_filtered(tmp_path, monkeypatch):
+    _store_obj, client, _path = _store_with_originals(tmp_path, monkeypatch)
+    with client:
+        orig_page = client.get("/api/resolve-cache/deezer", params={"kind": "original"}).json()
+        unmatched_page = client.get("/api/resolve-cache/deezer", params={"kind": "unmatched"}).json()
+        all_page = client.get("/api/resolve-cache/deezer", params={"kind": "all"}).json()
+
+    assert orig_page["total"] == 1
+    assert orig_page["entries"] == [
+        {
+            "key": "bad karma slowed|fanchannel",
+            "name": "bad karma slowed",
+            "artist": "fanchannel",
+            "target_id": "777",
+            "manual": False,
+            "original": True,
+            "url": "https://www.deezer.com/track/777",
+        }
+    ]
+    # Original hit is NOT counted as unmatched; misses and rejections stay unmatched
+    assert {row["key"] for row in unmatched_page["entries"]} == {
+        "missing edit|unknown",
+        "rejected edit|artist",
+        "plain miss|delta",
+    }
+    assert all(row["original"] is False for row in unmatched_page["entries"])
+    by_key = {row["key"]: row for row in all_page["entries"]}
+    assert by_key["bad karma slowed|fanchannel"]["original"] is True
+    assert by_key["bad karma slowed|fanchannel"]["target_id"] == "777"
+    assert by_key["midnight|aurora"]["original"] is False
+
+
+def test_delete_original_rejects_it(tmp_path, monkeypatch):
+    import datetime
+
+    from songmirror.engine.resolve_cache import original_lookup
+
+    _store_obj, client, path = _store_with_originals(tmp_path, monkeypatch)
+    with client:
+        res = client.request(
+            "DELETE",
+            "/api/resolve-cache/deezer",
+            json={"key": "bad karma slowed|fanchannel"},
+        )
+        assert res.status_code == 200
+        assert res.json() == {"ok": True}
+        orig_page = client.get("/api/resolve-cache/deezer", params={"kind": "original"}).json()
+
+    assert orig_page["total"] == 0
+    cache = load_cache(path)
+    assert original_lookup(cache, "bad karma slowed|fanchannel", datetime.date(2026, 12, 5)) == ("rejected", None)
+
+
+def test_put_over_original_makes_it_manual(tmp_path, monkeypatch):
+    _store_obj, client, path = _store_with_originals(tmp_path, monkeypatch)
+    with client:
+        res = client.put(
+            "/api/resolve-cache/deezer",
+            json={"key": "bad karma slowed|fanchannel", "target_id": "88888"},
+        )
+        assert res.status_code == 200
+        row = res.json()
+        assert row["target_id"] == "88888"
+        assert row["manual"] is True
+        assert row["original"] is False
+        orig_page = client.get("/api/resolve-cache/deezer", params={"kind": "original"}).json()
+
+    assert orig_page["total"] == 0
+    cache = load_cache(path)
+    assert cache["search"]["bad karma slowed|fanchannel"] == "88888"
+    assert "bad karma slowed|fanchannel" in cache["manual"]
+    assert "bad karma slowed|fanchannel" not in cache["original"]
+
+
+def test_clear_unmatched_drops_original_misses_keeps_rejections(tmp_path, monkeypatch):
+    _store_obj, client, path = _store_with_originals(tmp_path, monkeypatch)
+    with client:
+        res = client.post("/api/resolve-cache/deezer/clear-unmatched")
+        assert res.status_code == 200
+
+    cache = load_cache(path)
+    # Non-rejected original miss was dropped; hit and rejection remain
+    assert "missing edit|unknown" not in cache["original"]
+    assert cache["original"]["bad karma slowed|fanchannel"]["id"] == "777"
+    assert cache["original"]["rejected edit|artist"]["rejected"] is True
+    # Normal unmatched search keys were dropped too
+    assert "plain miss|delta" not in cache["search"]
+
+
+def test_provider_counts_include_originals(tmp_path, monkeypatch):
+    _store_obj, client, _path = _store_with_originals(tmp_path, monkeypatch)
+    with client:
+        providers = client.get("/api/resolve-cache").json()
+
+    assert providers == [
+        {
+            "id": "deezer",
+            "name": "Deezer",
+            "total": 6,
+            "manual": 1,
+            "unmatched": 3,
+            "original": 1,
+        }
+    ]
+
+
+
+# -- original entries: merge edge cases and malformed data --------------------
+def _write_raw(path, payload):
+    path.write_text(json.dumps({"matching_version": MATCHING_CACHE_VERSION, "isrc": {}, "search": {},
+                                "manual": [], **payload}))
+
+
+def test_snapshot_defaults_keep_dict_and_set_shapes():
+    from songmirror.engine.resolve_cache import _snapshot
+
+    snap = _snapshot({"manual": {"a"}})
+    assert snap["isrc"] == {} and snap["search"] == {} and snap["original"] == {}
+    assert snap["shared_exclusions"] == set()
+
+
+def test_corrupt_checked_date_never_blocks_a_newer_entry(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import remember_original
+
+    path = tmp_path / "cache.json"
+    _write_raw(path, {"original": {"song|artist": {"id": None, "checked": "invalid", "rejected": False}}})
+    worker = load_cache(path)
+    stale = load_cache(path)
+    stale["original"]["song|artist"] = {"id": None, "checked": "zzz", "rejected": False}
+    stale["dirty"] = True
+    save_cache(path, stale)
+
+    remember_original(worker, "song|artist", "42", datetime.date(2026, 12, 5))
+    save_cache(path, worker)
+
+    assert load_cache(path)["original"]["song|artist"]["id"] == "42"
+
+
+def test_same_day_hit_beats_same_day_miss(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import remember_original
+
+    path = tmp_path / "cache.json"
+    found = load_cache(path)
+    missed = load_cache(path)
+    today = datetime.date(2026, 12, 5)
+    remember_original(found, "song|artist", "42", today)
+    save_cache(path, found)
+    remember_original(missed, "song|artist", None, today)
+    save_cache(path, missed)
+
+    assert load_cache(path)["original"]["song|artist"]["id"] == "42"
+
+
+def test_original_never_overwrites_a_concurrent_manual_match(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import remember_original
+
+    path = tmp_path / "cache.json"
+    _write_raw(path, {"search": {"song|artist": None}})
+    engine = load_cache(path)
+    person = load_cache(path)
+    person["search"]["song|artist"] = "manual-1"
+    person["manual"].add("song|artist")
+    person["dirty"] = True
+    save_cache(path, person, manual_keys={"song|artist"})
+
+    remember_original(engine, "song|artist", "orig-1", datetime.date(2026, 12, 5))
+    save_cache(path, engine)
+
+    saved = load_cache(path)
+    assert saved["search"]["song|artist"] == "manual-1"
+    assert "song|artist" not in saved["original"]
+
+
+@pytest.mark.parametrize(("entry", "state"), [
+    ({"id": None, "checked": "2027-06-01", "rejected": False}, "search"),   # future date
+    ({"id": "", "checked": "2026-12-01", "rejected": False}, "fresh-miss"),  # empty id
+    ({"id": ["x"], "checked": "2026-12-01", "rejected": False}, "fresh-miss"),
+    ({"id": True, "checked": "2026-12-01", "rejected": False}, "fresh-miss"),
+    ({"id": "7", "rejected": "yes"}, "hit"),  # only a real True rejects
+    ("not-a-dict", "search"),
+])
+def test_original_lookup_tolerates_malformed_entries(entry, state):
+    import datetime
+
+    from songmirror.engine.resolve_cache import original_lookup
+
+    got, _ = original_lookup({"original": {"k": entry}}, "k", datetime.date(2026, 12, 5))
+    assert got == state
+
+
+def test_clear_unmatched_purges_malformed_original_entries(tmp_path, monkeypatch):
+    store, path = _store(tmp_path, monkeypatch, {"plain miss|delta": None})
+    from pathlib import Path
+
+    path = Path(path)
+    raw = json.loads(path.read_text())
+    raw["original"] = {
+        "junk|one": "not-a-dict",
+        "kept|two": {"id": "5", "checked": "2026-12-05", "rejected": False},
+        "no|three": {"id": None, "checked": "2026-12-05", "rejected": True},
+    }
+    path.write_text(json.dumps(raw))
+
+    store.clear_unmatched("deezer")
+
+    assert set(load_cache(path)["original"]) == {"kept|two", "no|three"}
+
+
+def test_deleting_a_mapping_drops_a_hidden_stale_original(tmp_path, monkeypatch):
+    import datetime
+
+    from songmirror.engine.resolve_cache import reject_original, remember_original
+
+    store, path = _store(tmp_path, monkeypatch, {"song|artist": "100", "other|artist": "200"})
+    cache = load_cache(path)
+    today = datetime.date(2026, 12, 5)
+    remember_original(cache, "song|artist", "999", today)
+    reject_original(cache, "other|artist", today)
+    save_cache(path, cache)
+
+    store.delete("deezer", "song|artist")
+    store.delete("deezer", "other|artist")
+
+    original = load_cache(path)["original"]
+    assert "song|artist" not in original
+    assert original["other|artist"]["rejected"] is True
+
+
+def test_hand_set_match_then_delete_keeps_the_rejection(tmp_path, monkeypatch):
+    import datetime
+
+    from songmirror.engine.resolve_cache import original_lookup
+
+    _store_obj, client, path = _store_with_originals(tmp_path, monkeypatch)
+    with client:
+        assert client.put("/api/resolve-cache/deezer",
+                          json={"key": "rejected edit|artist", "target_id": "3135556"}).status_code == 200
+        assert client.request("DELETE", "/api/resolve-cache/deezer",
+                              json={"key": "rejected edit|artist"}).status_code == 200
+
+    cache = load_cache(path)
+    assert original_lookup(cache, "rejected edit|artist", datetime.date(2026, 12, 5)) == ("rejected", None)
+
+
+def test_clear_unmatched_counts_original_misses(tmp_path, monkeypatch):
+    store, _client, _path = _store_with_originals(tmp_path, monkeypatch)
+    # search misses: three keys (one is also an original miss); counted once each
+    assert store.clear_unmatched("deezer")["removed"] == 3
+
+
+def test_same_day_refusal_survives_save_and_reload(tmp_path):
+    """A hit refused later the same day must stay a miss after saving."""
+    import datetime
+
+    from songmirror.engine.resolve_cache import original_lookup, remember_original
+
+    path = tmp_path / "cache.json"
+    today = datetime.date(2026, 12, 5)
+    cache = load_cache(path)
+    remember_original(cache, "song|artist", "42", today)
+    save_cache(path, cache)
+
+    cache = load_cache(path)
+    remember_original(cache, "song|artist", None, today)
+    save_cache(path, cache)
+
+    assert original_lookup(cache, "song|artist", today) == ("fresh-miss", None)
+    assert original_lookup(load_cache(path), "song|artist", today) == ("fresh-miss", None)
+
+
+def test_original_only_miss_lists_as_no_match_and_can_be_cleared(tmp_path, monkeypatch):
+    """After a throttled exact search there is no search entry, only an original miss."""
+    import datetime
+
+    from songmirror.engine.resolve_cache import remember_original
+
+    store, path = _store(tmp_path, monkeypatch, {"plain|artist": "100"})
+    cache = load_cache(path)
+    remember_original(cache, "orphan miss|artist", None, datetime.date(2026, 12, 5))
+    save_cache(path, cache)
+
+    assert store.providers()[0]["unmatched"] == 1
+    rows = store.entries("deezer", kind="unmatched")["entries"]
+    assert [row["key"] for row in rows] == ["orphan miss|artist"]
+    assert store.clear_unmatched("deezer")["removed"] == 1
+    assert "orphan miss|artist" not in load_cache(path)["original"]
+
+
+def test_deleting_an_original_only_miss_searches_again(tmp_path, monkeypatch):
+    import datetime
+
+    from songmirror.engine.resolve_cache import remember_original
+
+    store, path = _store(tmp_path, monkeypatch, {"plain|artist": "100"})
+    cache = load_cache(path)
+    remember_original(cache, "orphan miss|artist", None, datetime.date(2026, 12, 5))
+    save_cache(path, cache)
+
+    assert store.delete("deezer", "orphan miss|artist") == {"ok": True}
+    assert "orphan miss|artist" not in load_cache(path)["original"]
+
+
+def test_rejecting_an_original_without_a_search_entry_keeps_a_no_match_row(tmp_path, monkeypatch):
+    import datetime
+
+    from songmirror.engine.resolve_cache import original_lookup, remember_original
+
+    store, path = _store(tmp_path, monkeypatch, {"plain|artist": "100"})
+    cache = load_cache(path)
+    remember_original(cache, "upload only|artist", "777", datetime.date(2026, 12, 5))
+    save_cache(path, cache)
+
+    store.delete("deezer", "upload only|artist")
+
+    rows = store.entries("deezer", kind="unmatched")["entries"]
+    assert [row["key"] for row in rows] == ["upload only|artist"]
+    assert original_lookup(load_cache(path), "upload only|artist", datetime.date(2026, 12, 5))[0] == "rejected"
+    store.clear_unmatched("deezer")
+    assert original_lookup(load_cache(path), "upload only|artist", datetime.date(2026, 12, 5))[0] == "rejected"

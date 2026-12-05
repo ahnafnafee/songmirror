@@ -14,6 +14,7 @@ from ..config import (
 )
 from ..logs import log, log_warn
 from ..matching import normalize_text, recording_metadata_compatible, romanized, score_candidate
+from ..resolve_cache import remember_original
 from .base import (
     MirrorTarget,
     TargetAuthError,
@@ -900,6 +901,12 @@ class AppleMusicTarget(MirrorTarget):
         for key, value in list(search.items()):
             if str(value) == str(catalog_id):
                 del search[key]
+        for key, entry in list((cache.get("original") or {}).items()):
+            if isinstance(entry, dict) and not entry.get("rejected") and str(entry.get("id")) == str(catalog_id):
+                # Backstop: base.mirror_pair/reconcile already turn a refused
+                # original into a miss; this only runs when the same id was also
+                # resolved normally and so has a context here.
+                remember_original(cache, key, None)
         cache["dirty"] = True
         self._resolved_catalog_context.pop(str(catalog_id), None)
 

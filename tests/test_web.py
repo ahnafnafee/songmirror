@@ -855,6 +855,26 @@ def test_syncs_crud(tmp_path):
         assert jid not in [j["id"] for j in client.get("/api/syncs").json()]
 
 
+def test_match_originals_round_trips_through_sync_api(tmp_path):
+    store = SyncStore(dir=tmp_path)
+    with TestClient(create_app(settings=SettingsStore(dir=tmp_path), syncs=store)) as client:
+        created = client.post(
+            "/api/syncs",
+            json={"name": "YT to Apple", "mode": "oneway", "source": "ytmusic", "match_originals": True},
+        )
+        assert created.status_code == 200
+        job = created.json()
+        assert job["match_originals"] is True
+
+        listed = client.get("/api/syncs").json()
+        assert listed[0]["match_originals"] is True
+
+        updated = client.put(f"/api/syncs/{job['id']}", json={"match_originals": False})
+        assert updated.status_code == 200
+        assert updated.json()["match_originals"] is False
+        assert client.get("/api/syncs").json()[0]["match_originals"] is False
+
+
 def test_syncs_persist_per_provider_liked_track_routes(tmp_path):
     """A liked-track job records the user's choice for every destination."""
     store = SyncStore(dir=tmp_path)

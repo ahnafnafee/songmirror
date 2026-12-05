@@ -1462,5 +1462,15 @@
   "Removed {{count, number}} track from this playlist._other": "{{count, number}} titres retirés de cette playlist.",
   "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{restored, number}} titres sur {{count, number}} restaurés. {{accountName}} a refusé le reste, comme les doublons ou les titres qu’il ne propose plus.",
   "Removed {{count, number}} track from this playlist._many": "{{count, number}} titres retirés de cette playlist.",
-  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._many": "{{restored, number}} titres sur {{count, number}} restaurés. {{accountName}} a refusé le reste, comme les doublons ou les titres qu’il ne propose plus."
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._many": "{{restored, number}} titres sur {{count, number}} restaurés. {{accountName}} a refusé le reste, comme les doublons ou les titres qu’il ne propose plus.",
+  "About original-song mappings": "À propos des mappages vers la chanson originale",
+  "Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.": "Désactivé (par défaut) : les chansons sans correspondance exacte restent manquantes. Activé : les mises en ligne de fans, versions ralenties ou accélérées et reprises absentes de ce service sont remplacées par la chanson originale du même artiste.",
+  "Match the original song when this exact version is missing": "Associer la chanson originale lorsque cette version exacte est absente",
+  "Matched to the original song because this exact version is not on this service.": "Associé à la chanson originale car cette version exacte n'est pas sur ce service.",
+  "Missing versions use the original song": "Les versions manquantes utilisent la chanson originale",
+  "Original song": "Chanson originale",
+  "Original.": "Original.",
+  "original": "original",
+  "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "La correspondance est stricte : même titre et même artiste, et jamais une autre version live, remix, acoustique ou une reprise. Si SongMirror n'est pas sûr, la chanson reste manquante. Dans les synchronisations de groupe, seuls les miroirs reçoivent les originaux.",
+  "About matching original songs": "À propos de la correspondance avec les chansons originales"
 }

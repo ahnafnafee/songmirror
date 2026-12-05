@@ -1427,5 +1427,15 @@
   "Removed {{count, number}} track from this playlist._one": "Bu çalma listesinden {{count, number}} parça kaldırıldı.",
   "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "{{count, number}} parçadan {{restored, number}} tanesi geri yüklendi. {{accountName}} kalanları reddetti. Örneğin kopyalar veya artık sunulmayan parçalar.",
   "Removed {{count, number}} track from this playlist._other": "Bu çalma listesinden {{count, number}} parça kaldırıldı.",
-  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{count, number}} parçadan {{restored, number}} tanesi geri yüklendi. {{accountName}} kalanları reddetti. Örneğin kopyalar veya artık sunulmayan parçalar."
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{count, number}} parçadan {{restored, number}} tanesi geri yüklendi. {{accountName}} kalanları reddetti. Örneğin kopyalar veya artık sunulmayan parçalar.",
+  "About original-song mappings": "Orijinal şarkı eşleştirmeleri hakkında",
+  "Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.": "Kapalı (varsayılan): birebir eşleşmesi olmayan şarkılar eksik kalır. Açık: bu hizmette bulunmayan hayran yüklemeleri, yavaşlatılmış veya hızlandırılmış düzenlemeler ve cover'lar yerine aynı sanatçının orijinal şarkısı eklenir.",
+  "Match the original song when this exact version is missing": "Bu tam sürüm eksik olduğunda orijinal şarkıyla eşleştir",
+  "Matched to the original song because this exact version is not on this service.": "Bu tam sürüm bu serviste bulunmadığı için orijinal şarkıyla eşleştirildi.",
+  "Missing versions use the original song": "Eksik sürümler için orijinal şarkı kullanılır",
+  "Original song": "Orijinal şarkı",
+  "Original.": "Orijinal.",
+  "original": "orijinal",
+  "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "Eşleştirme katıdır: aynı başlık ve aynı sanatçı; asla farklı bir canlı, remiks, akustik veya cover sürümü değil. SongMirror emin değilse şarkı eksik kalır. Grup eşitlemelerinde yalnızca yansılar orijinal şarkıyı alır.",
+  "About matching original songs": "Orijinal şarkı eşleştirme hakkında"
 }

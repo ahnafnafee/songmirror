@@ -25,6 +25,7 @@ const PAGE_SIZE = 25
 const KIND_OPTIONS = [
   { value: 'all', get label() { return t("All") } },
   { value: 'manual', get label() { return t("Set by hand") } },
+  { value: 'original', get label() { return t("Original song") } },
   { value: 'unmatched', get label() { return t("No match") } },
 ]
 
