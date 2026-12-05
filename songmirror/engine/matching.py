@@ -585,6 +585,9 @@ def compute_diff(sp_tracks, target_tracks, expected_by_sp, target_id_of, thresho
     to_remove: target tracks whose id isn't expected and whose key has no exact
     or fuzzy Spotify match (fuzzy applies only to this destructive side, as the
     guard against a metadata mismatch deleting a real track).
+    trusted: {(source track id, str(target id))} pairs accepted on purpose
+    across versions (an original-song match); those skip the recording
+    compatibility check, for that exact pair only.
     """
     target_by_id, target_by_key = {}, {}
     for track in target_tracks:

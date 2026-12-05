@@ -50,15 +50,41 @@ def original_lookup(cache, key, today=None):
     entry = (cache.get("original") or {}).get(key)
     if not isinstance(entry, dict):
         return "search", None
-    if entry.get("rejected"):
+    if entry.get("rejected") is True:
         return "rejected", None
-    target_id = entry.get("id")
+    target_id = original_id(entry)
     if target_id:
-        return "hit", str(target_id)
+        return "hit", target_id
     checked = _parse_date(entry.get("checked"))
-    if checked is not None and (_to_date(today) - checked).days < ORIGINAL_RETRY_DAYS:
+    # A date in the future (clock change, hand edit) never postpones the retry.
+    if checked is not None and 0 <= (_to_date(today) - checked).days < ORIGINAL_RETRY_DAYS:
         return "fresh-miss", None
     return "search", None
+
+
+def original_id(entry):
+    """The stored catalog id of an original entry, or None when absent or malformed."""
+    if not isinstance(entry, dict):
+        return None
+    target_id = entry.get("id")
+    if isinstance(target_id, bool) or not isinstance(target_id, (str, int)):
+        return None
+    target_id = str(target_id).strip()
+    return target_id or None
+
+
+def _original_wins(after, current):
+    """Merge rule for one original entry: a rejection wins, then the newer
+    check, then a hit over a miss from the same day."""
+    after_rejected = isinstance(after, dict) and after.get("rejected") is True
+    current_rejected = isinstance(current, dict) and current.get("rejected") is True
+    if after_rejected != current_rejected:
+        return after_rejected
+    after_checked = _parse_date(after.get("checked") if isinstance(after, dict) else None) or datetime.date.min
+    current_checked = _parse_date(current.get("checked") if isinstance(current, dict) else None) or datetime.date.min
+    if after_checked != current_checked:
+        return after_checked > current_checked
+    return bool(original_id(after)) or not original_id(current)
 
 
 def remember_original(cache, key, target_id, today=None):
@@ -117,7 +143,7 @@ def _read(path):
 
 def _snapshot(cache):
     return deepcopy(
-        {key: cache.get(key, {} if key == "original" else set())
+        {key: cache.get(key, set() if key in ("manual", "shared_exclusions") else {})
          for key in ("isrc", "search", "manual", "shared_exclusions", "original")}
     )
 
@@ -199,7 +225,10 @@ def load_cache(cache_file, *, fallbacks=(), provider=None):
     """Load matches and remember the baseline so saves can apply only edits.
 
     Matching-version upgrades discard automatic results and ISRC candidates,
-    while preserving the search keys explicitly chosen by the user.
+    while preserving the search keys explicitly chosen by the user. Saved
+    original-song matches are automatic too and are dropped; their rejections
+    (a user deleted that original) are kept. Originals are never inherited
+    from sibling caches.
     """
     with _LOCK:
         cache = _read(cache_file)
@@ -258,6 +287,9 @@ def save_cache(cache_file, cache, *, manual_keys=()):
     existing manual choice still requires an unchanged baseline. Deletions apply only while
     the disk entry still matches the baseline, preserving concurrent corrections.
     A caller without a baseline can contribute entries, but cannot delete history.
+    Original-song entries merge per key: a rejection wins, then the later
+    check date, then a hit over a miss from the same day; a non-rejected
+    original never overwrites a hand-set match saved meanwhile.
     """
     if not cache.get("dirty", False):
         return
@@ -317,20 +349,11 @@ def save_cache(cache_file, cache, *, manual_keys=()):
             if after is _MISSING:
                 if current == local_before_original.get(key, _MISSING):
                     merged["original"].pop(key, None)
-            elif current is _MISSING:
+            elif (key in merged["manual"] and merged["search"].get(key)
+                  and not (isinstance(after, dict) and after.get("rejected") is True)):
+                continue  # a hand-set match saved meanwhile outranks this original
+            elif current is _MISSING or _original_wins(after, current):
                 merged["original"][key] = after
-            else:
-                after_rej = bool(isinstance(after, dict) and after.get("rejected"))
-                curr_rej = bool(isinstance(current, dict) and current.get("rejected"))
-                if after_rej and not curr_rej:
-                    merged["original"][key] = after
-                elif curr_rej and not after_rej:
-                    continue
-                else:
-                    after_checked = str(after.get("checked") or "") if isinstance(after, dict) else ""
-                    curr_checked = str(current.get("checked") or "") if isinstance(current, dict) else ""
-                    if after_checked >= curr_checked:
-                        merged["original"][key] = after
 
         payload = {
             "matching_version": MATCHING_CACHE_VERSION,

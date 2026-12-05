@@ -1416,10 +1416,11 @@
   "New services": "新しいサービス",
   "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "「アカウント」でサービスを検索し、選択すると設定画面が開きます。ダッシュボードには追加したアカウントが表示されます。",
   "About original-song mappings": "元の曲のマッピングについて",
-  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "このサービスにないファンによるアップロード、スロー・倍速編集、カバー曲については、代わりに同じアーティストの元の曲を追加します。完全一致するタイトルと同じアーティストのみが使用され、確信が持てない場合は見つからないままになります。",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "このサービスにないファンによるアップロード、スロー／スピードアップ版、カバー曲の代わりに、SongMirror は同じアーティストの元の曲を追加します。タイトルが完全に一致し、アーティストが同じ場合のみ使用し、確信が持てない場合は曲は見つからないままになります。",
   "Match the original song when this exact version is missing": "この正確なバージョンが見つからない場合は元の曲と照合する",
-  "Matched to the original song because this exact version is not on this service": "この正確なバージョンがこのサービスにないため、元の曲に照合されました",
+  "Matched to the original song because this exact version is not on this service.": "この正確なバージョンがこのサービスにないため、元の曲に照合されました。",
   "Missing versions use the original song": "見つからないバージョンは元の曲を使用",
   "Original song": "元の曲",
-  "Original.": "元の曲。"
+  "Original.": "元の曲。",
+  "original": "元の曲"
 }

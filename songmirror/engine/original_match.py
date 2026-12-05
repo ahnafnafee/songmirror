@@ -1,8 +1,10 @@
 """Strict opt-in matching rules to find the plain original song for unmatched uploads.
 
-Ported from the verified original-version fallback rules. Default SongMirror
-matching stays strict; this module is only invoked when a sync explicitly opts
-in and normal resolution finds no match.
+Default SongMirror matching stays strict; this module runs only when a sync
+explicitly opts in and normal resolution finds no match. Every rule here errs
+toward leaving a song missing: exact titles, the same credited artist, and no
+other recording (live, acoustic, remix, cover act, karaoke...). The word lists
+are meant to grow; they already carry a few non-English entries.
 """
 
 from __future__ import annotations

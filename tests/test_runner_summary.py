@@ -2578,3 +2578,137 @@ def test_apple_manual_mapping_recognizes_delisted_row_until_remapped(tmp_path):
     assert archive.get_links(songs, "apple", ["original"]) == {"original": "456"}
     songs.close()
 
+
+
+# -- match_originals reaches every engine call site ---------------------------
+def _capturing_pair(seen):
+    def capture(*_args, **kwargs):
+        seen.append(kwargs.get("match_originals", False))
+        return {
+            "clean": True, "added": 0, "removed": 0, "missing": 0,
+            "held": 0, "deferred": 0, "removals_skipped": 0,
+            "held_removals": [], "change_diagnostics": [], "target_count": 0,
+        }
+    return capture
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_oneway_playlists_forward_match_originals(monkeypatch, tmp_path, enabled):
+    from songmirror.engine import archive
+    from songmirror.services.playlists import PlaylistLink
+
+    class FakeTarget:
+        name, tag, source = "Apple Music", "apple", "apple"
+        cache_file = str(tmp_path / "c.json")
+
+        def list_playlists(self):
+            return {"workout": {"id": "t99", "attributes": {"name": "Workout"}}}
+
+        def playlist_id(self, pl):
+            return pl.get("id")
+
+        def playlist_count(self, pl):
+            return None
+
+        def is_editable(self, pl):
+            return True
+
+    seen = []
+    monkeypatch.setattr(runner, "mirror_pair", _capturing_pair(seen))
+    songs = archive.connect(str(tmp_path / "s.db"))
+    link = PlaylistLink(name="Pair", members={"spotify": "sp1", "apple": "t99"}, id="LINK1",
+                        direction="oneway", source="spotify", enabled=True)
+    try:
+        runner.run_target(FakeTarget(), [{"id": "sp1", "name": "Workout", "snapshot_id": "s"}],
+                          lambda pl: [], songs, _opts(execute=True, match_originals=enabled),
+                          links=[link], source=_FakeSource())
+    finally:
+        songs.close()
+
+    assert seen == [enabled]
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_oneway_liked_tracks_forward_match_originals(monkeypatch, tmp_path, enabled):
+    class Source:
+        source, name = "spotify", "Spotify"
+
+        @staticmethod
+        def favorite_tracks_resource():
+            return {"id": "liked-tracks", "name": "Liked Songs", "_kind": "liked_tracks"}
+
+        @staticmethod
+        def resource_tracks(_resource):
+            return [{"id": "sp-one", "name": "One", "artist": "Artist", "artists": ["Artist"]}]
+
+        @staticmethod
+        def enrich_isrcs(tracks, **kwargs):
+            pass
+
+        @staticmethod
+        def track_id(track):
+            return track["id"]
+
+    class Target:
+        source = tag = "tidal"
+        name = "Tidal"
+        cache_file = str(tmp_path / "tidal.json")
+
+        @staticmethod
+        def list_playlists():
+            return {}
+
+        @staticmethod
+        def favorite_tracks_resource():
+            return {"id": "liked-tracks", "name": "Favorite Tracks", "_kind": "liked_tracks"}
+
+        @staticmethod
+        def resource_id(resource):
+            return resource["id"]
+
+        @staticmethod
+        def resource_count(_resource):
+            return 0
+
+        @staticmethod
+        def resource_is_editable(_resource):
+            return True
+
+    seen = []
+    monkeypatch.setattr(runner.spotify, "client", lambda writable=False: object())
+    monkeypatch.setattr(runner, "build_one", lambda *args, **kwargs: Source())
+    monkeypatch.setattr(runner, "build_targets", lambda *args, **kwargs: [Target()])
+    monkeypatch.setattr(runner, "mirror_pair", _capturing_pair(seen))
+    monkeypatch.setattr(runner, "_load_links", lambda: [])
+    monkeypatch.setattr(runner, "_post_sync", lambda *args, **kwargs: None)
+
+    summary = runner.run_pass(_opts(
+        sync_source="spotify", providers="spotify,tidal", sync_playlists=False,
+        liked_tracks=True, liked_routes={"tidal": {"kind": "native"}},
+        song_cache_file=str(tmp_path / "songs.db"), match_originals=enabled,
+    ))
+
+    assert summary["ok"] is True
+    assert seen == [enabled]
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_authoritative_group_forwards_match_originals(monkeypatch, enabled):
+    peers = [_Peer("spotify"), _Peer("apple"), _Peer("ytmusic")]
+    seen = []
+    monkeypatch.setattr(runner, "build_peers", lambda opts, sp, songs=None: peers)
+    monkeypatch.setattr(runner, "load_cache", lambda path: {})
+    monkeypatch.setattr(runner, "save_cache", lambda path, cache: None)
+
+    def capture(*args, **kwargs):
+        seen.append(kwargs.get("match_originals", False))
+        return {}
+
+    monkeypatch.setattr(runner, "reconcile", capture)
+    runner._run_authoritative_group(
+        _opts(sync_mode="group", sync_source="spotify", authorities="spotify,apple",
+              providers="spotify,apple,ytmusic", match_originals=enabled),
+        object(), [{"name": "Aurora"}], _FakeSongs(),
+    )
+
+    assert seen == [enabled]

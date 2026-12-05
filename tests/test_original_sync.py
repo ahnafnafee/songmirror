@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime
 
+import pytest
+
 from songmirror.engine import archive
 from songmirror.engine.resolve_cache import (
     load_cache,
@@ -373,7 +375,8 @@ def test_membership_only_id_is_never_stored(tmp_path):
     assert stats["missing"] == 1
     assert stats["originals"] == 0
     key = target.search_cache_key(source[0]["name"], source[0]["artists"])
-    assert key not in cache["original"]
+    # The library-only id is never stored; the search is remembered as a miss.
+    assert cache["original"][key]["id"] is None
 
 
 # -- reconcile (N-way / group mirror peers) ----------------------------------
@@ -595,3 +598,321 @@ def test_fmt_counts_includes_originals_only_when_nonzero():
     assert "2 originals" in with_orig
     assert "1 missing" in with_orig
 
+
+
+# -- review follow-ups ---------------------------------------------------------
+class RefusingTarget(FakeOriginalTarget):
+    """Writes every id except those in ``refused`` and reports what it wrote."""
+
+    def __init__(self, *, refused=(), **kwargs):
+        super().__init__(**kwargs)
+        self.refused = set(refused)
+
+    def add(self, playlist, target_ids):
+        written = [tid for tid in target_ids if str(tid) not in self.refused]
+        super().add(playlist, written)
+        return written
+
+
+def test_two_cached_uploads_of_one_original_add_it_once(tmp_path):
+    """A dry run caches both uploads' original; the executed pass adds one copy."""
+    target = FakeOriginalTarget(catalog={"orig-1": _cat_track("orig-1", "Bad Karma", "Axel Thesleff")})
+    cache = load_cache(tmp_path / "cache.json")
+    source = [
+        _src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel"),
+        _src_track("yt-2", "Axel Thesleff - Bad Karma (sped up)", "OtherFan"),
+    ]
+    today = datetime.date(2026, 12, 5)
+    for track in source:
+        remember_original(cache, target.search_cache_key(track["name"], track["artists"]), "orig-1", today)
+
+    stats = _run_pair(tmp_path, target, source, cache, match_originals=True)
+
+    assert target.added_ids == ["orig-1"]
+    assert stats["originals"] == 1
+    assert stats["originals_covered"] == 1
+    assert stats["missing"] == 0
+
+
+def test_refused_original_becomes_a_miss_with_its_covered_uploads(tmp_path):
+    target = RefusingTarget(
+        refused={"orig-1"},
+        catalog={"orig-1": _cat_track("orig-1", "Bad Karma", "Axel Thesleff")},
+    )
+    cache = load_cache(tmp_path / "cache.json")
+    source = [
+        _src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel"),
+        _src_track("yt-2", "Axel Thesleff - Bad Karma (sped up)", "OtherFan"),
+    ]
+    today = datetime.date(2026, 12, 5)
+
+    stats = _run_pair(tmp_path, target, source, cache, match_originals=True, today=today)
+
+    assert target.tracks == []
+    assert stats["missing"] == 2
+    assert stats["originals_covered"] == 0
+    for track in source:
+        key = target.search_cache_key(track["name"], track["artists"])
+        assert original_lookup(cache, key, today) == ("fresh-miss", None)
+
+
+def test_manual_match_beats_original_already_on_the_destination(tmp_path):
+    """A hand-set match wins even when the saved original is already present."""
+    orig = _cat_track("orig-1", "Bad Karma", "Axel Thesleff")
+    target = FakeOriginalTarget(
+        catalog={"orig-1": orig, "manual-1": _cat_track("manual-1", "Bad Karma (Special)", "Axel Thesleff")},
+        initial_tracks=[{**orig, "artist": "Axel Thesleff"}],
+    )
+    cache = load_cache(tmp_path / "cache.json")
+    source = [_src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")]
+    key = target.search_cache_key(source[0]["name"], source[0]["artists"])
+    cache["search"][key] = "manual-1"
+    cache["manual"].add(key)
+    remember_original(cache, key, "orig-1", datetime.date(2026, 12, 5))
+
+    stats = _run_pair(tmp_path, target, source, cache, match_originals=True)
+
+    assert target.added_ids == ["manual-1"]
+    assert stats["originals"] == 0
+    assert target.removed_ids == ["orig-1"]
+
+
+def test_original_never_writes_an_archive_link(tmp_path):
+    """Spotify-sourced originals stay out of archive.links (which anchor identity)."""
+    target = FakeOriginalTarget(catalog={"orig-1": _cat_track("orig-1", "Bad Karma", "Axel Thesleff")})
+    cache = load_cache(tmp_path / "cache.json")
+    source = [_src_track("sp-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")]
+    songs = archive.connect(str(tmp_path / "songs.db"))
+    try:
+        stats = mirror_pair(
+            target, source, {"id": "sp-pl", "name": "Favorites"}, {"id": "tgt", "name": "Favorites"},
+            cache, songs, execute=True, max_removals=5, max_adds=50, match_originals=True,
+            source_key="spotify", source_name="Spotify", today=datetime.date(2026, 12, 5),
+        )
+        assert stats["originals"] == 1
+        assert archive.get_links(songs, "apple", ["sp-1"]) == {}
+    finally:
+        songs.close()
+
+
+def _authorities(tracks):
+    """Two authority peers holding the same rows, so authorities stay in agreement."""
+    def rows(prefix):
+        return [{**t, "id": f"{prefix}-{t['id']}", "artist": t["artists"][0]} for t in tracks]
+
+    yt = FakeReconcilePeer("ytmusic", initial_tracks=rows("yt"))
+    spotify = FakeReconcilePeer("spotify", initial_tracks=rows("sp"))
+    return yt, spotify
+
+
+def test_reconcile_original_never_writes_an_archive_link(tmp_path):
+    yt, spotify = _authorities([_src_track("1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")])
+    apple = FakeReconcilePeer(
+        "apple", catalog={"ap-orig": _cat_track("ap-orig", "Bad Karma", "Axel Thesleff")},
+    )
+    peers = [spotify, yt, apple]  # Spotify first: its row is the canonical one that links key on
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in peers}
+    stats = _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"])
+
+    assert stats["originals"] == 1
+    songs = archive.connect(str(tmp_path / "reconcile.db"))
+    try:
+        assert archive.get_links(songs, "apple", ["sp-1"]) == {}
+    finally:
+        songs.close()
+
+
+def test_reconcile_real_song_replaces_queued_upload_original(tmp_path):
+    """Upload queued first, real song resolves to the same id: one add, no blocker."""
+    upload = _src_track("1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")
+    upload["added_at"] = "2026-11-01T00:00:00Z"
+    real = _src_track("2", "Bad Karma", "Axel Thesleff", duration_ms=200_000)
+    yt, spotify = _authorities([upload, real])
+    apple = FakeReconcilePeer(
+        "apple", catalog={"ap-orig": _cat_track("ap-orig", "Bad Karma", "Axel Thesleff")},
+    )
+    peers = [yt, spotify, apple]
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in peers}
+
+    pass1 = _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"])
+    assert apple.added_ids == ["ap-orig"]
+    assert pass1["deferred"] == 0
+    assert pass1["originals"] == 0  # the one addition now stands for the real song
+    assert pass1["originals_covered"] == 1
+
+    pass2 = _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"])
+    assert pass2["added"] == 0
+    assert pass2["removed"] == 0
+    assert pass2["deferred"] == 0
+    assert pass2["held"] == 0
+    assert [t["id"] for t in apple.tracks] == ["ap-orig"]
+
+
+def test_reconcile_refused_original_becomes_a_miss(tmp_path):
+    class RefusingPeer(FakeReconcilePeer):
+        def add(self, playlist, target_ids):
+            return []
+
+    slow = _src_track("1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")
+    yt, spotify = _authorities([slow])
+    apple = RefusingPeer("apple", catalog={"ap-orig": _cat_track("ap-orig", "Bad Karma", "Axel Thesleff")})
+    peers = [yt, spotify, apple]
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in peers}
+    today = datetime.date(2026, 12, 5)
+
+    stats = _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"], today=today)
+
+    assert stats["missing"] == 1
+    key = apple.search_cache_key(slow["name"], slow["artists"])
+    assert original_lookup(caches["apple"], key, today) == ("fresh-miss", None)
+
+
+class _ErrorTarget(FakeOriginalTarget):
+    def __init__(self, error, **kwargs):
+        super().__init__(**kwargs)
+        self.error = error
+
+    def search_candidates(self, query, *, limit=5):
+        raise self.error
+
+
+def test_auth_error_in_fallback_is_fatal_and_caches_nothing(tmp_path):
+    from songmirror.engine.targets.base import TargetAuthError
+
+    target = _ErrorTarget(TargetAuthError("signed out"))
+    cache = load_cache(tmp_path / "cache.json")
+    source = [_src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")]
+
+    with pytest.raises(TargetAuthError):
+        _run_pair(tmp_path, target, source, cache, match_originals=True)
+    assert cache["original"] == {}
+
+
+@pytest.mark.parametrize("error", [NotImplementedError(), RuntimeError("bad response")])
+def test_unsupported_or_failing_search_is_a_miss_that_is_not_cached(tmp_path, error):
+    target = _ErrorTarget(error)
+    cache = load_cache(tmp_path / "cache.json")
+    source = [_src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")]
+
+    stats = _run_pair(tmp_path, target, source, cache, match_originals=True)
+
+    assert stats["missing"] == 1
+    assert cache["original"] == {}
+
+
+def test_reconcile_original_claim_yields_to_the_real_song_on_the_mirror(tmp_path):
+    """The mirror already holds the original; the real song and an upload both
+    point at it. The real song keeps the entry, the upload is served by it,
+    and nothing is deferred or held."""
+    upload = _src_track("1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")
+    upload["added_at"] = "2026-11-01T00:00:00Z"
+    real = _src_track("2", "Bad Karma", "Axel Thesleff", duration_ms=200_000)
+    yt, spotify = _authorities([upload, real])
+    # A remaster-titled entry: the same recording as the real song, but under
+    # its own identity, so the real song claims it as an equivalent entry.
+    existing = {**_cat_track("ap-orig", "Bad Karma - 2019 Remaster", "Axel Thesleff"), "artist": "Axel Thesleff"}
+    apple = FakeReconcilePeer(
+        "apple",
+        catalog={"ap-orig": _cat_track("ap-orig", "Bad Karma - 2019 Remaster", "Axel Thesleff")},
+        initial_tracks=[existing],
+    )
+    peers = [yt, spotify, apple]
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in peers}
+    today = datetime.date(2026, 12, 5)
+    remember_original(caches["apple"], apple.search_cache_key(upload["name"], upload["artists"]), "ap-orig", today)
+
+    for _ in range(2):
+        stats = _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"], today=today)
+        assert stats["added"] == 0
+        assert stats["removed"] == 0
+        assert stats["deferred"] == 0
+        assert stats["held"] == 0
+        assert [t["id"] for t in apple.tracks] == ["ap-orig"]
+
+
+def test_option_off_never_adds_a_cached_original_that_is_absent(tmp_path):
+    """An original cached earlier (say by a dry run) is not added once the option is off."""
+    target = FakeOriginalTarget(catalog={"orig-1": _cat_track("orig-1", "Bad Karma", "Axel Thesleff")})
+    cache = load_cache(tmp_path / "cache.json")
+    source = [_src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")]
+    key = target.search_cache_key(source[0]["name"], source[0]["artists"])
+    remember_original(cache, key, "orig-1", datetime.date(2026, 12, 5))
+
+    stats = _run_pair(tmp_path, target, source, cache, match_originals=False)
+
+    assert target.added_ids == []
+    assert stats["missing"] == 1
+
+
+def test_reconcile_option_off_never_adds_a_cached_original_that_is_absent(tmp_path):
+    slow = _src_track("1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")
+    yt, spotify = _authorities([slow])
+    apple = FakeReconcilePeer("apple", catalog={"ap-orig": _cat_track("ap-orig", "Bad Karma", "Axel Thesleff")})
+    peers = [yt, spotify, apple]
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in peers}
+    today = datetime.date(2026, 12, 5)
+    remember_original(caches["apple"], apple.search_cache_key(slow["name"], slow["artists"]), "ap-orig", today)
+
+    stats = _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"],
+                            match_originals=False, today=today)
+
+    assert apple.added_ids == []
+    assert stats["originals"] == 0
+    assert apple.search_queries == []
+
+
+def test_cached_membership_only_original_is_ignored(tmp_path):
+    target = FakeOriginalTarget(catalog={"i.lib1": _cat_track("i.lib1", "Bad Karma", "Axel Thesleff")})
+    target.membership_only_ids.add("i.lib1")
+    cache = load_cache(tmp_path / "cache.json")
+    source = [_src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")]
+    remember_original(cache, target.search_cache_key(source[0]["name"], source[0]["artists"]),
+                      "i.lib1", datetime.date(2026, 12, 5))
+
+    stats = _run_pair(tmp_path, target, source, cache, match_originals=True)
+
+    assert target.added_ids == []
+    assert stats["missing"] == 1
+
+
+class _ErrorPeer(FakeReconcilePeer):
+    def __init__(self, source_name, error, **kwargs):
+        super().__init__(source_name, **kwargs)
+        self.error = error
+
+    def search_candidates(self, query, *, limit=5):
+        raise self.error
+
+
+@pytest.mark.parametrize(("error", "deferred"), [
+    (TargetTransientError("rate limited", retry_after=5), 1),
+    (RuntimeError("bad response"), 0),
+])
+def test_reconcile_fallback_errors_cache_nothing(tmp_path, error, deferred):
+    slow = _src_track("1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")
+    yt, spotify = _authorities([slow])
+    apple = _ErrorPeer("apple", error)
+    peers = [yt, spotify, apple]
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in peers}
+
+    stats = _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"])
+
+    assert stats["deferred"] == deferred
+    assert apple.added_ids == []
+    assert caches["apple"]["original"] == {}
+
+
+def test_mirror_pair_relabels_a_queued_original_for_the_real_song(tmp_path):
+    """Upload first, real song second, same id: one add, counted as the real song."""
+    target = FakeOriginalTarget(catalog={"orig-1": _cat_track("orig-1", "Bad Karma", "Axel Thesleff")})
+    cache = load_cache(tmp_path / "cache.json")
+    upload = _src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")
+    upload["added_at"] = "2026-11-01T00:00:00Z"
+    real = _src_track("yt-2", "Bad Karma", "Axel Thesleff", duration_ms=200_000)
+
+    stats = _run_pair(tmp_path, target, [upload, real], cache, match_originals=True)
+
+    assert target.added_ids == ["orig-1"]
+    assert stats["originals"] == 0
+    assert stats["originals_covered"] == 1
+    assert stats["missing"] == 0

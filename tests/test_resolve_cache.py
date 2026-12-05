@@ -823,3 +823,152 @@ def test_provider_counts_include_originals(tmp_path, monkeypatch):
         }
     ]
 
+
+
+# -- original entries: merge edge cases and malformed data --------------------
+def _write_raw(path, payload):
+    path.write_text(json.dumps({"matching_version": MATCHING_CACHE_VERSION, "isrc": {}, "search": {},
+                                "manual": [], **payload}))
+
+
+def test_snapshot_defaults_keep_dict_and_set_shapes():
+    from songmirror.engine.resolve_cache import _snapshot
+
+    snap = _snapshot({"manual": {"a"}})
+    assert snap["isrc"] == {} and snap["search"] == {} and snap["original"] == {}
+    assert snap["shared_exclusions"] == set()
+
+
+def test_corrupt_checked_date_never_blocks_a_newer_entry(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import remember_original
+
+    path = tmp_path / "cache.json"
+    _write_raw(path, {"original": {"song|artist": {"id": None, "checked": "invalid", "rejected": False}}})
+    worker = load_cache(path)
+    stale = load_cache(path)
+    stale["original"]["song|artist"] = {"id": None, "checked": "zzz", "rejected": False}
+    stale["dirty"] = True
+    save_cache(path, stale)
+
+    remember_original(worker, "song|artist", "42", datetime.date(2026, 12, 5))
+    save_cache(path, worker)
+
+    assert load_cache(path)["original"]["song|artist"]["id"] == "42"
+
+
+def test_same_day_hit_beats_same_day_miss(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import remember_original
+
+    path = tmp_path / "cache.json"
+    found = load_cache(path)
+    missed = load_cache(path)
+    today = datetime.date(2026, 12, 5)
+    remember_original(found, "song|artist", "42", today)
+    save_cache(path, found)
+    remember_original(missed, "song|artist", None, today)
+    save_cache(path, missed)
+
+    assert load_cache(path)["original"]["song|artist"]["id"] == "42"
+
+
+def test_original_never_overwrites_a_concurrent_manual_match(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import remember_original
+
+    path = tmp_path / "cache.json"
+    _write_raw(path, {"search": {"song|artist": None}})
+    engine = load_cache(path)
+    person = load_cache(path)
+    person["search"]["song|artist"] = "manual-1"
+    person["manual"].add("song|artist")
+    person["dirty"] = True
+    save_cache(path, person, manual_keys={"song|artist"})
+
+    remember_original(engine, "song|artist", "orig-1", datetime.date(2026, 12, 5))
+    save_cache(path, engine)
+
+    saved = load_cache(path)
+    assert saved["search"]["song|artist"] == "manual-1"
+    assert "song|artist" not in saved["original"]
+
+
+@pytest.mark.parametrize(("entry", "state"), [
+    ({"id": None, "checked": "2027-06-01", "rejected": False}, "search"),   # future date
+    ({"id": "", "checked": "2026-12-01", "rejected": False}, "fresh-miss"),  # empty id
+    ({"id": ["x"], "checked": "2026-12-01", "rejected": False}, "fresh-miss"),
+    ({"id": True, "checked": "2026-12-01", "rejected": False}, "fresh-miss"),
+    ({"id": "7", "rejected": "yes"}, "hit"),  # only a real True rejects
+    ("not-a-dict", "search"),
+])
+def test_original_lookup_tolerates_malformed_entries(entry, state):
+    import datetime
+
+    from songmirror.engine.resolve_cache import original_lookup
+
+    got, _ = original_lookup({"original": {"k": entry}}, "k", datetime.date(2026, 12, 5))
+    assert got == state
+
+
+def test_clear_unmatched_purges_malformed_original_entries(tmp_path, monkeypatch):
+    store, path = _store(tmp_path, monkeypatch, {"plain miss|delta": None})
+    from pathlib import Path
+
+    path = Path(path)
+    raw = json.loads(path.read_text())
+    raw["original"] = {
+        "junk|one": "not-a-dict",
+        "kept|two": {"id": "5", "checked": "2026-12-05", "rejected": False},
+        "no|three": {"id": None, "checked": "2026-12-05", "rejected": True},
+    }
+    path.write_text(json.dumps(raw))
+
+    store.clear_unmatched("deezer")
+
+    assert set(load_cache(path)["original"]) == {"kept|two", "no|three"}
+
+
+def test_deleting_a_mapping_drops_a_hidden_stale_original(tmp_path, monkeypatch):
+    import datetime
+
+    from songmirror.engine.resolve_cache import reject_original, remember_original
+
+    store, path = _store(tmp_path, monkeypatch, {"song|artist": "100", "other|artist": "200"})
+    cache = load_cache(path)
+    today = datetime.date(2026, 12, 5)
+    remember_original(cache, "song|artist", "999", today)
+    reject_original(cache, "other|artist", today)
+    save_cache(path, cache)
+
+    store.delete("deezer", "song|artist")
+    store.delete("deezer", "other|artist")
+
+    original = load_cache(path)["original"]
+    assert "song|artist" not in original
+    assert original["other|artist"]["rejected"] is True
+
+
+def test_hand_set_match_then_delete_keeps_the_rejection(tmp_path, monkeypatch):
+    import datetime
+
+    from songmirror.engine.resolve_cache import original_lookup
+
+    _store_obj, client, path = _store_with_originals(tmp_path, monkeypatch)
+    with client:
+        assert client.put("/api/resolve-cache/deezer",
+                          json={"key": "rejected edit|artist", "target_id": "3135556"}).status_code == 200
+        assert client.request("DELETE", "/api/resolve-cache/deezer",
+                              json={"key": "rejected edit|artist"}).status_code == 200
+
+    cache = load_cache(path)
+    assert original_lookup(cache, "rejected edit|artist", datetime.date(2026, 12, 5)) == ("rejected", None)
+
+
+def test_clear_unmatched_counts_original_misses(tmp_path, monkeypatch):
+    store, _client, _path = _store_with_originals(tmp_path, monkeypatch)
+    # search misses: three keys (one is also an original miss); counted once each
+    assert store.clear_unmatched("deezer")["removed"] == 3

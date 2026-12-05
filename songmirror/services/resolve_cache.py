@@ -16,7 +16,7 @@ mean showing something the matcher never sees.
 import os
 
 from ..engine.config import parse_args
-from ..engine.resolve_cache import reject_original
+from ..engine.resolve_cache import original_id, reject_original
 from ..engine.runner import load_cache, save_cache
 from ..engine.targets import provider_ids, target_class
 from ..engine.track_references import normalize_track_reference
@@ -34,8 +34,9 @@ def _original_hits(cache):
     for key, entry in (cache.get("original") or {}).items():
         if key in manual or search.get(key):
             continue
-        if isinstance(entry, dict) and not entry.get("rejected") and entry.get("id"):
-            out[key] = str(entry["id"])
+        target_id = original_id(entry)
+        if target_id and entry.get("rejected") is not True:
+            out[key] = target_id
     return out
 
 
@@ -219,7 +220,9 @@ class ResolveCacheStore:
                 f"Paste a {provider_label(provider)} track link or id.")
         cache["search"][key] = normalized
         cache["manual"].add(key)
-        cache.get("original", {}).pop(key, None)
+        entry = (cache.get("original") or {}).get(key)
+        if entry is not None and not (isinstance(entry, dict) and entry.get("rejected") is True):
+            del cache["original"][key]  # a rejection outlives the hand-set match
         cache["dirty"] = True
         save_cache(path, cache, manual_keys={key})
         name, artist = _split_key(key)
@@ -234,7 +237,11 @@ class ResolveCacheStore:
         }
 
     def delete(self, provider_id, key):
-        """Forget a mapping so the next pass resolves the track again."""
+        """Forget a mapping so the next pass resolves the track again.
+
+        An original-song row is rejected instead: that fallback is never
+        searched or added again for this account.
+        """
         self._guard()
         path, cache = self._load(provider_id)
         if key in _original_hits(cache):
@@ -245,6 +252,11 @@ class ResolveCacheStore:
             return {"ok": False}
         del cache["search"][key]
         cache["manual"].discard(key)
+        # A stale original hidden behind this mapping must not take its place;
+        # a rejection stays.
+        entry = (cache.get("original") or {}).get(key)
+        if entry is not None and not (isinstance(entry, dict) and entry.get("rejected") is True):
+            del cache["original"][key]
         if cache.get("_fallbacks", (None, ()))[1]:
             cache["shared_exclusions"].add(key)
         cache["dirty"] = True
@@ -275,11 +287,13 @@ class ResolveCacheStore:
         stale_original = [
             key
             for key, entry in (cache.get("original") or {}).items()
-            if isinstance(entry, dict) and not entry.get("rejected") and not entry.get("id")
+            if not isinstance(entry, dict)
+            or (entry.get("rejected") is not True and not original_id(entry))
         ]
         for key in stale_original:
             del cache["original"][key]
         if stale or stale_isrc or stale_original:
             cache["dirty"] = True
             save_cache(path, cache)
-        return {"removed": len(stale), "removed_isrc": len(stale_isrc)}
+        # A key cleared from either negative cache counts once.
+        return {"removed": len(set(stale) | set(stale_original)), "removed_isrc": len(stale_isrc)}

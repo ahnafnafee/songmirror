@@ -1509,7 +1509,7 @@ async function main() {
       await checkMappingGuidance(page, results)
 
       const handSet = await page.getByText('set by hand', { exact: true }).count()
-      const origBadge = await page.getByText('Original', { exact: true }).count()
+      const origBadge = await page.getByText('original', { exact: true }).count()
       const noMatch = await page.getByText('no match', { exact: true }).count()
       const badgesOk = handSet === 1 && origBadge === 1 && noMatch === 1
       console.log((badgesOk ? 'ok        ' : 'FAIL      ') + ' rows distinguish hand-set, original, and unmatched (hand-set=' + handSet + ', original=' + origBadge + ', no-match=' + noMatch + ')')

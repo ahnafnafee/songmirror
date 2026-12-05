@@ -354,3 +354,21 @@ def test_expiration_prunes_runs_events_and_audit(monkeypatch, tmp_path):
         assert db.execute("SELECT COUNT(*) FROM sync_run_events").fetchone()[0] == 0
     history.save("New run", now, "finished", True, log)
     assert history.list()["runs"][0]["id"] > old["id"]
+
+
+def test_match_originals_is_rejected_where_it_cannot_apply():
+    import pytest
+
+    from songmirror.services.syncs import validate_sync_job
+
+    with pytest.raises(ValueError, match="original"):
+        validate_sync_job(SyncJob(name="Albums", providers="spotify,tidal", source="spotify",
+                                  saved_albums=True, sync_playlists=False, max_removals=0,
+                                  match_originals=True))
+    with pytest.raises(ValueError, match="original"):
+        validate_sync_job(SyncJob(name="Peers", mode="nway", providers="spotify,tidal",
+                                  source="spotify", match_originals=True))
+    for mode in ("oneway", "group"):
+        job = SyncJob(name="Ok", mode=mode, providers="spotify,tidal", source="spotify",
+                      authorities="spotify,tidal" if mode == "group" else "", match_originals=True)
+        assert validate_sync_job(job).match_originals is True

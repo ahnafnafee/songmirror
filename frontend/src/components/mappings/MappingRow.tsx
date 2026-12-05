@@ -16,6 +16,38 @@ interface MappingRowProps {
   onChanged: () => void
 }
 
+interface StatusBadgeProps {
+  label: string
+  heading: string
+  detail: string
+  ariaLabel: string
+}
+
+/** A row status pill whose tooltip explains where the mapping came from. */
+function StatusBadge({ label, heading, detail, ariaLabel }: StatusBadgeProps) {
+  return (
+    <Tooltip
+      content={
+        <>
+          <span className="font-semibold text-text">{heading}</span>{' '}
+          {detail}
+        </>
+      }
+    >
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        className="inline-flex h-11 shrink-0 cursor-help items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-6"
+      >
+        <span className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full bg-accent-soft px-2.5 text-xs font-semibold text-accent">
+          {label}
+          <LuCircleHelp className="size-3" aria-hidden="true" />
+        </span>
+      </button>
+    </Tooltip>
+  )
+}
+
 /** One cached mapping, with inline edit and delete.
  *
  * The title and artist are the matcher's own normalized key, not the original
@@ -60,46 +92,20 @@ export function MappingRow({ provider, entry, onChanged }: MappingRowProps) {
             line, whatever the id's length or whether the row is unmatched. */}
         <div className="flex shrink-0 items-center justify-start gap-1.5 sm:min-w-[184px] sm:justify-end">
           {entry.manual && (
-            <Tooltip
-              content={
-                <>
-                  <span className="font-semibold text-text">{t("Set by hand.")}</span>{' '}
-                  {t('You supplied this mapping, so SongMirror uses this exact track instead of searching until you edit or delete it.')}
-                </>
-              }
-            >
-              <button
-                type="button"
-                aria-label={t("About hand-set mappings")}
-                className="inline-flex h-11 shrink-0 cursor-help items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-6"
-              >
-                <span className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full bg-accent-soft px-2.5 text-xs font-semibold text-accent">
-                  {t("set by hand")}
-                  <LuCircleHelp className="size-3" aria-hidden="true" />
-                </span>
-              </button>
-            </Tooltip>
+            <StatusBadge
+              label={t("set by hand")}
+              heading={t("Set by hand.")}
+              detail={t('You supplied this mapping, so SongMirror uses this exact track instead of searching until you edit or delete it.')}
+              ariaLabel={t("About hand-set mappings")}
+            />
           )}
           {!entry.manual && entry.original && (
-            <Tooltip
-              content={
-                <>
-                  <span className="font-semibold text-text">{t("Original.")}</span>{' '}
-                  {t('Matched to the original song because this exact version is not on this service')}
-                </>
-              }
-            >
-              <button
-                type="button"
-                aria-label={t("About original-song mappings")}
-                className="inline-flex h-11 shrink-0 cursor-help items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-6"
-              >
-                <span className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full bg-accent-soft px-2.5 text-xs font-semibold text-accent">
-                  {t("Original")}
-                  <LuCircleHelp className="size-3" aria-hidden="true" />
-                </span>
-              </button>
-            </Tooltip>
+            <StatusBadge
+              label={t("original")}
+              heading={t("Original.")}
+              detail={t('Matched to the original song because this exact version is not on this service.')}
+              ariaLabel={t("About original-song mappings")}
+            />
           )}
           {entry.target_id ? (
             <>

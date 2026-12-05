@@ -1448,10 +1448,11 @@
   "New services": "Novos serviços",
   "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Procure um serviço em Contas e selecione-o para abrir sua configuração. O painel mostra as contas que você adicionou.",
   "About original-song mappings": "Sobre mapeamentos para a música original",
-  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "Para envios de fãs, edições desaceleradas ou aceleradas e covers que este serviço não tem, adicione a música original do mesmo artista. Apenas títulos exatos e o mesmo artista são usados; em caso de dúvida, a música continua ausente.",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "Para uploads de fãs, versões desaceleradas ou aceleradas e covers que este serviço não tem, o SongMirror adiciona em seu lugar a música original do mesmo artista. Só são usados títulos exatos e o mesmo artista; na dúvida, a música continua em falta.",
   "Match the original song when this exact version is missing": "Associar à música original quando esta versão exata estiver ausente",
-  "Matched to the original song because this exact version is not on this service": "Associada à música original porque esta versão exata não está neste serviço",
+  "Matched to the original song because this exact version is not on this service.": "Associada à música original porque esta versão exata não está neste serviço.",
   "Missing versions use the original song": "Versões ausentes usam a música original",
   "Original song": "Música original",
-  "Original.": "Original."
+  "Original.": "Original.",
+  "original": "original"
 }

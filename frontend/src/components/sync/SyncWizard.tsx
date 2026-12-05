@@ -402,6 +402,8 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
   useTranslation()
   const { settings } = useSettings()
   const [form, setForm] = useState<JobFormState>(NEW_JOB_DEFAULTS)
+  // N-way has no mirror-only service and saved albums carry no tracks, so neither can use originals.
+  const supportsMatchOriginals = !form.saved_albums && form.mode !== 'nway'
   const [step, setStep] = useState(0)
   const [visited, setVisited] = useState<Set<number>>(() => new Set([0]))
   const [saving, setSaving] = useState(false)
@@ -767,7 +769,7 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
     max_adds: Number(form.max_adds) || 0,
     max_removals: form.mirror_removals ? Number(form.max_removals) || 0 : 0,
     apply_large_removals: form.mirror_removals && form.apply_large_removals,
-    match_originals: !form.saved_albums && form.mode !== 'nway' && form.match_originals,
+    match_originals: supportsMatchOriginals && form.match_originals,
     download: !soundCloudSource && form.download,
     sources: form.sources,
     destination: form.destination,
@@ -803,7 +805,7 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
         max_adds: Number(form.max_adds),
         max_removals: form.mirror_removals ? Number(form.max_removals) : 0,
         apply_large_removals: form.mirror_removals && form.apply_large_removals,
-        match_originals: !form.saved_albums && form.mode !== 'nway' && form.match_originals,
+        match_originals: supportsMatchOriginals && form.match_originals,
         download: form.mode !== 'merge' && !soundCloudSource && form.download,
         sources: form.mode === 'merge' ? form.sources : [],
         destination: form.mode === 'merge' ? form.destination : null,
@@ -1310,12 +1312,12 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
                     description={t("Off (default): removals beyond the cap are held back for safety. On: they're deleted in capped batches over successive passes until cleared.")}
                   />
                 )}
-                {!form.saved_albums && form.mode !== 'nway' && (
+                {supportsMatchOriginals && (
                   <Toggle
                     checked={form.match_originals}
                     onChange={(v) => setField('match_originals', v)}
                     label={t("Match the original song when this exact version is missing")}
-                    description={t("For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.")}
+                    description={t("For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.")}
                   />
                 )}
               </div>

@@ -1416,10 +1416,11 @@
   "New services": "Neue Dienste",
   "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Suche unter Konten nach einem Dienst und wähle ihn aus, um die Einrichtung zu öffnen. Im Dashboard siehst du die Konten, die du hinzugefügt hast.",
   "About original-song mappings": "Über Originalsong-Zuordnungen",
-  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "Bei Fan-Uploads, verlangsamten oder beschleunigten Edits und Covern, die dieser Dienst nicht hat, stattdessen den Originalsong desselben Künstlers hinzufügen. Es werden nur exakte Titel und derselbe Künstler verwendet; im Zweifel bleibt der Song als fehlend markiert.",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "Für Fan-Uploads, verlangsamte oder beschleunigte Bearbeitungen und Cover, die dieser Dienst nicht hat, fügt SongMirror stattdessen den Originalsong desselben Künstlers hinzu. Es zählen nur exakt gleiche Titel und derselbe Künstler; im Zweifel bleibt der Song fehlend.",
   "Match the original song when this exact version is missing": "Originalsong zuordnen, wenn genau diese Version fehlt",
-  "Matched to the original song because this exact version is not on this service": "Dem Originalsong zugeordnet, weil genau diese Version bei diesem Dienst nicht verfügbar ist",
+  "Matched to the original song because this exact version is not on this service.": "Dem Originalsong zugeordnet, weil genau diese Version bei diesem Dienst nicht verfügbar ist.",
   "Missing versions use the original song": "Fehlende Versionen nutzen den Originalsong",
   "Original song": "Originalsong",
-  "Original.": "Original."
+  "Original.": "Original.",
+  "original": "Original"
 }

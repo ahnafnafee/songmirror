@@ -1416,10 +1416,11 @@
   "New services": "नई सेवाएँ",
   "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "खाते में किसी सेवा को खोजें और उसका सेटअप खोलने के लिए उसे चुनें। डैशबोर्ड आपके जोड़े गए खाते दिखाता है।",
   "About original-song mappings": "मूल गाने की मैपिंग के बारे में",
-  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "फ़ैन अपलोड, स्लो या स्पीड-अप एडिट और कवर जो इस सेवा पर उपलब्ध नहीं हैं, उनके बजाय उसी कलाकार का मूल गाना जोड़ें। केवल सटीक शीर्षक और वही कलाकार इस्तेमाल किए जाते हैं; अनिश्चित होने पर गाना अनुपलब्ध ही रहता है।",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "इस सेवा पर न मिलने वाले फ़ैन अपलोड, धीमे या तेज़ किए गए संस्करणों और कवर के बजाय SongMirror उसी कलाकार का मूल गाना जोड़ता है। केवल बिल्कुल वही शीर्षक और वही कलाकार इस्तेमाल होते हैं; संदेह होने पर गाना अनुपलब्ध ही रहता है।",
   "Match the original song when this exact version is missing": "यह सटीक संस्करण न मिलने पर मूल गाने से मिलान करें",
-  "Matched to the original song because this exact version is not on this service": "मूल गाने से मिलान किया गया क्योंकि यह सटीक संस्करण इस सेवा पर नहीं है",
+  "Matched to the original song because this exact version is not on this service.": "मूल गाने से मिलान किया गया क्योंकि यह सटीक संस्करण इस सेवा पर नहीं है।",
   "Missing versions use the original song": "अनुपलब्ध संस्करणों के लिए मूल गाने का इस्तेमाल होता है",
   "Original song": "मूल गाना",
-  "Original.": "मूल।"
+  "Original.": "मूल।",
+  "original": "मूल"
 }

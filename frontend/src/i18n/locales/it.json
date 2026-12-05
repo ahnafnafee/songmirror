@@ -1448,10 +1448,11 @@
   "New services": "Nuovi servizi",
   "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Cerca un servizio in Account e selezionalo per aprire la configurazione. La dashboard mostra gli account che hai aggiunto.",
   "About original-song mappings": "Informazioni sulle mappature al brano originale",
-  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "Per i caricamenti dei fan, le versioni rallentate o velocizzate e le cover non disponibili su questo servizio, aggiungi invece il brano originale dello stesso artista. Vengono usati solo titoli esatti e lo stesso artista; in caso di dubbio, il brano resta mancante.",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "Per caricamenti dei fan, versioni rallentate o velocizzate e cover che questo servizio non ha, SongMirror aggiunge al loro posto il brano originale dello stesso artista. Si usano solo titoli identici e lo stesso artista; nel dubbio, il brano resta mancante.",
   "Match the original song when this exact version is missing": "Abbina il brano originale quando manca questa versione esatta",
-  "Matched to the original song because this exact version is not on this service": "Abbinato al brano originale perché questa versione esatta non è presente su questo servizio",
+  "Matched to the original song because this exact version is not on this service.": "Abbinato al brano originale perché questa versione esatta non è presente su questo servizio.",
   "Missing versions use the original song": "Le versioni mancanti usano il brano originale",
   "Original song": "Brano originale",
-  "Original.": "Originale."
+  "Original.": "Originale.",
+  "original": "originale"
 }
