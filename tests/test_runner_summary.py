@@ -2248,6 +2248,9 @@ def test_one_way_pairings_apply_only_to_their_own_destination(monkeypatch, tmp_p
     monkeypatch.setattr(runner, "load_target_cache", lambda target: {})
     monkeypatch.setattr(runner, "save_cache", lambda path, cache: None)
     monkeypatch.setattr(runner, "mirror_pair", record)
+    post_sync = []
+    monkeypatch.setattr(runner, "_post_sync", lambda opts, sp, selected, **kwargs: post_sync.append(
+        [playlist["id"] for playlist in selected]))
     runner.run_pass(_opts(sync_mode="oneway", sync_source="tidal", providers="tidal,apple,deezer",
                           execute=True, song_cache_file=str(tmp_path / "songs.db")))
 
@@ -2255,6 +2258,7 @@ def test_one_way_pairings_apply_only_to_their_own_destination(monkeypatch, tmp_p
         ("apple", "tidal-1", "apple-1"), ("apple", "tidal-2", "apple-2"), ("deezer", "tidal-1", "deezer-1"),
     ]
     assert apple.created == deezer.created == []
+    assert post_sync == [["tidal-1"]]
 
 
 def test_one_way_job_ignores_pairings_for_destinations_it_does_not_sync(monkeypatch, tmp_path):

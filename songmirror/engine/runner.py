@@ -1185,7 +1185,9 @@ def run_pass(opts, should_continue=None):
         source_sp = getattr(source, "_sp", sp)
         with _target_activation(source):
             _post_sync(
-                opts, source_sp, selected, source_is_spotify=src_is_spotify,
+                # Pairings name provider destinations, so the download mirror and
+                # covers keep the name-matched selection.
+                opts, source_sp, named, source_is_spotify=src_is_spotify,
                 should_continue=ctrl, source=source,
             )
     per_target = [
