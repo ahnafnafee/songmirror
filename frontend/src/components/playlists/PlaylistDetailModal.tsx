@@ -102,9 +102,11 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
   const [bulkRemoving, setBulkRemoving] = useState(false)
   const [clearConfirming, setClearConfirming] = useState(false)
   const [clearing, setClearing] = useState(false)
+  const [clearNeedsReread, setClearNeedsReread] = useState(false)
   const clearButtonRef = useRef<HTMLButtonElement>(null)
   const keepTracksRef = useRef<HTMLButtonElement>(null)
-  const clearWasOpen = useRef(false)
+  const refreshButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreClearFocus = useRef(false)
   const [editingDetails, setEditingDetails] = useState(false)
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
 
@@ -266,17 +268,33 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
     } catch (err) {
       setEditError(errorMessage(err))
       // Some entries may already be gone; a retry must start from a fresh read.
+      setClearNeedsReread(true)
       setClearConfirming(false)
-      void refresh()
+      await refresh()
     } finally {
+      restoreClearFocus.current = true
       setClearing(false)
     }
   }
 
+  function cancelClear() {
+    restoreClearFocus.current = true
+    setClearConfirming(false)
+  }
+
+  // A successful reread replaces the detail object, which is what re-allows clearing.
   useEffect(() => {
-    if (clearConfirming) keepTracksRef.current?.focus()
-    else if (clearWasOpen.current && !clearing) clearButtonRef.current?.focus()
-    clearWasOpen.current = clearConfirming
+    setClearNeedsReread(false)
+  }, [detail])
+
+  useEffect(() => {
+    if (clearConfirming) {
+      keepTracksRef.current?.focus()
+    } else if (restoreClearFocus.current && !clearing) {
+      restoreClearFocus.current = false
+      const clearButton = clearButtonRef.current
+      ;(clearButton && !clearButton.disabled ? clearButton : refreshButtonRef.current)?.focus()
+    }
   }, [clearConfirming, clearing])
 
   async function saveDetails(changes: PlaylistDetailsUpdate) {
@@ -323,6 +341,7 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
               </Button>
             ) : null}
             <Button
+              ref={refreshButtonRef}
               variant="secondary"
               size="sm"
               icon={<LuRefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden="true" />}
@@ -338,7 +357,7 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
                 size="sm"
                 icon={<LuTrash2 className="size-3.5" aria-hidden="true" />}
                 onClick={() => setClearConfirming(true)}
-                disabled={clearing || bulkRemoving}
+                disabled={clearing || bulkRemoving || refreshing || clearNeedsReread}
               >
                 {t("Clear playlist")}
               </Button>
@@ -366,7 +385,7 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
             <p className="me-auto text-xs leading-relaxed text-text-2">
               {t("Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.", { count: clearableCount, accountName: account?.name, defaultValue_one: "Remove the {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.", defaultValue_other: "Remove all {{count, number}} tracks from this playlist on {{accountName}}? The playlist itself stays." })}
             </p>
-            <Button ref={keepTracksRef} variant="ghost" size="sm" onClick={() => setClearConfirming(false)} disabled={clearing}>
+            <Button ref={keepTracksRef} variant="ghost" size="sm" onClick={cancelClear} disabled={clearing}>
               {t("Keep tracks")}
             </Button>
             <Button

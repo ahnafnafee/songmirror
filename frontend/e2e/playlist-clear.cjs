@@ -42,6 +42,7 @@ async function main() {
   const errors = []
   const deletes = []
   const reads = []
+  let failNextRead = null
   const ids = key => contents[key].map(track => track.id)
   const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim())
   let page
@@ -81,6 +82,7 @@ async function main() {
         deletes.push([key, req.postDataJSON()])
         if (key === 'tidal/p3') {
           contents[key] = contents[key].slice(2)
+          failNextRead = key
           return send({ detail: 'Removed 2 of 4 selected tracks. Refresh the playlist before retrying.' }, 502)
         }
         if (key === 'tidal/p4') await new Promise(resolve => setTimeout(resolve, 1500))
@@ -92,6 +94,10 @@ async function main() {
       if (single) {
         const [provider, id] = [single[1], single[2]]
         reads.push(`${provider}/${id}`)
+        if (failNextRead === `${provider}/${id}`) {
+          failNextRead = null
+          return send({ detail: 'TIDAL is not responding. Try again.' }, 502)
+        }
         const row = rows[provider].find(candidate => candidate.id === id)
         const all = contents[`${provider}/${id}`]
         const detail = { ...row, provider, count: all.length, editable: row.owned }
@@ -133,6 +139,7 @@ async function main() {
     await dialog.getByText('This playlist is empty').waitFor()
     assert.deepEqual(deletes, [['tidal/p1', { all: true, expected_ids: confirmedIds }]], 'One request carries the confirmed tracks')
     await dialog.getByText('Road Trip', { exact: true }).first().waitFor()
+    assert.equal(await focused(), 'Refresh', 'A successful clear moves focus to Refresh')
     assert.equal(await clear.count(), 0, 'An empty playlist offers no clear action')
     console.log('PASS: confirming clears every track in one request and keeps the playlist')
 
@@ -151,10 +158,17 @@ async function main() {
     await confirm.getByRole('button', { name: 'Remove 4 tracks', exact: true }).click()
     await dialog.getByText('Removed 2 of 4 selected tracks.', { exact: false }).waitFor()
     await confirm.waitFor({ state: 'detached' })
-    await dialog.getByText('TIDAL · 2 tracks', { exact: false }).first().waitFor()
+    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Refresh')
     assert.ok(reads.slice(readsBefore).includes('tidal/p3'), 'A failed clear rereads the playlist')
-    assert.equal(await focused(), 'Clear playlist', 'A failed clear returns focus to Clear playlist')
-    console.log('PASS: a failed clear closes the confirmation and rereads the playlist')
+    assert.equal(await clear.isDisabled(), true, 'A stale view cannot be cleared until a reread succeeds')
+    await dialog.getByRole('button', { name: 'Refresh', exact: true }).click()
+    await dialog.getByText('TIDAL · 2 tracks', { exact: false }).first().waitFor()
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Clear playlist' && !b.disabled))
+    await clear.click()
+    await confirm.getByRole('button', { name: 'Remove 2 tracks', exact: true }).waitFor()
+    await confirm.getByRole('button', { name: 'Keep tracks', exact: true }).click()
+    assert.equal(await focused(), 'Clear playlist', 'Cancelling after a reread returns focus to Clear playlist')
+    console.log('PASS: a failed clear rereads the playlist and blocks a retry until a reread succeeds')
 
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'detached' })
