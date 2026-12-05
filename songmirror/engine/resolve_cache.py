@@ -136,10 +136,12 @@ def _read(path):
     if not isinstance(original, dict):
         raise ValueError("Resolution cache original data must be an object")
     if migrate:
+        # A saved original can stand for a different recording in a playlist.
+        # Keep that membership evidence when ordinary search results expire.
         original = {
             key: entry
             for key, entry in original.items()
-            if isinstance(entry, dict) and entry.get("rejected") is True
+            if isinstance(entry, dict) and (entry.get("rejected") is True or original_id(entry))
         }
     return {
         "isrc": {} if migrate else data.get("isrc", {}),
@@ -235,10 +237,9 @@ def load_cache(cache_file, *, fallbacks=(), provider=None):
     """Load matches and remember the baseline so saves can apply only edits.
 
     Matching-version upgrades discard automatic results and ISRC candidates,
-    while preserving the search keys explicitly chosen by the user. Saved
-    original-song matches are automatic too and are dropped; their rejections
-    (a user deleted that original) are kept. Originals are never inherited
-    from sibling caches.
+    while preserving the search keys explicitly chosen by the user. Original
+    hits and user rejections also survive upgrades. Original misses can retry
+    with the new rules. Originals are never inherited from sibling caches.
     """
     with _LOCK:
         cache = _read(cache_file)

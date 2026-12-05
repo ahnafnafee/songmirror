@@ -242,6 +242,11 @@ def test_cover_maps_only_when_title_names_original_artist():
         ("Hello", "Adele", "Hell", None),
         ("Song (Pervane)", "Tarlan", "Song (Başka)", None),
         ("Superstar (Live Your Life)", "T.I.", "Superstar", None),
+        ("Song (We Love Music)", "Queen", "Song", None),
+        ("Song (We Love Music)", "Queen", "Song (We Love Music)", "1"),
+        ("Song - Part 2", "Queen", "Song", None),
+        ("Song - Part 2", "Queen", "Song - Part 2", "1"),
+        ("Queen - Song - Part 2", "Queen", "Song - Part 2", "1"),
     ],
 )
 def test_different_part_or_near_title_is_rejected(yt_title, artist, cand_title, expected):
@@ -278,6 +283,10 @@ def test_title_words_that_look_like_versions_stay(yt_title, artist, candidates, 
         ("Dark Light", "Night Lovell", "Dark Light", "Ganja White Night & Truth", None),
         ("Better Together", "Jack Johnson", "Better Together", "Jack Johnston", None),
         ("Song", "Sibel Can", "Song", "Sibel Cam", None),
+        ("Song", "Her", "Song", "Feather", None),
+        ("Song", "Feather", "Song", "Her", None),
+        ("Song", "The Artists", "Song", "The Artists feat. Guest", "1"),
+        ("Song", "The Artists", "Song", "The Artists featuring Guest", "1"),
         ("Song", "Mehmet Erdem", "Song", "Mehmet Ertem", None),
         ("Song", "Ali Riza Binboga", "Song", "Ali Rıza", None),
         ("Gidiyorum (slowed + reverb)", "Sezen Aksu", "Gidiyorum", "Sezen Aksu Tribute Band", None),
@@ -326,6 +335,9 @@ def test_band_names_with_and_or_ve_are_one_artist():
         ("Song (Instrumental)", "Artist", [("Song (Instrumental)", "Other Band")], None),
         ("Song (Instrumental)", "Artist", [("Song (Instrumental) [Live]", "Artist")], None),
         ("Song (Instrumental)", "Artist", [("Song (Karaoke Version)", "Karaoke Hits Band")], None),
+        ("Song (Instrumental)", "Artist", [("Song (Karaoke Version)", "Artist")], None),
+        ("Song (Karaoke)", "Artist", [("Song (Instrumental Version)", "Artist")], None),
+        ("Song (Instrumental)", "Artist", [("Song (Enstrümantal)", "Artist")], "Song (Enstrümantal)"),
         ("Song (Instrumental)", "Artist", [("Other Song (Instrumental)", "Artist")], None),
         ("Artist - Song (Karaoke)", "Some Channel", [("Song (Karaoke Version)", "Artist")], "Song (Karaoke Version)"),
         ("Artist - Song (Karaoke)", "Some Channel", [("Song", "Artist")], None),
@@ -525,6 +537,7 @@ def test_regex_has_no_catastrophic_backtracking():
     ("Live", None),
     ("Back in Black (Live)", None),
     ("Highway to Hell - Live", None),
+    ("Live @ Wembley", None),
     ("The Razors Edge", "studio"),
     ("Live Through This", "studio"),  # a studio album whose title starts with "Live"
 ])
@@ -537,6 +550,9 @@ def test_live_upload_matches_only_the_same_show():
     upload = "Bohemian Rhapsody (Live at Wembley)"
     assert _match(upload, "Queen", [_cand("Bohemian Rhapsody", "Queen", "mk", album="Live at Milton Keynes")]) is None
     assert _match(upload, "Queen", [_cand("Bohemian Rhapsody", "Queen", "wb", album="Live at Wembley Stadium")]) == "wb"
+    assert _match(upload, "Queen", [_cand("Bohemian Rhapsody", "Queen", "wb", album="Live @ Wembley")]) == "wb"
+    assert _match("Bohemian Rhapsody (Live @ Wembley)", "Queen",
+                  [_cand("Bohemian Rhapsody", "Queen", "wb", album="Live at Wembley")]) == "wb"
     assert _match(upload, "Queen", [_cand("Bohemian Rhapsody", "Queen", "st", album="A Night at the Opera")]) == "st"
 
 
@@ -554,6 +570,7 @@ def test_artist_side_of_a_dash_title_is_never_the_song():
     """On the band's own channel, "Black Sabbath - Paranoid" is "Paranoid"."""
     self_titled = _cand("Black Sabbath", "Black Sabbath", "self")
     assert _match("Black Sabbath - Paranoid", "Black Sabbath", [self_titled]) is None
+    assert _match("Black Sabbath - Paranoid", "Black Sabbath", [_cand("Black Sabbath", "Paranoid")]) is None
     assert _match("Black Sabbath - Paranoid", "Black Sabbath", [self_titled, _cand("Paranoid", "Black Sabbath", "p")]) == "p"
     assert _match("Paranoid - Black Sabbath", "Black Sabbath", [_cand("Paranoid", "Black Sabbath", "p")]) == "p"
 

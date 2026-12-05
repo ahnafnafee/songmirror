@@ -632,7 +632,7 @@ def test_rejection_wins_merge(tmp_path):
     assert load_cache(path)["original"]["track2|artist"]["rejected"] is True
 
 
-def test_version_bump_drops_originals_keeps_rejections(tmp_path):
+def test_version_bump_keeps_original_hits_and_rejections(tmp_path):
     path = tmp_path / "cache.json"
     path.write_text(
         json.dumps(
@@ -652,9 +652,15 @@ def test_version_bump_drops_originals_keeps_rejections(tmp_path):
     )
     cache = load_cache(path)
     assert cache["dirty"] is True
-    assert cache["original"] == {
+    expected = {
+        "hit|artist": {"id": "111", "checked": "2026-12-01", "rejected": False},
         "rej|artist": {"id": None, "checked": "2026-12-01", "rejected": True},
     }
+    assert cache["original"] == expected
+    save_cache(path, cache)
+    reloaded = load_cache(path)
+    assert reloaded["dirty"] is False
+    assert reloaded["original"] == expected
 
 
 def test_originals_are_not_inherited_from_siblings(tmp_path):

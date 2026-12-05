@@ -6,12 +6,13 @@ import datetime
 
 import pytest
 
-from songmirror.engine import archive
+from songmirror.engine import archive, resolve_cache
 from songmirror.engine.resolve_cache import (
     load_cache,
     original_lookup,
     reject_original,
     remember_original,
+    save_cache,
 )
 from songmirror.engine.targets.base import (
     MirrorTarget,
@@ -241,15 +242,20 @@ def test_original_already_in_playlist_is_not_added_twice(tmp_path):
     assert len(target.tracks) == 1
 
 
-def test_switching_off_keeps_existing_originals(tmp_path):
+@pytest.mark.parametrize("version_bump", [False, True])
+def test_switching_off_keeps_existing_originals(tmp_path, monkeypatch, version_bump):
     target = FakeOriginalTarget(catalog={"orig-1": _cat_track("orig-1", "Bad Karma", "Axel Thesleff")})
-    cache = load_cache(tmp_path / "cache.json")
+    path = tmp_path / "cache.json"
+    cache = load_cache(path)
     source = [_src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")]
 
     pass1 = _run_pair(tmp_path, target, source, cache, match_originals=True)
     assert pass1["added"] == 1
+    save_cache(path, cache)
+    if version_bump:
+        monkeypatch.setattr(resolve_cache, "MATCHING_CACHE_VERSION", resolve_cache.MATCHING_CACHE_VERSION + 1)
 
-    pass2 = _run_pair(tmp_path, target, source, cache, match_originals=False)
+    pass2 = _run_pair(tmp_path, target, source, load_cache(path), match_originals=False)
     assert pass2["added"] == 0
     assert pass2["removed"] == 0
     assert pass2["missing"] == 0

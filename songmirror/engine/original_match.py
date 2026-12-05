@@ -39,6 +39,8 @@ STRONG_START = re.compile(
     r"^(?:slowed|sped\s*up|speed\s*up|nightcore|reverb(?:ed)?|8d|bass\s*boost(?:ed)?)\b",
     re.I,
 )
+# Explicit version labels that can follow a name, as in "(Illenium Remix)".
+NAMED_VERSION = re.compile(r"\b(?:remix(?:ed)?|rmx|cover)\s*$", re.I)
 BRACKETS = re.compile(r"[\(\[\{]([^\)\]\}]*)[\)\]\}]")
 FEAT = re.compile(r"\s+(?:ft\.?|feat\.?|featuring)\s+.*$", re.I)
 FEAT_IN = re.compile(r"^\s*(?:ft\.?|feat\.?|featuring|with)\b", re.I)
@@ -67,16 +69,21 @@ PLAIN_VERSION = re.compile(
 
 # Credit lists ("BEGE & Reynmen", "Kleo x Segah ft. Motive") split on these. Not on
 # "and" / "ve": they belong to band names ("Mor ve Ötesi").
+FEATURE_CREDIT = r"\b(?:(?:feat|ft)\b\.?|featuring\b)"
 ARTIST_SPLIT = re.compile(
-    r"\s+-\s+|\s*(?:,|&|\+|/|;|\bfeat\.?|\bft\.?|\bfeaturing\b|\s+x\s+|\bwith\b|\bvs\.?)\s*",
+    rf"\s+-\s+|\s*(?:,|&|\+|/|;|{FEATURE_CREDIT}|\s+x\s+|\bwith\b|\bvs\b\.?)\s*",
     re.I,
 )
 # The source channel artist is one name ("Earth, Wind & Fire", "Simon & Garfunkel"):
 # split only on feat./with.
-YT_ARTIST_SPLIT = re.compile(r"\s*(?:\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b)\s*", re.I)
+YT_ARTIST_SPLIT = re.compile(rf"\s*(?:{FEATURE_CREDIT}|\bwith\b)\s*", re.I)
 
-# Instrumental / karaoke uploads only match the same artist's instrumental, never vocal.
-INSTR_TAG = re.compile(r"\b(?:instrumental|enstr[uü]mantal|karaoke|backing\s*track|beat)\b", re.I)
+# Instrumental and karaoke labels describe distinct recording kinds.
+INSTR_TAG = re.compile(
+    r"\b(?:(?P<instrumental>instrumental|enstr[uü]mantal)|(?P<karaoke>karaoke)|"
+    r"(?P<backing_track>backing\s*track)|(?P<beat>beat))\b",
+    re.I,
+)
 GENERIC = {
     "the",
     "dj",
@@ -106,8 +113,10 @@ FAKE_ARTIST = re.compile(
     r"instrumental|enstr[uü]mantal|music\s*box|ensemble|all\s*stars|players)\b",
     re.I,
 )
+LIVE_VENUE = r"(?:(?:at|in|from)\b|@)"
+LIVE_AT_SIGN = re.compile(r"\blive\s+@\s*", re.I)
 LIVE_ALBUM = re.compile(
-    r"\b(?:unplugged|live\s+(?:at|in|from|@)|en\s+vivo|canl[iı]|karaoke|tribute|"
+    rf"\blive\s+{LIVE_VENUE}|\b(?:unplugged|en\s+vivo|canl[iı]|karaoke|tribute|"
     r"in\s+concert|sessions?|konser\w*)\b"
     # An album called just "Live", or one marked "(Live)" / "- Live". Not a
     # leading "Live" alone: "Live Through This" is a studio album.
@@ -136,7 +145,7 @@ class OriginalQuery:
 
     query: str
     checks: tuple[tuple[str, str, str, bool], ...]
-    need: re.Pattern[str] | None = None
+    need: frozenset[str] = frozenset()
 
 
 def ok_tag(tag: str) -> bool:
@@ -147,7 +156,7 @@ def ok_tag(tag: str) -> bool:
 def norm(text: str) -> str:
     """Normalize text for exact original-song comparison."""
     s = re.sub(r"[\'’`´]", "", str(text or "")).replace("ı", "i").replace("İ", "i")
-    s = unicodedata.normalize("NFKD", s)
+    s = unicodedata.normalize("NFKD", LIVE_AT_SIGN.sub("live at ", s))
     s = "".join(c for c in s if not unicodedata.combining(c)).casefold()
     s = re.sub(r"[^\w\s]", " ", s)
     return " ".join(s.split())
@@ -163,15 +172,14 @@ def parse_title(title: str) -> tuple[str, str, str]:
     tags: list[str] = []
 
     def drop_bracket(m: re.Match[str]) -> str:
-        inner = m.group(1)
-        last = re.findall(r"[^\W\d_]+", inner)
+        inner = m.group(1).strip()
         if (
             FEAT_IN.search(inner)
-            or not inner.strip()
-            or (ONLY_VER.match(inner.strip()) and VER_RE.search(inner))
-            or (last and VER_RE.fullmatch(last[-1]))
-            or STRONG_START.match(inner.strip())
-            or re.match(r"\s*(?:live|canl[iı])\s+(?:at|in|from|@)\b", inner, re.I)
+            or not inner
+            or (ONLY_VER.fullmatch(inner) and VER_RE.search(inner))
+            or NAMED_VERSION.search(inner)
+            or STRONG_START.match(inner)
+            or re.match(rf"(?:live|canl[iı])\s+{LIVE_VENUE}", inner, re.I)
         ):
             tags.append(inner)
             return " "
@@ -316,10 +324,13 @@ def _candidate_artist(candidate: dict) -> str:
     return ""
 
 
-def _instrumental_tag(tag: str) -> bool:
-    """An instrumental-type suffix with nothing else in it but plain version
-    words ("Instrumental", "Instrumental Version"), never "Live Instrumental"."""
-    if not INSTR_TAG.search(tag):
+def _instrumental_kinds(tag: str) -> frozenset[str]:
+    return frozenset(m.lastgroup for m in INSTR_TAG.finditer(tag))
+
+
+def _instrumental_tag(tag: str, need: frozenset[str]) -> bool:
+    """Match the requested recording kind with only plain version words."""
+    if not need or _instrumental_kinds(tag) != need:
         return False
     rest = re.sub(r"\b(?:version|ver)\b\.?", " ", INSTR_TAG.sub(" ", tag), flags=re.I)
     rest = re.sub(r"[\s\-–—:/+&,]+", " ", rest).strip()
@@ -341,16 +352,17 @@ def pick_original(
     *,
     yt_name: str = "",
     credit: bool = False,
-    need: re.Pattern[str] | None = None,
+    need: frozenset[str] = frozenset(),
 ) -> dict | None:
     """Pick the best plain-original candidate matching ``(core/full, artist)``."""
     own = yt_tags(yt_name) if yt_name else set()
     tiers: dict[tuple[int, int, int], dict] = {}
     for c in candidates or ():
         c_core, c_kept, tags = cand_parse(c.get("name", ""))
-        if need and not any(_instrumental_tag(t) for t in tags):
+        instrumental_tags = {t for t in tags if _instrumental_tag(t, need)}
+        if need and not instrumental_tags:
             continue
-        if not all(ok_tag(t) or norm(t) in own or (need and _instrumental_tag(t)) for t in tags):
+        if not all(ok_tag(t) or norm(t) in own or t in instrumental_tags for t in tags):
             continue
         c_artist = _candidate_artist(c)
         if not same_artist(artist, c_artist, credit=credit):
@@ -377,31 +389,32 @@ def original_queries(name: str, artist: str) -> list[OriginalQuery]:
     core, full, tags = parse_title(name)
     if not core:
         return []
-    need = INSTR_TAG if INSTR_TAG.search(tags) else None
+    need = _instrumental_kinds(tags)
     artist_str = str(artist or "").strip()
 
-    splits = [(core, full)]
+    splits = []
     if " - " in core:
         a, _, t = core.partition(" - ")
         fa, _, ft = full.partition(" - ")
-        splits += [(t.strip(), ft.strip() or t.strip()), (a.strip(), fa.strip() or a.strip())]
-    # The side of "A - B" that names the channel's own artist is not the title:
-    # "Black Sabbath - Paranoid" on Black Sabbath's channel is never the song
-    # "Black Sabbath".
-    first_checks = [(t, tf) for t, tf in splits
-                    if not (artist_str and t != core and _names_artist(t, artist_str))]
+        splits = [(t, ft or t, a, True), (a, fa or a, t, False)]
+    # Only use the channel artist for a shortened title if the other side
+    # names that artist. Otherwise a split needs a matching catalog credit.
+    credited_splits = [split for split in splits if _names_artist(split[2], artist_str)]
+    first_checks = [(core, full, artist_str, False)] + [
+        (title, full_title, artist_str, False) for title, full_title, _, _ in credited_splits
+    ]
 
     plan: list[OriginalQuery] = []
     if artist_str:
         plan.append(
             OriginalQuery(
                 query=f"{core} {artist_str}",
-                checks=tuple((t, tf, artist_str, False) for t, tf in first_checks),
+                checks=tuple(first_checks),
                 need=need,
             )
         )
 
-    if " - " not in core:
+    if not splits:
         if artist_str:
             plan.append(
                 OriginalQuery(
@@ -412,10 +425,9 @@ def original_queries(name: str, artist: str) -> list[OriginalQuery]:
             )
         return plan
 
-    (t, tf), (a, fa) = splits[1], splits[2]
-    for st, stf, sa, title_only in ((t, tf, a, True), (a, fa, t, False)):
-        if not st or not sa:
-            continue
+    # When one side names the channel artist, do not search the reversed
+    # interpretation. On a fan channel, the catalog can confirm an embedded credit.
+    for st, stf, sa, title_only in credited_splits or splits:
         plan.append(
             OriginalQuery(
                 query=f"{st} {sa}",
