@@ -56,8 +56,11 @@ def original_lookup(cache, key, today=None):
     if target_id:
         return "hit", target_id
     checked = _parse_date(entry.get("checked"))
+    retry_days = entry.get("retry_days")
+    if isinstance(retry_days, bool) or not isinstance(retry_days, int) or not 1 <= retry_days <= ORIGINAL_RETRY_DAYS:
+        retry_days = ORIGINAL_RETRY_DAYS
     # A date in the future (clock change, hand edit) never postpones the retry.
-    if checked is not None and 0 <= (_to_date(today) - checked).days < ORIGINAL_RETRY_DAYS:
+    if checked is not None and 0 <= (_to_date(today) - checked).days < retry_days:
         return "fresh-miss", None
     return "search", None
 
@@ -87,14 +90,21 @@ def _original_wins(after, current):
     return bool(original_id(after)) or not original_id(current)
 
 
-def remember_original(cache, key, target_id, today=None):
-    """Store an original-song hit or miss and mark the cache dirty."""
+def remember_original(cache, key, target_id, today=None, *, retry_days=None):
+    """Store an original-song hit or miss and mark the cache dirty.
+
+    ``retry_days`` shortens the wait before a miss is searched again (a search
+    that returned nothing at all may have been a failed read).
+    """
     original = cache.setdefault("original", {})
-    original[key] = {
+    entry = {
         "id": str(target_id) if target_id else None,
         "checked": _iso_date(today),
         "rejected": False,
     }
+    if retry_days and not target_id:
+        entry["retry_days"] = int(retry_days)
+    original[key] = entry
     cache["dirty"] = True
 
 
@@ -352,7 +362,10 @@ def save_cache(cache_file, cache, *, manual_keys=()):
             elif (key in merged["manual"] and merged["search"].get(key)
                   and not (isinstance(after, dict) and after.get("rejected") is True)):
                 continue  # a hand-set match saved meanwhile outranks this original
-            elif current is _MISSING or _original_wins(after, current):
+            elif (current is _MISSING or current == local_before_original.get(key, _MISSING)
+                  or _original_wins(after, current)):
+                # Unchanged on disk since this cache loaded: this edit stands (a
+                # same-day refusal must replace the hit). Otherwise rank them.
                 merged["original"][key] = after
 
         payload = {

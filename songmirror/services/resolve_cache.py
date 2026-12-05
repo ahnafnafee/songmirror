@@ -40,6 +40,17 @@ def _original_hits(cache):
     return out
 
 
+def _original_only_misses(cache):
+    """Keys whose only record is a non-rejected original miss (no ``search``
+    entry, as after a throttled exact search). They list as "no match" rows."""
+    search = cache.get("search") or {}
+    return {
+        key for key, entry in (cache.get("original") or {}).items()
+        if key not in search and isinstance(entry, dict)
+        and entry.get("rejected") is not True and not original_id(entry)
+    }
+
+
 class ResolveCacheError(RuntimeError):
     """A resolve-cache request that cannot be served, with user-facing copy."""
 
@@ -121,7 +132,7 @@ class ResolveCacheStore:
             if not os.path.exists(path) and not cache["search"] and not cache["isrc"] and not original_hits:
                 continue
             search = cache["search"]
-            all_keys = search.keys() | original_hits.keys()
+            all_keys = search.keys() | original_hits.keys() | _original_only_misses(cache)
             row = {
                 "id": provider_id,
                 "name": (
@@ -154,7 +165,7 @@ class ResolveCacheStore:
         original_hits = _original_hits(cache)
         needle = str(query or "").strip().casefold()
         rows = []
-        for key in cache["search"].keys() | original_hits.keys():
+        for key in cache["search"].keys() | original_hits.keys() | _original_only_misses(cache):
             search_id = cache["search"].get(key)
             manual = key in cache["manual"] and key in cache["search"]
             original = key in original_hits
@@ -207,7 +218,7 @@ class ResolveCacheStore:
         """Point a key at a catalog id by hand, and record that a person chose it."""
         self._guard()
         path, cache = self._load(provider_id)
-        if key not in cache["search"] and key not in _original_hits(cache):
+        if key not in cache["search"] and key not in _original_hits(cache) and key not in _original_only_misses(cache):
             raise ResolveCacheError("That mapping is no longer in the cache. Refresh the list.")
         provider = self._provider(provider_id)
         cls = target_class(provider)
@@ -246,6 +257,14 @@ class ResolveCacheStore:
         path, cache = self._load(provider_id)
         if key in _original_hits(cache):
             reject_original(cache, key)
+            # Keep the key listed, as "no match", so clearing no-match entries
+            # can still send it back to an exact search.
+            cache["search"].setdefault(key, None)
+            save_cache(path, cache)
+            return {"ok": True}
+        if key in _original_only_misses(cache):
+            del cache["original"][key]  # searched again on the next pass
+            cache["dirty"] = True
             save_cache(path, cache)
             return {"ok": True}
         if key not in cache["search"]:
