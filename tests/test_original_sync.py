@@ -540,3 +540,58 @@ def test_original_never_flows_back_to_authority(tmp_path):
     assert yt.added_ids == []
     assert spotify.added_ids == []
 
+
+def test_reconcile_two_uploads_mapping_to_same_original_stay_stable(tmp_path):
+    slow_track = _src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")
+    sped_track = _src_track("yt-2", "Axel Thesleff - Bad Karma (sped up)", "AnotherFan")
+    yt = FakeReconcilePeer("ytmusic", initial_tracks=[slow_track, sped_track])
+    spotify = FakeReconcilePeer(
+        "spotify",
+        initial_tracks=[
+            {
+                "id": "sp-slow",
+                "name": "Axel Thesleff - Bad Karma (slowed + reverb)",
+                "artists": ["FanChannel"],
+                "artist": "FanChannel",
+                "duration_ms": 260_000,
+            },
+            {
+                "id": "sp-sped",
+                "name": "Axel Thesleff - Bad Karma (sped up)",
+                "artists": ["AnotherFan"],
+                "artist": "AnotherFan",
+                "duration_ms": 170_000,
+            },
+        ],
+    )
+    apple = FakeReconcilePeer(
+        "apple",
+        catalog={"ap-orig": _cat_track("ap-orig", "Bad Karma", "Axel Thesleff", duration_ms=200_000)},
+    )
+    peers = [yt, spotify, apple]
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in peers}
+
+    pass1 = _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"], match_originals=True)
+    assert pass1["added"] == 1
+    assert pass1["originals"] == 1
+    assert pass1["originals_covered"] == 1
+    assert [t["id"] for t in apple.tracks] == ["ap-orig"]
+
+    pass2 = _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"], match_originals=True)
+    assert pass2["added"] == 0
+    assert pass2["removed"] == 0
+    assert pass2["deferred"] == 0
+    assert pass2["held"] == 0
+    assert pass2["originals_covered"] == 1
+    assert [t["id"] for t in apple.tracks] == ["ap-orig"]
+
+
+def test_fmt_counts_includes_originals_only_when_nonzero():
+    from songmirror.engine.logs import fmt_counts
+
+    plain = fmt_counts(2, 0, missing=1, originals=0)
+    assert "originals" not in plain
+    with_orig = fmt_counts(2, 0, missing=1, originals=2)
+    assert "2 originals" in with_orig
+    assert "1 missing" in with_orig
+

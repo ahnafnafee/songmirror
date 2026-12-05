@@ -884,7 +884,7 @@ def _enrich_hard_isrcs(songs, source_key, source_tracks):
 def _search_cache_key(target, track):
     key_fn = getattr(target, "search_cache_key", None)
     name = track.get("name", "")
-    artists = track.get("artists") or []
+    artists = track.get("artists") or ([track["artist"]] if track.get("artist") else [])
     if key_fn is not None:
         return key_fn(name, artists)
     return track_key(name, " ".join(artists))
@@ -2412,6 +2412,7 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
         protected_remove_ids = set()   # current entries that explicitly satisfy a desired add
         add_blockers = set()
         originals_covered = 0
+        claimed_original_tids = set()
 
         # ADD: resolve each missing canonical id to this provider's track id.
         add_items = sorted(
@@ -2502,14 +2503,20 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                             if orig_tid in originally_present or match_originals:
                                 tid, method = orig_tid, "original"
                         elif match_originals and orig_state == "search":
-                            orig_tid = _original_for(
-                                p, norm, cache, pass_date,
-                                membership_only=membership_only,
-                                label=f"{norm['name']} - {norm['artist']}",
-                                tag=p.tag,
+                            is_unusable = (
+                                norm.get("unavailable")
+                                or (norm.get("_raw") or {}).get("unavailable")
+                                or not str(norm.get("name") or "").strip()
                             )
-                            if orig_tid:
-                                tid, method = orig_tid, "original"
+                            if not is_unusable:
+                                orig_tid = _original_for(
+                                    p, norm, cache, pass_date,
+                                    membership_only=membership_only,
+                                    label=f"{norm['name']} - {norm['artist']}",
+                                    tag=p.tag,
+                                )
+                                if orig_tid:
+                                    tid, method = orig_tid, "original"
             except TargetAuthError as e:
                 record_mirror_auth_failure(p, e)
                 break
@@ -2542,9 +2549,10 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                 current_cids = present_cids_by_tid[p.source].get(tid, set())
                 protected_remove_ids |= current_cids
                 if method == "original":
-                    if any(current_cid in desired for current_cid in current_cids):
+                    if any(current_cid in desired for current_cid in current_cids) or tid in claimed_original_tids:
                         originals_covered += 1
                     else:
+                        claimed_original_tids.add(tid)
                         current_candidates_by_cid[cid] = [
                             (
                                 tid,
