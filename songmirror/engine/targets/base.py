@@ -9,11 +9,14 @@ resolve, cross-provider identity, ordering, safety rails, logging, and stats
 all live here once.
 """
 
+import datetime
 import time
 from collections import Counter
 from dataclasses import dataclass
 
 from .. import archive
+from ..original_match import find_original
+from ..resolve_cache import original_lookup, remember_original
 from ..track_references import normalize_track_reference
 from ..logs import (
     fmt_counts, fmt_secs, log_add, log_hold, log_miss, log_note, log_protected,
@@ -652,7 +655,7 @@ def _track_match_keys(track):
 
 
 def _ordered_current_matches(source_tracks, target_tracks, expected_by_source, target_id_of,
-                             *, source_identity=None):
+                             *, source_identity=None, trusted=frozenset()):
     """Match each ordered source row to the physical destination entry satisfying it.
 
     This deliberately uses the same hard-id/exact-key evidence as ``compute_diff``.
@@ -682,7 +685,8 @@ def _ordered_current_matches(source_tracks, target_tracks, expected_by_source, t
             candidates.extend(by_key.get(key, ()))
         position = next((candidate for candidate in sorted(set(candidates))
                          if candidate in unused
-                         and recording_metadata_compatible(source_track, target_tracks[candidate])), None)
+                         and ((identity, str(target_id_of(target_tracks[candidate]))) in trusted
+                              or recording_metadata_compatible(source_track, target_tracks[candidate]))), None)
         if position is None:
             continue
         unused.remove(position)
@@ -877,10 +881,50 @@ def _enrich_hard_isrcs(songs, source_key, source_tracks):
     return enriched
 
 
+def _search_cache_key(target, track):
+    key_fn = getattr(target, "search_cache_key", None)
+    name = track.get("name", "")
+    artists = track.get("artists") or []
+    if key_fn is not None:
+        return key_fn(name, artists)
+    return track_key(name, " ".join(artists))
+
+
+def _original_for(target, track, cache, today, *, membership_only=None, label="", tag=None):
+    """Look up or search the plain original song for an unmatched track.
+
+    Propagates TargetAuthError and TargetTransientError so callers defer in
+    order without caching. Never stores membership-only ids.
+    """
+    if cache is None:
+        return None
+    key = _search_cache_key(target, track)
+    state, cached_tid = original_lookup(cache, key, today)
+    if state == "hit":
+        if cached_tid and membership_only and membership_only(cached_tid):
+            return None
+        return cached_tid
+    if state != "search":
+        return None
+    try:
+        tid = find_original(target, track)
+    except (TargetAuthError, TargetTransientError):
+        raise
+    except NotImplementedError:
+        return None
+    except Exception as exc:
+        log_warn(f"original fallback failed: {label or track.get('name', '')}: {exc!r}", tag=tag)
+        return None
+    if tid and membership_only and membership_only(tid):
+        return None
+    remember_original(cache, key, tid, today)
+    return tid
+
+
 def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, execute, max_removals,
                 max_adds, drain_removals=False, match_originals=False, should_continue=None,
                 source_key="spotify", source_provider=None, source_name="Spotify", name=None,
-                allow_empty_source=False, catalog_peers=None, check_key=None):
+                allow_empty_source=False, catalog_peers=None, check_key=None, today=None):
     """Reconcile one source→target playlist pair. Returns a stats dict; `clean`
     is True when everything applied with no guard tripped.
 
@@ -932,8 +976,23 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     # entry of a delisted release); fakes and older adapters fall back.
     member_id = getattr(target, "membership_id", None) or target.track_id
     membership_only = getattr(target, "is_membership_only_id", None) or (lambda _target_id: False)
+    pass_date = today or datetime.date.today()
+    trusted = set()
+    if cache is not None:
+        manual_keys = cache.get("manual") or ()
+        for track in sp_tracks:
+            track_id = track.get("id")
+            if not track_id:
+                continue
+            key = _search_cache_key(target, track)
+            if key in manual_keys:
+                continue
+            state, orig_tid = original_lookup(cache, key, pass_date)
+            if state == "hit" and orig_tid and not membership_only(orig_tid):
+                expected_by_source.setdefault(track_id, set()).add(orig_tid)
+                trusted.add((track_id, str(orig_tid)))
     to_add, to_remove = compute_diff(
-        sp_tracks, tgt_tracks, expected_by_source, member_id
+        sp_tracks, tgt_tracks, expected_by_source, member_id, trusted=trusted
     )
     if to_add:
         log_note(f"resolving {len(to_add)} new track(s) on {target.name}...", tag=tag)
@@ -946,6 +1005,7 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     present = set(entries_by_id)
     additions, not_found, new_links, methods, disputed = [], [], {}, {}, []
     rejected_link_ids = set()
+    originals_covered = 0
     stopped_early = False
     deferred = 0
     for i, track in enumerate(to_add, 1):
@@ -989,6 +1049,13 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
                     tid, method = target.resolve(track, cache)
                     if tid and membership_only(tid) and str(tid) not in present:
                         tid, method = None, None
+                    if not tid and match_originals and track.get("id"):
+                        orig_tid = _original_for(
+                            target, track, cache, pass_date,
+                            membership_only=membership_only, label=label, tag=tag,
+                        )
+                        if orig_tid:
+                            tid, method = orig_tid, "original"
         except TargetAuthError:
             raise
         except TargetTransientError as e:
@@ -1013,7 +1080,8 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
             not_found.append(track)
             continue
         existing = entries_by_id.get(str(tid), [])
-        if existing and not any(recording_metadata_compatible(track, entry) for entry in existing):
+        is_trusted = method == "original" or (track.get("id"), str(tid)) in trusted
+        if existing and not is_trusted and not any(recording_metadata_compatible(track, entry) for entry in existing):
             # The matched entry's own metadata (a length over the tolerance, say)
             # rules out this source track, so the diff below would remove it while
             # "already present" skipped the add: a remove-and-re-add loop. The
@@ -1021,7 +1089,20 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
             not_found.append(track)
             disputed.extend((entry, track) for entry in existing)
             continue
-        if track.get("id"):
+        if method == "original":
+            tid_str = str(tid)
+            expected_elsewhere = any(
+                tid_str in {str(x) for x in ids}
+                for sid, ids in expected_by_source.items()
+                if sid != track.get("id")
+            )
+            if track.get("id"):
+                expected_by_source.setdefault(track["id"], set()).add(tid)
+                trusted.add((track["id"], tid_str))
+            if expected_elsewhere or tid_str in present:
+                originals_covered += 1
+                continue
+        elif track.get("id"):
             if not membership_only(tid):
                 new_links[track["id"]] = tid
             # A resolver can prove that a source row is already present under a
@@ -1045,11 +1126,11 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     # this pass an existing metadata-drifted row could still be removed after
     # its identity had just been proven above.
     _unused_additions, to_remove = compute_diff(
-        sp_tracks, tgt_tracks, expected_by_source, member_id
+        sp_tracks, tgt_tracks, expected_by_source, member_id, trusted=trusted
     )
     ordered_source = tracks_oldest_first(sp_tracks)
     current_by_source = _ordered_current_matches(
-        ordered_source, tgt_tracks, expected_by_source, member_id
+        ordered_source, tgt_tracks, expected_by_source, member_id, trusted=trusted
     )
     favorite_check = getattr(target, "is_favorite_tracks_resource", None)
     is_favorite_resource = (
@@ -1257,8 +1338,12 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
         removed_refs = {str(target.track_id(track)) for track in executed_removals}
         archive.set_catalog_checks(songs, check_key, target.source, {
             ref: offered for ref, offered in catalog_checks.items() if ref not in removed_refs})
+    originals_added = methods.get("original", 0)
     via = ", ".join(f"{n} {m}" for m, n in sorted(methods.items(), key=lambda kv: -kv[1]))
-    counts = fmt_counts(len(additions), len(executed_removals), len(not_found), len(held), deferred)
+    counts = fmt_counts(
+        len(additions), len(executed_removals), len(not_found), len(held), deferred,
+        originals=originals_added,
+    )
     log_summary(
         f"{name}: {counts}  {paint('in ' + fmt_secs(time.monotonic() - started), 'grey')}"
         + (paint(f"  via {via}", "grey") if via else ""),
@@ -1288,6 +1373,7 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     return {
         "clean": execute and not guard, "added": len(additions), "removed": len(executed_removals),
         "missing": len(not_found), "held": len(held), "deferred": deferred,
+        "originals": originals_added, "originals_covered": originals_covered,
         "uncertain_matches": len(uncertain_matches),
         "chronology_replayed": chronology_replayed,
         "removals_skipped": removals_skipped, "held_removals": held_back,
