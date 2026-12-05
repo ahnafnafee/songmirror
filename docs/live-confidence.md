@@ -28,6 +28,7 @@ Each provider runs in its own process, up to `--jobs` at a time, with its own sc
 |---|---|
 | One-way | The seed clone reaches a new mirror playlist. A steady-state pass writes nothing. A deletion the source still offers reaches the mirror. A simulated delisting stays on the mirror and is reported. The saved catalog answer is reused without searching again. |
 | Catalog | The provider's own catalog check finds every song on its playlist, both with its own metadata and with the seed provider's. A miss here means a user deletion on that provider would be kept as a delisting. |
+| Pairing | A one-way pairing selects its source playlist by ID through the job's own selection, even when another seed playlist has the same name, and writes only to the paired mirror. No playlist is created under the pairing name, a steady-state pass writes nothing, and a filter on the pairing name still selects a source playlist with a different name. |
 | N-way | The provider and the seed provider pair up. A deletion on either side waits for its second read, then propagates and never comes back. The final pass is stable. |
 | Merge | Two providers feed a seed-provider destination. A song removed from every source leaves it. A song one source delisted stays and names that source. The saved answer is reused. |
 | Cleanup | Each worker deletes its temporary playlists and lists the provider again to verify them. A final sweep then lists every provider for this run's playlists, deletes any it finds, and verifies none remain. |

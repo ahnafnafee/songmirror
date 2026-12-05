@@ -395,6 +395,77 @@ def test_permission_probe_errors_stop_instead_of_becoming_read_only(monkeypatch,
     assert server.writes == []
 
 
+@pytest.mark.parametrize("status", [400, 404])
+def test_a_playlist_deleted_during_browse_is_skipped_but_a_missing_endpoint_still_fails(monkeypatch, status):
+    server = FakeJellyfin([], {"gone": {"Name": "Old", "children": []}, "kept": {"Name": "Mix", "children": []}})
+    real = server.handle
+
+    def delete_during_probe(method, url, **kwargs):
+        if method == "post" and "/Playlists/gone/" in url:
+            server.playlists.pop("gone", None)
+            return response(url, status=status)
+        return real(method, url, **kwargs)
+
+    server.handle = delete_during_probe
+    server.install(monkeypatch)
+    assert [row["id"] for row in JellyfinTarget(CONFIG).browse_playlists()] == ["kept"]
+
+    server.handle = lambda method, url, **kwargs: (
+        response(url, status=404) if method == "post" else real(method, url, **kwargs)
+    )
+    with pytest.raises(RuntimeError, match="could not find"):
+        JellyfinTarget(CONFIG).browse_playlists()
+    assert server.writes == []
+
+
+def test_a_deletion_during_browse_does_not_drop_playlists_on_later_pages(monkeypatch):
+    server = FakeJellyfin([], {name: {"Name": name.title(), "children": []} for name in ("gone", "kept", "tail")},
+                          page_size=2)
+    real = server.handle
+
+    def delete_during_probe(method, url, **kwargs):
+        if method == "post" and "/Playlists/gone/" in url:
+            server.playlists.pop("gone", None)
+            return response(url, status=404)
+        return real(method, url, **kwargs)
+
+    server.handle = delete_during_probe
+    server.install(monkeypatch)
+    assert sorted(row["id"] for row in JellyfinTarget(CONFIG).browse_playlists()) == ["kept", "tail"]
+
+
+def test_browse_fails_when_deletion_is_unconfirmed_or_the_library_keeps_changing(monkeypatch):
+    server = FakeJellyfin([], {"gone": {"Name": "Old", "children": []}, "kept": {"Name": "Mix", "children": []}})
+    real = server.handle
+
+    def unconfirmed(method, url, **kwargs):
+        if method == "post" and "/Playlists/gone/" in url:
+            return response(url, status=404)
+        if method == "get" and (kwargs.get("params") or {}).get("ids") == "gone":
+            return response(url, {})
+        return real(method, url, **kwargs)
+
+    server.handle = unconfirmed
+    server.install(monkeypatch)
+    with pytest.raises(RuntimeError, match="could not find"):
+        JellyfinTarget(CONFIG).browse_playlists()
+
+    def churn(method, url, **kwargs):
+        if method == "get" and not (kwargs.get("params") or {}).get("ids"):
+            server.playlists.setdefault("gone", {"Name": "Old", "children": []})
+        if method == "post" and "/Playlists/gone/" in url:
+            server.playlists.pop("gone", None)
+            return response(url, status=404)
+        return real(method, url, **kwargs)
+
+    server.handle = churn
+    # One page cannot shift, so the vanished playlist is skipped without a restart.
+    assert [row["id"] for row in JellyfinTarget(CONFIG).browse_playlists()] == ["kept"]
+    server.playlists["tail"] = {"Name": "Tail", "children": []}
+    with pytest.raises(RuntimeError, match="kept changing"):
+        JellyfinTarget(CONFIG).browse_playlists()
+
+
 def test_stale_positions_and_incomplete_reads_fail_before_any_write(monkeypatch):
     server = FakeJellyfin([song("a", "Alpha"), song("b", "Beta")], {"p": {"Name": "Mix", "children": ["a", "b"]}})
     server.install(monkeypatch)

@@ -266,6 +266,8 @@ Every pass, for each selected playlist name that exists on the source:
 
 The default source of truth is Spotify, but **one-way mode is provider-agnostic** — any connected playlist peer can be the source instead.
 
+To mirror one specific playlist to another, whatever their names, save a **One-way** pairing under **Playlists → Pairings**: choose the source account and its playlist, then the destination playlist. Every one-way job with that source and destination uses the pairing instead of name matching. The job finds both playlists by their saved IDs, so renaming either one, or keeping another playlist with the same name, does not break the link. When you filter the job by playlist name, enter the pairing name or the source playlist's current name.
+
 <a id="matching"></a>
 
 ### Matching
