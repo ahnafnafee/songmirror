@@ -1116,6 +1116,35 @@ def test_run_exclusive_queues_behind_sync(monkeypatch, tmp_path):
     assert order == ["sync-start", "sync-end", "transfer"]  # the transfer waited for the sync
 
 
+def test_cancelled_run_exclusive_holds_the_engine_until_its_worker_ends(tmp_path):
+    import threading
+
+    order = []
+    release = threading.Event()
+
+    def worker():
+        order.append("worker-start")
+        release.wait(5)
+        order.append("worker-end")
+
+    async def scenario():
+        sync = SyncService(SettingsStore(dir=tmp_path), EventBus(), None)
+        task = asyncio.create_task(sync.run_exclusive(worker))
+        while "worker-start" not in order:
+            await asyncio.sleep(0.01)
+        task.cancel()
+        follower = asyncio.create_task(sync.run_exclusive(lambda: order.append("next")))
+        await asyncio.sleep(0.1)
+        assert "next" not in order, "a cancelled request must not release the slot early"
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await follower
+
+    asyncio.run(scenario())
+    assert order == ["worker-start", "worker-end", "next"]
+
+
 @pytest.mark.parametrize("stop_queued", [False, True])
 def test_transfer_stays_queued_without_provider_work_until_engine_is_available(monkeypatch, tmp_path, stop_queued):
     async def scenario():

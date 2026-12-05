@@ -346,7 +346,7 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
               size="sm"
               icon={<LuRefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden="true" />}
               onClick={() => void refresh()}
-              disabled={refreshing}
+              disabled={refreshing || clearing}
             >
               {t("Refresh")}
             </Button>
