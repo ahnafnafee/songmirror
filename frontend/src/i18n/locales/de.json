@@ -1429,11 +1429,13 @@
   "Removed {{count, number}} track from this playlist._other": "{{count, number}} Titel aus dieser Playlist entfernt.",
   "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{restored, number}} von {{count, number}} Titeln wiederhergestellt. {{accountName}} hat den Rest abgelehnt, etwa Duplikate oder nicht mehr verfügbare Titel.",
   "About original-song mappings": "Über Originalsong-Zuordnungen",
-  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "Für Fan-Uploads, verlangsamte oder beschleunigte Bearbeitungen und Cover, die dieser Dienst nicht hat, fügt SongMirror stattdessen den Originalsong desselben Künstlers hinzu. Es zählen nur exakt gleiche Titel und derselbe Künstler; im Zweifel bleibt der Song fehlend.",
+  "Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.": "Aus (Standard): Songs ohne exakte Übereinstimmung bleiben fehlend. An: Fan-Uploads, verlangsamte oder beschleunigte Bearbeitungen und Cover, die dieser Dienst nicht hat, werden durch den Originalsong desselben Künstlers ersetzt.",
   "Match the original song when this exact version is missing": "Originalsong zuordnen, wenn genau diese Version fehlt",
   "Matched to the original song because this exact version is not on this service.": "Dem Originalsong zugeordnet, weil genau diese Version bei diesem Dienst nicht verfügbar ist.",
   "Missing versions use the original song": "Fehlende Versionen nutzen den Originalsong",
   "Original song": "Originalsong",
   "Original.": "Original.",
-  "original": "Original"
+  "original": "Original",
+  "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "Die Zuordnung ist streng: derselbe Titel und derselbe Künstler, und nie eine andere Live-, Remix-, Akustik- oder Cover-Version. Ist SongMirror unsicher, bleibt der Song fehlend. In Gruppen-Syncs erhalten nur Spiegel Originale.",
+  "About matching original songs": "Über das Zuordnen von Originalsongs"
 }

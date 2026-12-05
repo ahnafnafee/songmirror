@@ -1429,11 +1429,13 @@
   "Removed {{count, number}} track from this playlist._other": "Đã xóa {{count, number}} bài hát khỏi danh sách phát này.",
   "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "Đã khôi phục {{restored, number}} trên {{count, number}} bài hát. {{accountName}} đã từ chối phần còn lại, chẳng hạn bài trùng lặp hoặc bài không còn được cung cấp.",
   "About original-song mappings": "Giới thiệu về ánh xạ bài hát gốc",
-  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "Với các bản do người hâm mộ tải lên, bản chỉnh chậm hoặc nhanh và bản cover mà dịch vụ này không có, SongMirror sẽ thêm bài hát gốc của cùng nghệ sĩ thay thế. Chỉ dùng tiêu đề trùng khớp hoàn toàn và cùng nghệ sĩ; nếu không chắc chắn, bài hát vẫn bị thiếu.",
+  "Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.": "Tắt (mặc định): bài hát không khớp chính xác sẽ vẫn bị thiếu. Bật: các bản do người hâm mộ tải lên, bản chỉnh chậm hoặc nhanh và bản cover mà dịch vụ này không có sẽ được thay bằng bài hát gốc của cùng nghệ sĩ.",
   "Match the original song when this exact version is missing": "Khớp với bài hát gốc khi thiếu phiên bản chính xác này",
   "Matched to the original song because this exact version is not on this service.": "Đã khớp với bài hát gốc vì phiên bản chính xác này không có trên dịch vụ này.",
   "Missing versions use the original song": "Các phiên bản bị thiếu sẽ dùng bài hát gốc",
   "Original song": "Bài hát gốc",
   "Original.": "Gốc.",
-  "original": "gốc"
+  "original": "gốc",
+  "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "Việc so khớp rất chặt chẽ: cùng tiêu đề và cùng nghệ sĩ, và không bao giờ là một bản live, remix, acoustic hay cover khác. Nếu SongMirror không chắc chắn, bài hát vẫn bị thiếu. Trong đồng bộ nhóm, chỉ các bản sao nhận bài hát gốc.",
+  "About matching original songs": "Về việc so khớp bài hát gốc"
 }

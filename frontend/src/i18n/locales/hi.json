@@ -1429,11 +1429,13 @@
   "Removed {{count, number}} track from this playlist._other": "इस प्लेलिस्ट से {{count, number}} ट्रैक हटाए गए।",
   "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{count, number}} में से {{restored, number}} ट्रैक वापस लाए गए। {{accountName}} ने बाकी को अस्वीकार किया, जैसे डुप्लिकेट या ऐसे ट्रैक जो अब उपलब्ध नहीं हैं।",
   "About original-song mappings": "मूल गाने की मैपिंग के बारे में",
-  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "इस सेवा पर न मिलने वाले फ़ैन अपलोड, धीमे या तेज़ किए गए संस्करणों और कवर के बजाय SongMirror उसी कलाकार का मूल गाना जोड़ता है। केवल बिल्कुल वही शीर्षक और वही कलाकार इस्तेमाल होते हैं; संदेह होने पर गाना अनुपलब्ध ही रहता है।",
+  "Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.": "बंद (डिफ़ॉल्ट): जिन गानों का बिल्कुल मेल नहीं मिलता, वे अनुपलब्ध रहते हैं। चालू: इस सेवा पर न मिलने वाले फ़ैन अपलोड, धीमे या तेज़ किए गए संस्करण और कवर की जगह उसी कलाकार का मूल गाना जोड़ा जाता है।",
   "Match the original song when this exact version is missing": "यह सटीक संस्करण न मिलने पर मूल गाने से मिलान करें",
   "Matched to the original song because this exact version is not on this service.": "मूल गाने से मिलान किया गया क्योंकि यह सटीक संस्करण इस सेवा पर नहीं है।",
   "Missing versions use the original song": "अनुपलब्ध संस्करणों के लिए मूल गाने का इस्तेमाल होता है",
   "Original song": "मूल गाना",
   "Original.": "मूल।",
-  "original": "मूल"
+  "original": "मूल",
+  "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "मिलान सख़्त है: वही शीर्षक और वही कलाकार, और कभी कोई दूसरा लाइव, रीमिक्स, अकूस्टिक या कवर संस्करण नहीं। SongMirror को यक़ीन न हो तो गाना अनुपलब्ध रहता है। समूह सिंक में केवल मिरर को मूल गाने मिलते हैं।",
+  "About matching original songs": "मूल गानों के मिलान के बारे में"
 }

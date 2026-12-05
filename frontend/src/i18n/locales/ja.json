@@ -1429,11 +1429,13 @@
   "Removed {{count, number}} track from this playlist._other": "このプレイリストから {{count, number}} 曲を削除しました。",
   "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{count, number}} 曲中 {{restored, number}} 曲を復元しました。残りは重複や提供終了などの理由で {{accountName}} に拒否されました。",
   "About original-song mappings": "元の曲のマッピングについて",
-  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "このサービスにないファンによるアップロード、スロー／スピードアップ版、カバー曲の代わりに、SongMirror は同じアーティストの元の曲を追加します。タイトルが完全に一致し、アーティストが同じ場合のみ使用し、確信が持てない場合は曲は見つからないままになります。",
+  "Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.": "オフ（デフォルト）：完全に一致しない曲は見つからないままです。オン：このサービスにないファンによるアップロード、スロー／スピードアップ版、カバー曲の代わりに、同じアーティストの元の曲を追加します。",
   "Match the original song when this exact version is missing": "この正確なバージョンが見つからない場合は元の曲と照合する",
   "Matched to the original song because this exact version is not on this service.": "この正確なバージョンがこのサービスにないため、元の曲に照合されました。",
   "Missing versions use the original song": "見つからないバージョンは元の曲を使用",
   "Original song": "元の曲",
   "Original.": "元の曲。",
-  "original": "元の曲"
+  "original": "元の曲",
+  "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "照合は厳格です：タイトルとアーティストが同じで、別のライブ、リミックス、アコースティック、カバーのバージョンは決して使いません。SongMirror が確信を持てない場合、曲は見つからないままになります。グループ同期では、ミラーだけが元の曲を受け取ります。",
+  "About matching original songs": "元の曲との照合について"
 }

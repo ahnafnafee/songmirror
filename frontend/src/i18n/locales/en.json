@@ -1429,11 +1429,13 @@
   "Removed {{count, number}} track from this playlist._other": "Removed {{count, number}} tracks from this playlist.",
   "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "Restored {{restored, number}} of {{count, number}} tracks. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.",
   "About original-song mappings": "About original-song mappings",
-  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.",
+  "Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.": "Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.",
   "Match the original song when this exact version is missing": "Match the original song when this exact version is missing",
   "Matched to the original song because this exact version is not on this service.": "Matched to the original song because this exact version is not on this service.",
   "Missing versions use the original song": "Missing versions use the original song",
   "Original song": "Original song",
   "Original.": "Original.",
-  "original": "original"
+  "original": "original",
+  "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.",
+  "About matching original songs": "About matching original songs"
 }

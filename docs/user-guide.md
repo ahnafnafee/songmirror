@@ -624,7 +624,7 @@ The **Mappings** page in the web UI exposes those caches directly, per service:
 
 - search the whole cache by title, artist, or resolved id
 - filter to entries **set by hand** (a match you chose in the transfer conflict editor), **Original song** matches (marked with an **Original** badge when an opt-in sync fell back to the plain original), or **no match** entries
-- correct a wrong id by pasting the right track's link (which turns an **Original** match into a normal hand-set mapping), or delete a mapping so the next pass looks it up again — deleting an **Original** row rejects that fallback permanently for this account
+- correct a wrong id by pasting the right track's link (which turns an **Original** match into a normal hand-set mapping), or delete a mapping so the next pass looks it up again — deleting an **Original** row rejects that fallback permanently for this account (the song then shows as **no match**; clear no-match entries to look for the exact version again)
 - clear every "no match" entry for a service in one action, so a batch of failed lookups gets another try (this also clears non-rejected original-song misses while keeping accepted originals and rejections)
 
 When a cleared miss resolves later, Spotify, YouTube Music, TIDAL, Amazon Music, Apple Music, Qobuz, and

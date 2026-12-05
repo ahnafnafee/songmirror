@@ -1312,14 +1312,24 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
                     description={t("Off (default): removals beyond the cap are held back for safety. On: they're deleted in capped batches over successive passes until cleared.")}
                   />
                 )}
-                {supportsMatchOriginals && (
+                {supportsMatchOriginals && <div className="flex items-center gap-3">
                   <Toggle
+                    className="flex-1"
                     checked={form.match_originals}
                     onChange={(v) => setField('match_originals', v)}
                     label={t("Match the original song when this exact version is missing")}
-                    description={t("For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.")}
+                    description={t("Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.")}
                   />
-                )}
+                  <Tooltip content={<>{t("Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.")}</>}>
+                    <button
+                      type="button"
+                      aria-label={t("About matching original songs")}
+                      className="cursor-help rounded-full p-1 text-text-3 transition-colors duration-fast hover:text-warning focus-visible:text-warning"
+                    >
+                      <LuInfo size={15} />
+                    </button>
+                  </Tooltip>
+                </div>}
               </div>
 
               {!form.saved_albums && (!soundCloudSource || form.mode === 'merge') && <div className="border-t border-border pt-3.5">

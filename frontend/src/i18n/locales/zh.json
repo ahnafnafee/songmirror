@@ -1429,11 +1429,13 @@
   "Removed {{count, number}} track from this playlist._other": "已从此播放列表删除 {{count, number}} 首曲目。",
   "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "已恢复 {{restored, number}}/{{count, number}} 首曲目。{{accountName}} 拒绝了其余曲目，例如重复曲目或已下架的曲目。",
   "About original-song mappings": "关于原曲映射",
-  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "对于此服务没有的粉丝上传、减速或加速版本以及翻唱，SongMirror 会改为添加同一艺人的原曲。仅在标题完全一致且艺人相同时使用；如果不确定，歌曲将保持缺失状态。",
+  "Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.": "关闭（默认）：没有完全匹配的歌曲保持缺失。开启：对于此服务没有的粉丝上传、减速或加速版本以及翻唱，改为添加同一艺人的原曲。",
   "Match the original song when this exact version is missing": "缺少此确切版本时匹配原曲",
   "Matched to the original song because this exact version is not on this service.": "由于此服务上没有此确切版本，已匹配到原曲。",
   "Missing versions use the original song": "缺失版本使用原曲",
   "Original song": "原曲",
   "Original.": "原曲。",
-  "original": "原曲"
+  "original": "原曲",
+  "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "匹配非常严格：标题相同、艺人相同，绝不使用其他现场版、混音版、原声版或翻唱版。如果 SongMirror 不确定，歌曲将保持缺失。在组同步中，只有镜像会获得原曲。",
+  "About matching original songs": "关于匹配原曲"
 }

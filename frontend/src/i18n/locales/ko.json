@@ -1429,11 +1429,13 @@
   "Removed {{count, number}} track from this playlist._other": "이 플레이리스트에서 트랙 {{count, number}}개를 제거했습니다.",
   "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "트랙 {{count, number}}개 중 {{restored, number}}개를 복원했습니다. 나머지는 중복이나 더 이상 제공되지 않는 트랙 등의 이유로 {{accountName}}에서 거부했습니다.",
   "About original-song mappings": "원곡 매핑 정보",
-  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, SongMirror adds the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "이 서비스에 없는 팬 업로드, 슬로우·스피드업 편집, 커버곡 대신 SongMirror가 같은 아티스트의 원곡을 추가합니다. 제목이 정확히 같고 아티스트가 같을 때만 사용하며, 확실하지 않으면 곡은 누락된 상태로 남습니다.",
+  "Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.": "끔(기본값): 정확히 일치하는 곡이 없으면 누락된 상태로 남습니다. 켬: 이 서비스에 없는 팬 업로드, 슬로우·스피드업 편집, 커버곡 대신 같은 아티스트의 원곡을 추가합니다.",
   "Match the original song when this exact version is missing": "이 정확한 버전이 없을 때 원곡으로 매칭",
   "Matched to the original song because this exact version is not on this service.": "이 정확한 버전이 이 서비스에 없어 원곡으로 매칭되었습니다.",
   "Missing versions use the original song": "없는 버전은 원곡 사용",
   "Original song": "원곡",
   "Original.": "원곡.",
-  "original": "원곡"
+  "original": "원곡",
+  "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "매칭은 엄격합니다: 제목과 아티스트가 같아야 하며, 다른 라이브·리믹스·어쿠스틱·커버 버전은 절대 쓰지 않습니다. SongMirror가 확실하지 않으면 곡은 누락된 상태로 남습니다. 그룹 동기화에서는 미러만 원곡을 받습니다.",
+  "About matching original songs": "원곡 매칭 정보"
 }

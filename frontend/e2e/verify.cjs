@@ -781,7 +781,17 @@ async function installMocks(page, opts = {}) {
       return json(LINK_PREVIEW)
     }
 
-    if (p === '/api/resolve-cache' && method === 'GET') return json(RESOLVE_CACHE_PROVIDERS)
+    if (p === '/api/resolve-cache' && method === 'GET') {
+      // Spotify's counts follow the mocked rows, as the real store derives them.
+      const spotify = {
+        ...RESOLVE_CACHE_PROVIDERS[0],
+        total: resolveCacheEntries.length,
+        manual: resolveCacheEntries.filter((row) => row.manual).length,
+        unmatched: resolveCacheEntries.filter((row) => !row.target_id).length,
+        original: resolveCacheEntries.filter((row) => row.original).length,
+      }
+      return json([spotify, ...RESOLVE_CACHE_PROVIDERS.slice(1)])
+    }
     if (/^\/api\/resolve-cache\/[^/]+$/.test(p) && method === 'GET') {
       const kind = url.searchParams.get('kind') || 'all'
       const needle = (url.searchParams.get('q') || '').toLowerCase()
@@ -810,7 +820,11 @@ async function installMocks(page, opts = {}) {
     }
     if (/^\/api\/resolve-cache\/[^/]+$/.test(p) && method === 'DELETE') {
       const body = JSON.parse(req.postData() || '{}')
-      resolveCacheEntries = resolveCacheEntries.filter((row) => row.key !== body.key)
+      // Deleting an original rejects it: the key stays, as a "no match" row.
+      resolveCacheEntries = resolveCacheEntries.flatMap((row) => {
+        if (row.key !== body.key) return [row]
+        return row.original ? [{ ...row, original: false, target_id: '', url: '' }] : []
+      })
       return json({ ok: true })
     }
     if (/^\/api\/resolve-cache\/[^/]+\/clear-unmatched$/.test(p) && method === 'POST') {
@@ -1530,7 +1544,10 @@ async function main() {
         () => !document.body.innerText.includes('bad karma slowed reverb'),
         { timeout: 5000 },
       )
-      console.log('ok         deleting an original-song mapping removes it from the list')
+      console.log('ok         deleting an original-song mapping removes it from the Original song filter')
+      await page.getByRole('radio', { name: 'No match' }).click()
+      await page.waitForSelector('text=bad karma slowed reverb', { timeout: 5000 })
+      console.log('ok         a rejected original stays listed under No match')
 
       await page.getByRole('radio', { name: 'No match' }).click()
       await page.waitForFunction(
@@ -1574,7 +1591,7 @@ async function main() {
       if (!nowManual) results.push({ label: 'corrected mapping marked manual', overflow: true })
 
       // Clearing the negative cache is the bulk action, behind a confirm.
-      await page.getByRole('button', { name: /Clear 1 no-match entry/ }).click()
+      await page.getByRole('button', { name: /Clear 2 no-match entries/ }).click()
       await page.getByRole('dialog').getByRole('button', { name: 'Clear entries', exact: true }).click()
       await page.waitForFunction(
         () => !document.body.innerText.includes('highway song demo'),
