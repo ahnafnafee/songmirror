@@ -518,3 +518,61 @@ def test_regex_has_no_catastrophic_backtracking():
         parse_title("Song - " + "1" * length + " a")
     elapsed = time.monotonic() - start
     assert elapsed < 0.5
+
+
+# -- review follow-ups (PR #165) -----------------------------------------------
+@pytest.mark.parametrize(("album", "expected"), [
+    ("Live", None),
+    ("Back in Black (Live)", None),
+    ("Highway to Hell - Live", None),
+    ("The Razors Edge", "studio"),
+    ("Live Through This", "studio"),  # a studio album whose title starts with "Live"
+])
+def test_bare_live_album_labels_are_live(album, expected):
+    got = _match("Thunderstruck (slowed)", "AC/DC", [_cand("Thunderstruck", "AC/DC", "studio", album=album)])
+    assert got == expected
+
+
+def test_live_upload_matches_only_the_same_show():
+    upload = "Bohemian Rhapsody (Live at Wembley)"
+    assert _match(upload, "Queen", [_cand("Bohemian Rhapsody", "Queen", "mk", album="Live at Milton Keynes")]) is None
+    assert _match(upload, "Queen", [_cand("Bohemian Rhapsody", "Queen", "wb", album="Live at Wembley Stadium")]) == "wb"
+    assert _match(upload, "Queen", [_cand("Bohemian Rhapsody", "Queen", "st", album="A Night at the Opera")]) == "st"
+
+
+@pytest.mark.parametrize(("cand_title", "expected"), [
+    ("Song (Live Instrumental)", None),
+    ("Song (Instrumental Remix)", None),
+    ("Song (Instrumental Version)", "1"),
+    ("Song - Instrumental", "1"),
+])
+def test_instrumental_tag_carries_no_other_recording(cand_title, expected):
+    assert _match("Song (Instrumental)", "Artist Name", [_cand(cand_title, "Artist Name")]) == expected
+
+
+def test_artist_side_of_a_dash_title_is_never_the_song():
+    """On the band's own channel, "Black Sabbath - Paranoid" is "Paranoid"."""
+    self_titled = _cand("Black Sabbath", "Black Sabbath", "self")
+    assert _match("Black Sabbath - Paranoid", "Black Sabbath", [self_titled]) is None
+    assert _match("Black Sabbath - Paranoid", "Black Sabbath", [self_titled, _cand("Paranoid", "Black Sabbath", "p")]) == "p"
+    assert _match("Paranoid - Black Sabbath", "Black Sabbath", [_cand("Paranoid", "Black Sabbath", "p")]) == "p"
+
+
+def test_unplayable_candidates_are_skipped():
+    blocked = {**_cand("Bad Karma", "Axel Thesleff", "blocked"), "is_playable": False}
+    playable = {**_cand("Bad Karma", "Axel Thesleff", "ok"), "is_playable": True}
+    unknown = _cand("Bad Karma", "Axel Thesleff", "unknown")
+    assert _match("Bad Karma (slowed)", "Axel Thesleff", [blocked, playable]) == "ok"
+    assert _match("Bad Karma (slowed)", "Axel Thesleff", [blocked]) is None
+    assert _match("Bad Karma (slowed)", "Axel Thesleff", [unknown]) == "unknown"
+
+
+def test_bare_live_upload_never_vouches_for_a_named_live_album():
+    upload = "Bohemian Rhapsody (Live)"
+    assert _match(upload, "Queen", [_cand("Bohemian Rhapsody", "Queen", "mk", album="Live at Milton Keynes")]) is None
+    assert _match("Song (Live in London)", "Band Name",
+                  [_cand("Song", "Band Name", "ld", album="Live in Londonderry")]) is None
+
+
+def test_instrumental_ver_abbreviation_is_accepted():
+    assert _match("Song (Instrumental)", "Artist Name", [_cand("Song (Instrumental Ver.)", "Artist Name")]) == "1"

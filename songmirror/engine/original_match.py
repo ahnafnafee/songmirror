@@ -108,7 +108,10 @@ FAKE_ARTIST = re.compile(
 )
 LIVE_ALBUM = re.compile(
     r"\b(?:unplugged|live\s+(?:at|in|from|@)|en\s+vivo|canl[iı]|karaoke|tribute|"
-    r"in\s+concert|sessions?|konser\w*)\b",
+    r"in\s+concert|sessions?|konser\w*)\b"
+    # An album called just "Live", or one marked "(Live)" / "- Live". Not a
+    # leading "Live" alone: "Live Through This" is a studio album.
+    r"|^\s*live\s*$|[\(\[]\s*live\s*[\)\]]|\s[-–—]\s*live\s*$",
     re.I,
 )
 YT_NOISE = {
@@ -313,6 +316,23 @@ def _candidate_artist(candidate: dict) -> str:
     return ""
 
 
+def _instrumental_tag(tag: str) -> bool:
+    """An instrumental-type suffix with nothing else in it but plain version
+    words ("Instrumental", "Instrumental Version"), never "Live Instrumental"."""
+    if not INSTR_TAG.search(tag):
+        return False
+    rest = re.sub(r"\b(?:version|ver)\b\.?", " ", INSTR_TAG.sub(" ", tag), flags=re.I)
+    rest = re.sub(r"[\s\-–—:/+&,]+", " ", rest).strip()
+    return not rest or ok_tag(rest)
+
+
+def _same_live_recording(album: str, own: set[str]) -> bool:
+    """A live album is acceptable only when the upload names that same show."""
+    album_words = f" {norm(album)} "
+    # A bare "(Live)" names no show, so it never vouches for a live album.
+    return any(f" {t} " in album_words for t in own if t and t != "live" and LIVE_ALBUM.search(t))
+
+
 def pick_original(
     core: str,
     full: str,
@@ -328,15 +348,15 @@ def pick_original(
     tiers: dict[tuple[int, int, int], dict] = {}
     for c in candidates or ():
         c_core, c_kept, tags = cand_parse(c.get("name", ""))
-        if need and not any(need.search(t) for t in tags):
+        if need and not any(_instrumental_tag(t) for t in tags):
             continue
-        if not all(ok_tag(t) or norm(t) in own or (need and need.search(t)) for t in tags):
+        if not all(ok_tag(t) or norm(t) in own or (need and _instrumental_tag(t)) for t in tags):
             continue
         c_artist = _candidate_artist(c)
         if not same_artist(artist, c_artist, credit=credit):
             continue
         album = str(c.get("album") or "")
-        if LIVE_ALBUM.search(album) and not any(LIVE_ALBUM.search(t) for t in own):
+        if LIVE_ALBUM.search(album) and not _same_live_recording(album, own):
             continue
         exact = norm(c_artist) in {norm(artist)} | set(artist_parts(artist, yt=not credit))
         for rank, forms in ((0, (full,)), (1, (core,))):
@@ -344,6 +364,12 @@ def pick_original(
                 tiers.setdefault((rank, 0 if exact else 1, 1 if tags else 0), c)
                 break
     return tiers[min(tiers)] if tiers else None
+
+
+def _names_artist(text: str, artist: str) -> bool:
+    """Whether ``text`` is the channel artist's own name (noise words ignored)."""
+    wanted = {norm(p).replace(" ", "") for p in artist_parts(artist, yt=True)} | {norm(artist).replace(" ", "")}
+    return norm(text).replace(" ", "") in wanted
 
 
 def original_queries(name: str, artist: str) -> list[OriginalQuery]:
@@ -359,13 +385,18 @@ def original_queries(name: str, artist: str) -> list[OriginalQuery]:
         a, _, t = core.partition(" - ")
         fa, _, ft = full.partition(" - ")
         splits += [(t.strip(), ft.strip() or t.strip()), (a.strip(), fa.strip() or a.strip())]
+    # The side of "A - B" that names the channel's own artist is not the title:
+    # "Black Sabbath - Paranoid" on Black Sabbath's channel is never the song
+    # "Black Sabbath".
+    first_checks = [(t, tf) for t, tf in splits
+                    if not (artist_str and t != core and _names_artist(t, artist_str))]
 
     plan: list[OriginalQuery] = []
     if artist_str:
         plan.append(
             OriginalQuery(
                 query=f"{core} {artist_str}",
-                checks=tuple((t, tf, artist_str, False) for t, tf in splits),
+                checks=tuple((t, tf, artist_str, False) for t, tf in first_checks),
                 need=need,
             )
         )
@@ -412,13 +443,27 @@ def _track_artist_text(track: dict) -> str:
     return str(track.get("artist") or "").strip()
 
 
-def find_original(target, track: dict, *, limit: int = 10) -> str | None:
-    """Search ``target`` for the plain original song corresponding to ``track``."""
+def find_original(target, track: dict, *, limit: int = 10, report: dict | None = None) -> str | None:
+    """Search ``target`` for the plain original song corresponding to ``track``.
+
+    ``report["saw_results"]`` tells whether any search returned anything at
+    all. A catalog search for a title and artist nearly always returns some
+    songs, so none at all more likely means a failed read than a real miss.
+    """
     name = str(track.get("name") or "")
     artist = _track_artist_text(track)
+    if report is not None:
+        report["saw_results"] = False
+        report["queried"] = False
     for oq in original_queries(name, artist):
         results = target.search_candidates(oq.query, limit=limit) or []
-        valid = [c for c in results if isinstance(c, dict) and c.get("id")]
+        if report is not None:
+            report["queried"] = True
+        if results and report is not None:
+            report["saw_results"] = True
+        # A candidate the service marks unplayable can never be the answer.
+        valid = [c for c in results
+                 if isinstance(c, dict) and c.get("id") and c.get("is_playable") is not False]
         if not valid:
             continue
         for t_core, t_full, want_artist, credit in oq.checks:
