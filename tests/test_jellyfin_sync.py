@@ -395,6 +395,28 @@ def test_permission_probe_errors_stop_instead_of_becoming_read_only(monkeypatch,
     assert server.writes == []
 
 
+def test_a_playlist_deleted_during_browse_is_skipped_but_a_missing_endpoint_still_fails(monkeypatch):
+    server = FakeJellyfin([], {"gone": {"Name": "Old", "children": []}, "kept": {"Name": "Mix", "children": []}})
+    real = server.handle
+
+    def delete_during_probe(method, url, **kwargs):
+        if method == "post" and "/Playlists/gone/" in url:
+            server.playlists.pop("gone", None)
+            return response(url, status=404)
+        return real(method, url, **kwargs)
+
+    server.handle = delete_during_probe
+    server.install(monkeypatch)
+    assert [row["id"] for row in JellyfinTarget(CONFIG).browse_playlists()] == ["kept"]
+
+    server.handle = lambda method, url, **kwargs: (
+        response(url, status=404) if method == "post" else real(method, url, **kwargs)
+    )
+    with pytest.raises(RuntimeError, match="could not find"):
+        JellyfinTarget(CONFIG).browse_playlists()
+    assert server.writes == []
+
+
 def test_stale_positions_and_incomplete_reads_fail_before_any_write(monkeypatch):
     server = FakeJellyfin([song("a", "Alpha"), song("b", "Beta")], {"p": {"Name": "Mix", "children": ["a", "b"]}})
     server.install(monkeypatch)

@@ -95,9 +95,20 @@ class JellyfinTarget(MirrorTarget):
         }
 
     def browse_playlists(self):
-        return [self._playlist(item)
-                for item in api._playlist_items(self._url, self._key, self._user, fields="Path")
-                if item.get("Id")]
+        playlists = []
+        for item in api._playlist_items(self._url, self._key, self._user, fields="Path"):
+            if not item.get("Id"):
+                continue
+            try:
+                playlists.append(self._playlist(item))
+            except api.JellyfinError as exc:
+                # Skip a playlist deleted after the listing. A 404 for one that
+                # still exists means a wrong URL or user, so it still fails.
+                if exc.status_code != 404 or self._get(
+                    "/Items", ids=str(item["Id"]), includeItemTypes="Playlist",
+                ).get("Items"):
+                    raise
+        return playlists
 
     def list_playlists(self):
         best = {}
