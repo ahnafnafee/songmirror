@@ -748,11 +748,13 @@ class PlaylistService:
         except Exception as exc:
             self._failure(provider_id, "remove the selected tracks", exc)
 
-    def clear_tracks(self, provider_id, playlist_id, *, expected_count):
+    def clear_tracks(self, provider_id, playlist_id, *, expected_ids):
         """Remove every entry while keeping the playlist itself.
 
-        The server rereads the entries rather than trusting a client list, and
-        refuses when the count differs from the one the user confirmed.
+        The server rereads the entries with the inspector's reader. They must
+        match, in order, the track ids the user confirmed; that list is only a
+        guard, never the removal list. A provider count above the readable
+        entries (local files, episodes) refuses, because those would survive.
         """
         target = self._target(provider_id)
         try:
@@ -765,11 +767,20 @@ class PlaylistService:
                 raise PlaylistReadOnlyError(
                     "This playlist is read-only on the provider and cannot be edited here."
                 )
-            positioned = list(enumerate(target.playlist_tracks(playlist)))
-            if len(positioned) != expected_count:
+            read_tracks = getattr(target, "playlist_tracks_for_browse", target.playlist_tracks)
+            entries = list(read_tracks(playlist))
+            ids = [target.track_id(track) for track in entries]
+            total = target.playlist_count(playlist)
+            if None in ids or (total is not None and total != len(entries)):
+                raise PlaylistReadOnlyError(
+                    "This playlist holds entries SongMirror cannot read, such as local "
+                    f"files or episodes. Remove those in {self._label(provider_id)}, then retry."
+                )
+            if [str(track_id) for track_id in ids] != list(expected_ids):
                 raise PlaylistChangedError(
                     "The playlist changed since it was opened. Refresh it before editing."
                 )
+            positioned = list(enumerate(entries))
             if not positioned:
                 return {"ok": True, "removed": 0}
             self._invalidate_detail(provider_id, playlist_id)

@@ -730,7 +730,7 @@ def test_bulk_remove_validates_every_position_before_mutating(monkeypatch, tmp_p
     assert removed == [(0, {"id": "first"}), (2, {"id": "third"})]
 
 
-def test_clear_tracks_removes_every_entry_only_at_the_confirmed_count(monkeypatch, tmp_path):
+def test_clear_tracks_removes_every_entry_only_when_it_matches_the_confirmed_list(monkeypatch, tmp_path):
     from songmirror.services.playlists import (
         PlaylistChangedError,
         PlaylistReadOnlyError,
@@ -739,17 +739,27 @@ def test_clear_tracks_removes_every_entry_only_at_the_confirmed_count(monkeypatc
     from songmirror.services.settings import SettingsStore
 
     removed = []
-    editable = [True]
+    state = {"editable": True, "count": None,
+             "entries": [{"id": "first"}, {"id": "first"}, {"id": "second", "unavailable": True}]}
 
     class Target:
         def find_playlist(self, playlist_id):
             return {"id": playlist_id, "name": "Aurora"}
 
         def is_editable(self, playlist):
-            return editable[0]
+            return state["editable"]
 
         def playlist_tracks(self, playlist):
-            return [{"id": "first"}, {"id": "first"}, {"id": "second"}]
+            raise RuntimeError("strict sync read refuses unavailable entries")
+
+        def playlist_tracks_for_browse(self, playlist):
+            return list(state["entries"])
+
+        def track_id(self, track):
+            return track.get("id")
+
+        def playlist_count(self, playlist):
+            return state["count"]
 
         def remove_occurrences(self, playlist, positioned):
             removed.extend(positioned)
@@ -757,20 +767,32 @@ def test_clear_tracks_removes_every_entry_only_at_the_confirmed_count(monkeypatc
 
     service = PlaylistService(SettingsStore(dir=tmp_path))
     monkeypatch.setattr(service, "_target", lambda provider: Target())
+    confirmed = ["first", "first", "second"]
 
-    with pytest.raises(PlaylistChangedError, match="changed since it was opened"):
-        service.clear_tracks("spotify", "playlist-1", expected_count=2)
+    for stale in (["first", "first"], ["first", "second", "first"], ["first", "first", "third"]):
+        with pytest.raises(PlaylistChangedError, match="changed since it was opened"):
+            service.clear_tracks("tidal", "playlist-1", expected_ids=stale)
     assert removed == []
 
-    editable[0] = False
-    with pytest.raises(PlaylistReadOnlyError):
-        service.clear_tracks("spotify", "playlist-1", expected_count=3)
+    state["editable"] = False
+    with pytest.raises(PlaylistReadOnlyError, match="read-only"):
+        service.clear_tracks("tidal", "playlist-1", expected_ids=confirmed)
+    state["editable"] = True
+
+    state["count"] = 4
+    with pytest.raises(PlaylistReadOnlyError, match="cannot read"):
+        service.clear_tracks("tidal", "playlist-1", expected_ids=confirmed)
+    state["count"] = 3
+    state["entries"].append({"id": None})
+    with pytest.raises(PlaylistReadOnlyError, match="cannot read"):
+        service.clear_tracks("tidal", "playlist-1", expected_ids=confirmed)
+    state["entries"].pop()
     assert removed == []
 
-    editable[0] = True
-    result = service.clear_tracks("spotify", "playlist-1", expected_count=3)
+    result = service.clear_tracks("tidal", "playlist-1", expected_ids=confirmed)
     assert result == {"ok": True, "removed": 3}
-    assert removed == [(0, {"id": "first"}), (1, {"id": "first"}), (2, {"id": "second"})]
+    assert [position for position, _ in removed] == [0, 1, 2]
+    assert removed[2][1]["unavailable"] is True
 
 
 def test_track_total_reads_both_shapes():

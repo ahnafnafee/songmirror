@@ -1,7 +1,9 @@
 // Focused regression: an editable playlist can be cleared in one step from the
-// playlist inspector. The confirmation names the track count, cancelling sends
-// nothing, confirming sends one request with that count, and the playlist stays.
-// Every API response is local; no music service is contacted.
+// playlist inspector. The confirmation names the track count and takes focus,
+// cancelling sends nothing, confirming sends one request with the confirmed
+// track ids, a failed clear rereads the playlist, a 5,000-track clear keeps the
+// page responsive, and the playlist stays. Every API response is local; no
+// music service is contacted.
 const assert = require('node:assert/strict')
 const http = require('node:http')
 const fs = require('node:fs')
@@ -39,22 +41,30 @@ async function main() {
   const browser = await chromium.launch({ headless: true })
   const errors = []
   const deletes = []
+  const reads = []
+  const ids = key => contents[key].map(track => track.id)
+  const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim())
+  let page
   const contents = {
     'tidal/p1': tracks('t', 45),
     'tidal/p2': tracks('r', 3),
+    'tidal/p3': tracks('f', 4),
+    'tidal/p4': tracks('a', 5000),
     'spotify/s1': tracks('s', 25),
   }
   const rows = {
     tidal: [
       { id: 'p1', name: 'Road Trip', description: '', count: 45, image: '', external_url: '', owned: true, public: false },
       { id: 'p2', name: 'Shared Mix', description: '', count: 3, image: '', external_url: '', owned: false, public: true },
+      { id: 'p3', name: 'Late Night', description: '', count: 4, image: '', external_url: '', owned: true, public: false },
+      { id: 'p4', name: 'Archive', description: '', count: 5000, image: '', external_url: '', owned: true, public: false },
     ],
     spotify: [{ id: 's1', name: 'Night Drive', description: '', count: 25, image: '', external_url: '', owned: true, public: null }],
   }
   let releaseSecondPage
   const secondPage = new Promise(resolve => { releaseSecondPage = resolve })
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } })
+    page = await browser.newPage({ viewport: { width: 1280, height: 1000 } })
     page.on('pageerror', error => errors.push(`${error.message} @ ${page.url()}`))
     await page.route('**/api/**', async route => {
       const req = route.request()
@@ -69,6 +79,11 @@ async function main() {
       if (trackRoute && req.method() === 'DELETE') {
         const key = `${trackRoute[1]}/${trackRoute[2]}`
         deletes.push([key, req.postDataJSON()])
+        if (key === 'tidal/p3') {
+          contents[key] = contents[key].slice(2)
+          return send({ detail: 'Removed 2 of 4 selected tracks. Refresh the playlist before retrying.' }, 502)
+        }
+        if (key === 'tidal/p4') await new Promise(resolve => setTimeout(resolve, 1500))
         const removed = contents[key].length
         contents[key] = []
         return send({ ok: true, removed })
@@ -76,6 +91,7 @@ async function main() {
       const single = url.pathname.match(/^\/api\/playlists\/(tidal|spotify)\/([^/]+)$/)
       if (single) {
         const [provider, id] = [single[1], single[2]]
+        reads.push(`${provider}/${id}`)
         const row = rows[provider].find(candidate => candidate.id === id)
         const all = contents[`${provider}/${id}`]
         const detail = { ...row, provider, count: all.length, editable: row.owned }
@@ -101,18 +117,21 @@ async function main() {
     await clear.click()
     const confirm = dialog.getByRole('alertdialog', { name: 'Clear playlist' })
     await confirm.getByText('Remove all 45 tracks from this playlist on TIDAL? The playlist itself stays.').waitFor()
+    assert.equal(await focused(), 'Keep tracks', 'Opening the confirmation focuses Keep tracks')
     await confirm.getByRole('button', { name: 'Keep tracks', exact: true }).click()
     await confirm.waitFor({ state: 'detached' })
+    assert.equal(await focused(), 'Clear playlist', 'Cancelling returns focus to Clear playlist')
     assert.deepEqual(deletes, [], 'Cancelling sends nothing')
-    console.log('PASS: the confirmation names the track count and cancelling sends nothing')
+    console.log('PASS: the confirmation names the track count, moves focus, and cancelling sends nothing')
 
     await clear.click()
     const shots = path.join(__dirname, 'screenshots')
     fs.mkdirSync(shots, { recursive: true })
     await page.screenshot({ path: path.join(shots, 'playlist-clear-confirm.png'), animations: 'disabled' })
+    const confirmedIds = ids('tidal/p1')
     await confirm.getByRole('button', { name: 'Remove 45 tracks', exact: true }).click()
     await dialog.getByText('This playlist is empty').waitFor()
-    assert.deepEqual(deletes, [['tidal/p1', { all: true, expected_count: 45 }]], 'One request carries the confirmed count')
+    assert.deepEqual(deletes, [['tidal/p1', { all: true, expected_ids: confirmedIds }]], 'One request carries the confirmed tracks')
     await dialog.getByText('Road Trip', { exact: true }).first().waitFor()
     assert.equal(await clear.count(), 0, 'An empty playlist offers no clear action')
     console.log('PASS: confirming clears every track in one request and keeps the playlist')
@@ -123,6 +142,41 @@ async function main() {
     await dialog.getByText('This playlist is read-only on TIDAL.', { exact: false }).waitFor()
     assert.equal(await clear.count(), 0, 'A read-only playlist offers no clear action')
     console.log('PASS: a read-only playlist offers no clear action')
+
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: 'Open Late Night inside SongMirror' }).first().click()
+    await clear.click()
+    const readsBefore = reads.length
+    await confirm.getByRole('button', { name: 'Remove 4 tracks', exact: true }).click()
+    await dialog.getByText('Removed 2 of 4 selected tracks.', { exact: false }).waitFor()
+    await confirm.waitFor({ state: 'detached' })
+    await dialog.getByText('TIDAL · 2 tracks', { exact: false }).first().waitFor()
+    assert.ok(reads.slice(readsBefore).includes('tidal/p3'), 'A failed clear rereads the playlist')
+    assert.equal(await focused(), 'Clear playlist', 'A failed clear returns focus to Clear playlist')
+    console.log('PASS: a failed clear closes the confirmation and rereads the playlist')
+
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: 'Open Archive inside SongMirror' }).first().click()
+    await clear.click()
+    await confirm.getByText('Remove all 5,000 tracks from this playlist on TIDAL? The playlist itself stays.').waitFor()
+    await page.evaluate(() => {
+      window.__longTasks = []
+      new PerformanceObserver(list => window.__longTasks.push(...list.getEntries().map(entry => entry.duration)))
+        .observe({ type: 'longtask' })
+    })
+    const archiveIds = ids('tidal/p4')
+    await confirm.getByRole('button', { name: 'Remove 5,000 tracks', exact: true }).click()
+    await confirm.getByRole('button', { name: 'Removing…', exact: true }).waitFor()
+    const started = Date.now()
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+    assert.ok(Date.now() - started < 500, 'The page keeps painting while the clear runs')
+    await dialog.getByText('This playlist is empty').waitFor()
+    const longest = Math.max(0, ...await page.evaluate(() => window.__longTasks))
+    assert.ok(longest < 500, `No main-thread task blocks for ${Math.round(longest)}ms while clearing`)
+    assert.deepEqual(deletes.at(-1), ['tidal/p4', { all: true, expected_ids: archiveIds }], 'A large clear is still one request')
+    console.log(`PASS: a 5,000-track clear stays responsive (longest task ${Math.round(longest)}ms)`)
 
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'detached' })
@@ -139,7 +193,7 @@ async function main() {
       if (width === 375) await page.screenshot({ path: path.join(shots, 'playlist-clear-mobile.png'), animations: 'disabled' })
       await confirm.getByRole('button', { name: 'Keep tracks', exact: true }).click()
     }
-    assert.equal(deletes.length, 1, 'Opening the confirmation on mobile sends nothing')
+    assert.equal(deletes.length, 3, 'Opening the confirmation on mobile sends nothing')
     console.log('PASS: clearing waits for every page and fits mobile and desktop widths')
     assert.deepEqual(errors, [], 'Browser runtime errors')
   } finally {

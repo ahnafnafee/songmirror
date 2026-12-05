@@ -1,6 +1,6 @@
 import { formatDateTime, formatNumber } from '@/lib/format'
 import { t, useTranslation } from '@/i18n'
-import { useDeferredValue, useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   LuArrowDownUp,
   LuChevronLeft,
@@ -102,6 +102,9 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
   const [bulkRemoving, setBulkRemoving] = useState(false)
   const [clearConfirming, setClearConfirming] = useState(false)
   const [clearing, setClearing] = useState(false)
+  const clearButtonRef = useRef<HTMLButtonElement>(null)
+  const keepTracksRef = useRef<HTMLButtonElement>(null)
+  const clearWasOpen = useRef(false)
   const [editingDetails, setEditingDetails] = useState(false)
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
 
@@ -248,12 +251,12 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
     }
   }
 
-  async function clearPlaylist(expectedCount: number) {
+  async function clearPlaylist(expectedIds: string[]) {
     if (!provider || !playlistId) return
     setClearing(true)
     setEditError(null)
     try {
-      await api.clearPlaylist(provider, playlistId, expectedCount)
+      await api.clearPlaylist(provider, playlistId, expectedIds)
       setClearConfirming(false)
       clearSelection()
       setConfirming(null)
@@ -262,10 +265,19 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
       onChanged()
     } catch (err) {
       setEditError(errorMessage(err))
+      // Some entries may already be gone; a retry must start from a fresh read.
+      setClearConfirming(false)
+      void refresh()
     } finally {
       setClearing(false)
     }
   }
+
+  useEffect(() => {
+    if (clearConfirming) keepTracksRef.current?.focus()
+    else if (clearWasOpen.current && !clearing) clearButtonRef.current?.focus()
+    clearWasOpen.current = clearConfirming
+  }, [clearConfirming, clearing])
 
   async function saveDetails(changes: PlaylistDetailsUpdate) {
     if (!provider || !playlistId) return
@@ -278,7 +290,7 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
   const canEditDetails = Boolean(detail?.editable) && (account?.editable_details?.length ?? 0) > 0
   const externalUrl = detail?.external_url || playlist?.external_url || ''
   const trackCount = detail ? formatTrackCount(detail.count) : formatTrackCount(playlist?.count)
-  // The server rereads the playlist and compares against this count, so offer
+  // The server rereads the playlist and compares it with these tracks, so offer
   // clearing only once every page is loaded.
   const clearableCount = detail?.editable && !detail.next_cursor ? detail.tracks.length : 0
 
@@ -321,6 +333,7 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
             </Button>
             {clearableCount > 0 ? (
               <Button
+                ref={clearButtonRef}
                 variant="danger-ghost"
                 size="sm"
                 icon={<LuTrash2 className="size-3.5" aria-hidden="true" />}
@@ -353,10 +366,15 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
             <p className="me-auto text-xs leading-relaxed text-text-2">
               {t("Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.", { count: clearableCount, accountName: account?.name, defaultValue_one: "Remove the {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.", defaultValue_other: "Remove all {{count, number}} tracks from this playlist on {{accountName}}? The playlist itself stays." })}
             </p>
-            <Button variant="ghost" size="sm" onClick={() => setClearConfirming(false)} disabled={clearing}>
+            <Button ref={keepTracksRef} variant="ghost" size="sm" onClick={() => setClearConfirming(false)} disabled={clearing}>
               {t("Keep tracks")}
             </Button>
-            <Button variant="danger-ghost" size="sm" loading={clearing} onClick={() => void clearPlaylist(clearableCount)}>
+            <Button
+              variant="danger-ghost"
+              size="sm"
+              loading={clearing}
+              onClick={() => void clearPlaylist(detail?.tracks.map(track => track.id) ?? [])}
+            >
               {clearing ? t("Removing…") : t("Remove {{count, number}} track", { count: clearableCount, defaultValue_one: "Remove {{count, number}} track", defaultValue_other: "Remove {{count, number}} tracks" })}
             </Button>
           </div>
