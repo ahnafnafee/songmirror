@@ -63,12 +63,19 @@ class RequestSecurity:
         if len(hosts) != 1:
             return f"Unrecognized request host: expected one Host header, received {len(hosts)}."
         detail = f"Unrecognized request host {hosts[0]!r}."
-        public = urlsplit(str(self._public_url()).strip())
-        if public.geturl() and (public.scheme.lower() not in {"http", "https"} or not public.hostname):
+        configured = str(self._public_url()).strip()
+        try:
+            public = urlsplit(configured)
+            valid = public.scheme.lower() in {"http", "https"} and bool(public.hostname)
+        except ValueError:
+            valid = False
+        if configured and not valid:
             return detail + " SONGMIRROR_PUBLIC_URL must be an absolute http(s) URL, such as https://music.example.com."
+        # Allowing only a proxy's upstream name would still fail the Origin check on browser mutations.
         return detail + (
-            " Set SONGMIRROR_PUBLIC_URL to the browser-visible URL, add this hostname to"
-            " SONGMIRROR_ALLOWED_HOSTS, or configure the reverse proxy to forward the original Host header."
+            " If this is the browser-visible address, set SONGMIRROR_PUBLIC_URL to it."
+            " If a reverse proxy rewrote it, forward the original Host header, or add this hostname to"
+            " SONGMIRROR_ALLOWED_HOSTS and set SONGMIRROR_PUBLIC_URL to the browser-visible URL."
         )
 
     async def __call__(self, scope, receive, send):
