@@ -85,7 +85,10 @@ async function main() {
           failNextRead = key
           return send({ detail: 'Removed 2 of 4 selected tracks. Refresh the playlist before retrying.' }, 502)
         }
-        if (key === 'tidal/p4') await new Promise(resolve => setTimeout(resolve, 1500))
+        if (key === 'tidal/p4') {
+          await new Promise(resolve => setTimeout(resolve, 1500))
+          failNextRead = key
+        }
         const removed = contents[key].length
         contents[key] = []
         return send({ ok: true, removed })
@@ -186,6 +189,10 @@ async function main() {
     const started = Date.now()
     await page.evaluate(() => new Promise(requestAnimationFrame))
     assert.ok(Date.now() - started < 500, 'The page keeps painting while the clear runs')
+    await dialog.getByText('Remove 5,000 tracks', { exact: false }).waitFor({ state: 'detached' })
+    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Refresh')
+    assert.equal(await clear.isDisabled(), true, 'A failed reread after a clear keeps the old list from being cleared again')
+    await dialog.getByRole('button', { name: 'Refresh', exact: true }).click()
     await dialog.getByText('This playlist is empty').waitFor()
     const longest = Math.max(0, ...await page.evaluate(() => window.__longTasks))
     assert.ok(longest < 500, `No main-thread task blocks for ${Math.round(longest)}ms while clearing`)

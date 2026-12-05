@@ -257,6 +257,8 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
     if (!provider || !playlistId) return
     setClearing(true)
     setEditError(null)
+    // Whatever the outcome, the next clear must confirm a fresh read.
+    setClearNeedsReread(true)
     try {
       await api.clearPlaylist(provider, playlistId, expectedIds)
       setClearConfirming(false)
@@ -267,8 +269,6 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
       onChanged()
     } catch (err) {
       setEditError(errorMessage(err))
-      // Some entries may already be gone; a retry must start from a fresh read.
-      setClearNeedsReread(true)
       setClearConfirming(false)
       await refresh()
     } finally {
