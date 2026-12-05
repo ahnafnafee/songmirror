@@ -1414,5 +1414,10 @@
   "Unread updates": "Okunmamış güncellemeler",
   "Account setup": "Hesap kurulumu",
   "New services": "Yeni hizmetler",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Hesaplar'da bir hizmet arayın ve kurulumunu açmak için seçin. Gösterge paneli eklediğiniz hesapları gösterir."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Hesaplar'da bir hizmet arayın ve kurulumunu açmak için seçin. Gösterge paneli eklediğiniz hesapları gösterir.",
+  "Clear playlist": "Çalma listesini temizle",
+  "Keep tracks": "Parçaları koru",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "Bu çalma listesindeki {{count, number}} parçanın tümü {{accountName}} üzerinden kaldırılsın mı? Çalma listesinin kendisi kalır.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "Bu çalma listesindeki {{count, number}} parça {{accountName}} üzerinden kaldırılsın mı? Çalma listesinin kendisi kalır.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Bu çalma listesindeki {{count, number}} parçanın tümü {{accountName}} üzerinden kaldırılsın mı? Çalma listesinin kendisi kalır."
 }

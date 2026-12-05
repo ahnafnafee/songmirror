@@ -1414,5 +1414,10 @@
   "Unread updates": "না-পড়া আপডেট",
   "Account setup": "অ্যাকাউন্ট সেটআপ",
   "New services": "নতুন পরিষেবা",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "অ্যাকাউন্টসে কোনো পরিষেবা খুঁজে বেছে নিলে তার সেটআপ খুলবে। ড্যাশবোর্ডে আপনার যোগ করা অ্যাকাউন্টগুলো দেখা যাবে।"
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "অ্যাকাউন্টসে কোনো পরিষেবা খুঁজে বেছে নিলে তার সেটআপ খুলবে। ড্যাশবোর্ডে আপনার যোগ করা অ্যাকাউন্টগুলো দেখা যাবে।",
+  "Clear playlist": "প্লেলিস্ট খালি করুন",
+  "Keep tracks": "ট্র্যাক রাখুন",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "{{accountName}}-এ এই প্লেলিস্ট থেকে সব {{count, number}}টি ট্র্যাক সরাবেন? প্লেলিস্টটি থেকে যাবে।",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "{{accountName}}-এ এই প্লেলিস্ট থেকে সব {{count, number}}টি ট্র্যাক সরাবেন? প্লেলিস্টটি থেকে যাবে।",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "{{accountName}}-এ এই প্লেলিস্ট থেকে সব {{count, number}}টি ট্র্যাক সরাবেন? প্লেলিস্টটি থেকে যাবে।"
 }

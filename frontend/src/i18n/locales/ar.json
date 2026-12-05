@@ -1542,5 +1542,14 @@
   "Unread updates": "تحديثات غير مقروءة",
   "Account setup": "إعداد الحسابات",
   "New services": "خدمات جديدة",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "ابحث عن خدمة في الحسابات واخترها لفتح إعدادها. تعرض لوحة المعلومات الحسابات التي أضفتها."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "ابحث عن خدمة في الحسابات واخترها لفتح إعدادها. تعرض لوحة المعلومات الحسابات التي أضفتها.",
+  "Clear playlist": "إفراغ قائمة التشغيل",
+  "Keep tracks": "الإبقاء على المقاطع",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "هل تريد إزالة كل المقاطع من قائمة التشغيل هذه على {{accountName}}؟ عدد المقاطع: {{count, number}}. تبقى قائمة التشغيل نفسها.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "هل تريد إزالة كل المقاطع من قائمة التشغيل هذه على {{accountName}}؟ عدد المقاطع: {{count, number}}. تبقى قائمة التشغيل نفسها.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "هل تريد إزالة كل المقاطع من قائمة التشغيل هذه على {{accountName}}؟ عدد المقاطع: {{count, number}}. تبقى قائمة التشغيل نفسها.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._zero": "هل تريد إزالة كل المقاطع من قائمة التشغيل هذه على {{accountName}}؟ عدد المقاطع: {{count, number}}. تبقى قائمة التشغيل نفسها.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._two": "هل تريد إزالة كل المقاطع من قائمة التشغيل هذه على {{accountName}}؟ عدد المقاطع: {{count, number}}. تبقى قائمة التشغيل نفسها.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._few": "هل تريد إزالة كل المقاطع من قائمة التشغيل هذه على {{accountName}}؟ عدد المقاطع: {{count, number}}. تبقى قائمة التشغيل نفسها.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._many": "هل تريد إزالة كل المقاطع من قائمة التشغيل هذه على {{accountName}}؟ عدد المقاطع: {{count, number}}. تبقى قائمة التشغيل نفسها."
 }

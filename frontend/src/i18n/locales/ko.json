@@ -1414,5 +1414,10 @@
   "Unread updates": "읽지 않은 업데이트",
   "Account setup": "계정 설정",
   "New services": "새 서비스",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "계정에서 서비스를 검색하고 선택하면 설정이 열립니다. 대시보드에는 추가한 계정이 표시됩니다."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "계정에서 서비스를 검색하고 선택하면 설정이 열립니다. 대시보드에는 추가한 계정이 표시됩니다.",
+  "Clear playlist": "플레이리스트 비우기",
+  "Keep tracks": "트랙 유지",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "{{accountName}}의 이 플레이리스트에서 트랙 {{count, number}}개를 모두 제거하시겠습니까? 플레이리스트 자체는 유지됩니다.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "{{accountName}}의 이 플레이리스트에서 트랙 {{count, number}}개를 모두 제거하시겠습니까? 플레이리스트 자체는 유지됩니다.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "{{accountName}}의 이 플레이리스트에서 트랙 {{count, number}}개를 모두 제거하시겠습니까? 플레이리스트 자체는 유지됩니다."
 }

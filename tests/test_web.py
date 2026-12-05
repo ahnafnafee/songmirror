@@ -772,6 +772,41 @@ def test_playlist_bulk_remove_route(tmp_path, monkeypatch):
     ]
 
 
+@pytest.mark.parametrize("expected_count", [None, -1, True, "3"])
+def test_playlist_clear_route_requires_a_confirmed_count(tmp_path, expected_count):
+    body = {"all": True}
+    if expected_count is not None:
+        body["expected_count"] = expected_count
+    with TestClient(_app(tmp_path)) as client:
+        response = client.request(
+            "DELETE", "/api/playlists/tidal/playlist-1/tracks", json=body
+        )
+
+    assert response.status_code == 422
+
+
+def test_playlist_clear_route(tmp_path, monkeypatch):
+    from songmirror.services.playlists import PlaylistService
+
+    seen = []
+
+    def clear(self, provider, playlist_id, *, expected_count):
+        seen.append((provider, playlist_id, expected_count))
+        return {"ok": True, "removed": expected_count}
+
+    monkeypatch.setattr(PlaylistService, "clear_tracks", clear)
+
+    with TestClient(_app(tmp_path)) as client:
+        response = client.request(
+            "DELETE",
+            "/api/playlists/tidal/playlist-1/tracks",
+            json={"all": True, "expected_count": 2400},
+        )
+
+    assert response.json() == {"ok": True, "removed": 2400}
+    assert seen == [("tidal", "playlist-1", 2400)]
+
+
 def test_syncs_crud(tmp_path):
     # Fresh installs start with NO syncs (no auto-seeded "Default"); jobs are
     # created, merge-updated, and deleted via CRUD.

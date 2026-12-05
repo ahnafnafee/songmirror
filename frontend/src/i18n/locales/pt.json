@@ -1446,5 +1446,11 @@
   "Unread updates": "Novidades não lidas",
   "Account setup": "Configuração de contas",
   "New services": "Novos serviços",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Procure um serviço em Contas e selecione-o para abrir sua configuração. O painel mostra as contas que você adicionou."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Procure um serviço em Contas e selecione-o para abrir sua configuração. O painel mostra as contas que você adicionou.",
+  "Clear playlist": "Limpar playlist",
+  "Keep tracks": "Manter faixas",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "Remover todas as {{count, number}} faixas desta playlist em {{accountName}}? A playlist continua existindo.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "Remover {{count, number}} faixa desta playlist em {{accountName}}? A playlist continua existindo.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Remover todas as {{count, number}} faixas desta playlist em {{accountName}}? A playlist continua existindo.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._many": "Remover todas as {{count, number}} faixas desta playlist em {{accountName}}? A playlist continua existindo."
 }

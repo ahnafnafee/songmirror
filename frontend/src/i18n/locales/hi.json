@@ -1414,5 +1414,10 @@
   "Unread updates": "अपठित अपडेट",
   "Account setup": "खाता सेटअप",
   "New services": "नई सेवाएँ",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "खाते में किसी सेवा को खोजें और उसका सेटअप खोलने के लिए उसे चुनें। डैशबोर्ड आपके जोड़े गए खाते दिखाता है।"
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "खाते में किसी सेवा को खोजें और उसका सेटअप खोलने के लिए उसे चुनें। डैशबोर्ड आपके जोड़े गए खाते दिखाता है।",
+  "Clear playlist": "प्लेलिस्ट खाली करें",
+  "Keep tracks": "ट्रैक रखें",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "{{accountName}} पर इस प्लेलिस्ट से सभी {{count, number}} ट्रैक हटाएं? प्लेलिस्ट खुद बनी रहेगी।",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "{{accountName}} पर इस प्लेलिस्ट से सभी {{count, number}} ट्रैक हटाएं? प्लेलिस्ट खुद बनी रहेगी।",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "{{accountName}} पर इस प्लेलिस्ट से सभी {{count, number}} ट्रैक हटाएं? प्लेलिस्ट खुद बनी रहेगी।"
 }

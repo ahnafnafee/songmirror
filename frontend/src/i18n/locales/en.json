@@ -1414,5 +1414,10 @@
   "Unread updates": "Unread updates",
   "Account setup": "Account setup",
   "New services": "New services",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.",
+  "Clear playlist": "Clear playlist",
+  "Keep tracks": "Keep tracks",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "Remove the {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Remove all {{count, number}} tracks from this playlist on {{accountName}}? The playlist itself stays."
 }

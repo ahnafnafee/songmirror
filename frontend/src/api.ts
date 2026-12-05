@@ -286,6 +286,11 @@ export const api = {
       `/api/playlists/${encodeURIComponent(provider)}/${encodeURIComponent(playlistId)}/tracks`,
       { method: 'DELETE', body: JSON.stringify(body) },
     ),
+  clearPlaylist: (provider: string, playlistId: string, expectedCount: number) =>
+    request<OkResponse>(
+      `/api/playlists/${encodeURIComponent(provider)}/${encodeURIComponent(playlistId)}/tracks`,
+      { method: 'DELETE', body: JSON.stringify({ all: true, expected_count: expectedCount }) },
+    ),
   updatePlaylistDetails: (provider: string, playlistId: string, changes: PlaylistDetailsUpdate) =>
     request<OkResponse>(
       `/api/playlists/${encodeURIComponent(provider)}/${encodeURIComponent(playlistId)}`,

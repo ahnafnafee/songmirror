@@ -180,6 +180,29 @@ async def remove_playlist_track(
     playlist_id: str,
     body: dict = Body(...),
 ):
+    if body.get("all") is True:
+        expected_count = body.get("expected_count")
+        if (
+            not isinstance(expected_count, int)
+            or isinstance(expected_count, bool)
+            or expected_count < 0
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="clearing a playlist needs the non-negative expected_count you confirmed",
+            )
+        service = PlaylistService(
+            request.app.state.settings, request.app.state.account_profiles
+        )
+        try:
+            return await request.app.state.sync.run_exclusive(
+                lambda: service.clear_tracks(
+                    provider, playlist_id, expected_count=expected_count
+                )
+            )
+        except PlaylistServiceError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
     raw_tracks = body.get("tracks")
     if raw_tracks is not None:
         if not isinstance(raw_tracks, list) or not raw_tracks or len(raw_tracks) > 1000:

@@ -1414,5 +1414,10 @@
   "Unread updates": "Pembaruan belum dibaca",
   "Account setup": "Pengaturan akun",
   "New services": "Layanan baru",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Cari layanan di Akun dan pilih untuk membuka pengaturannya. Dasbor menampilkan akun yang telah Anda tambahkan."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Cari layanan di Akun dan pilih untuk membuka pengaturannya. Dasbor menampilkan akun yang telah Anda tambahkan.",
+  "Clear playlist": "Kosongkan playlist",
+  "Keep tracks": "Simpan lagu",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "Hapus semua {{count, number}} lagu dari playlist ini di {{accountName}}? Playlist-nya tetap ada.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "Hapus semua {{count, number}} lagu dari playlist ini di {{accountName}}? Playlist-nya tetap ada.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Hapus semua {{count, number}} lagu dari playlist ini di {{accountName}}? Playlist-nya tetap ada."
 }

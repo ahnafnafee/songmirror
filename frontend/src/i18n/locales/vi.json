@@ -1414,5 +1414,10 @@
   "Unread updates": "Cập nhật chưa đọc",
   "Account setup": "Thiết lập tài khoản",
   "New services": "Dịch vụ mới",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Tìm dịch vụ trong mục Tài khoản rồi chọn để mở phần thiết lập. Bảng điều khiển hiển thị các tài khoản bạn đã thêm."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Tìm dịch vụ trong mục Tài khoản rồi chọn để mở phần thiết lập. Bảng điều khiển hiển thị các tài khoản bạn đã thêm.",
+  "Clear playlist": "Xóa sạch danh sách phát",
+  "Keep tracks": "Giữ bài hát",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "Xóa toàn bộ {{count, number}} bài hát khỏi danh sách phát này trên {{accountName}}? Bản thân danh sách phát vẫn được giữ lại.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "Xóa toàn bộ {{count, number}} bài hát khỏi danh sách phát này trên {{accountName}}? Bản thân danh sách phát vẫn được giữ lại.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Xóa toàn bộ {{count, number}} bài hát khỏi danh sách phát này trên {{accountName}}? Bản thân danh sách phát vẫn được giữ lại."
 }

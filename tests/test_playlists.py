@@ -730,6 +730,49 @@ def test_bulk_remove_validates_every_position_before_mutating(monkeypatch, tmp_p
     assert removed == [(0, {"id": "first"}), (2, {"id": "third"})]
 
 
+def test_clear_tracks_removes_every_entry_only_at_the_confirmed_count(monkeypatch, tmp_path):
+    from songmirror.services.playlists import (
+        PlaylistChangedError,
+        PlaylistReadOnlyError,
+        PlaylistService,
+    )
+    from songmirror.services.settings import SettingsStore
+
+    removed = []
+    editable = [True]
+
+    class Target:
+        def find_playlist(self, playlist_id):
+            return {"id": playlist_id, "name": "Aurora"}
+
+        def is_editable(self, playlist):
+            return editable[0]
+
+        def playlist_tracks(self, playlist):
+            return [{"id": "first"}, {"id": "first"}, {"id": "second"}]
+
+        def remove_occurrences(self, playlist, positioned):
+            removed.extend(positioned)
+            return len(positioned)
+
+    service = PlaylistService(SettingsStore(dir=tmp_path))
+    monkeypatch.setattr(service, "_target", lambda provider: Target())
+
+    with pytest.raises(PlaylistChangedError, match="changed since it was opened"):
+        service.clear_tracks("spotify", "playlist-1", expected_count=2)
+    assert removed == []
+
+    editable[0] = False
+    with pytest.raises(PlaylistReadOnlyError):
+        service.clear_tracks("spotify", "playlist-1", expected_count=3)
+    assert removed == []
+
+    editable[0] = True
+    result = service.clear_tracks("spotify", "playlist-1", expected_count=3)
+    assert result == {"ok": True, "removed": 3}
+    assert removed == [(0, {"id": "first"}), (1, {"id": "first"}), (2, {"id": "second"})]
+
+
 def test_track_total_reads_both_shapes():
     # Spotify's /me/playlists object moved the count from `tracks.total` to
     # `items.total`; read the current key first, fall back to the legacy one.

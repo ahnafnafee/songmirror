@@ -1414,5 +1414,10 @@
   "Unread updates": "未读更新",
   "Account setup": "账户设置",
   "New services": "新增服务",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "在账户页面搜索服务，选中后即可打开设置。仪表板会显示您已添加的账户。"
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "在账户页面搜索服务，选中后即可打开设置。仪表板会显示您已添加的账户。",
+  "Clear playlist": "清空播放列表",
+  "Keep tracks": "保留曲目",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "要从 {{accountName}} 上的此播放列表中删除全部 {{count, number}} 首曲目吗？播放列表本身会保留。",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "要从 {{accountName}} 上的此播放列表中删除全部 {{count, number}} 首曲目吗？播放列表本身会保留。",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "要从 {{accountName}} 上的此播放列表中删除全部 {{count, number}} 首曲目吗？播放列表本身会保留。"
 }

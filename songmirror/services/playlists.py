@@ -748,6 +748,39 @@ class PlaylistService:
         except Exception as exc:
             self._failure(provider_id, "remove the selected tracks", exc)
 
+    def clear_tracks(self, provider_id, playlist_id, *, expected_count):
+        """Remove every entry while keeping the playlist itself.
+
+        The server rereads the entries rather than trusting a client list, and
+        refuses when the count differs from the one the user confirmed.
+        """
+        target = self._target(provider_id)
+        try:
+            playlist = target.find_playlist(str(playlist_id))
+            if playlist is None:
+                raise PlaylistNotFoundError(
+                    "That playlist no longer exists. Refresh Browse."
+                )
+            if not target.is_editable(playlist):
+                raise PlaylistReadOnlyError(
+                    "This playlist is read-only on the provider and cannot be edited here."
+                )
+            positioned = list(enumerate(target.playlist_tracks(playlist)))
+            if len(positioned) != expected_count:
+                raise PlaylistChangedError(
+                    "The playlist changed since it was opened. Refresh it before editing."
+                )
+            if not positioned:
+                return {"ok": True, "removed": 0}
+            self._invalidate_detail(provider_id, playlist_id)
+            outcome = target.remove_occurrences(playlist, positioned)
+            removed = len(positioned) if outcome is None else outcome
+            return _removal_result(len(positioned), removed)
+        except PlaylistServiceError:
+            raise
+        except Exception as exc:
+            self._failure(provider_id, "clear the playlist", exc)
+
 
 @dataclass
 class PlaylistLink:
