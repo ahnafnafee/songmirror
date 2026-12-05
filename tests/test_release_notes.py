@@ -86,6 +86,18 @@ def test_release_requires_app_changes_across_the_push(repo):
     assert release_required(repo, installer)
 
 
+def test_release_base_keeps_changes_from_a_canceled_run(repo):
+    git(repo, "tag", "v0.1.0")
+    commit_files(repo, "fix: update the installer", "scripts/install.ps1")
+    canceled = git(repo, "rev-parse", "HEAD")
+    commit_files(repo, "docs: update the website", "site/src/styles.css")
+    assert not release_required(repo, canceled)
+    # Same lookup as the CI release job's base.
+    base = git(repo, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*", "HEAD^")
+    assert base == "v0.1.0"
+    assert release_required(repo, base)
+
+
 def test_release_allows_an_explicit_major_request_without_app_changes(repo):
     base = git(repo, "rev-parse", "HEAD")
     git(repo, "commit", "--allow-empty", "-m", "chore: request a major release", "-m", "Release-As: major")

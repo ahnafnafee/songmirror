@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push supersedes an older run on the same ref, release job included.
+# Versions come from mainline history, so a canceled commit's version is skipped
+# and the newer release's notes cover its changes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -134,7 +141,10 @@ jobs:
           RELEASE_BASE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          publish=$(python3 .github/release_notes.py "$GITHUB_SHA" --check-since "$RELEASE_BASE")
+          # Diff from the last published release, not the previous push: that push's
+          # run may have been canceled before it released its changes.
+          base=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "$GITHUB_SHA^" 2>/dev/null || echo "$RELEASE_BASE")
+          publish=$(python3 .github/release_notes.py "$GITHUB_SHA" --check-since "$base")
           if [[ "$publish" == false ]]; then
             echo "No application, packaging, or installer changes to release."
             exit 0
