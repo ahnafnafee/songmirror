@@ -2,6 +2,7 @@
 
 import asyncio
 import ipaddress
+import logging
 import os
 import socket
 from urllib.parse import urlsplit
@@ -58,6 +59,25 @@ class RequestSecurity:
         except ValueError:
             return False
 
+    def _host_error(self, hosts):
+        if len(hosts) != 1:
+            return f"Unrecognized request host: expected one Host header, received {len(hosts)}."
+        detail = f"Unrecognized request host {hosts[0]!r}."
+        configured = str(self._public_url()).strip()
+        try:
+            public = urlsplit(configured)
+            valid = public.scheme.lower() in {"http", "https"} and bool(public.hostname)
+        except ValueError:
+            valid = False
+        if configured and not valid:
+            return detail + " SONGMIRROR_PUBLIC_URL must be an absolute http(s) URL, such as https://music.example.com."
+        # Allowing only a proxy's upstream name would still fail the Origin check on browser mutations.
+        return detail + (
+            " If this is the browser-visible address, set SONGMIRROR_PUBLIC_URL to it."
+            " If a reverse proxy rewrote it, forward the original Host header, or add this hostname to"
+            " SONGMIRROR_ALLOWED_HOSTS and set SONGMIRROR_PUBLIC_URL to the browser-visible URL."
+        )
+
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
@@ -85,7 +105,9 @@ class RequestSecurity:
             headers.setdefault(key.lower(), []).append(value.decode("latin-1"))
         hosts = headers.get(b"host", [])
         if len(hosts) != 1 or not self._allowed_host(hosts[0]):
-            return await JSONResponse({"detail": "Unrecognized request host."}, status_code=400)(scope, receive, send)
+            detail = self._host_error(hosts)
+            logging.getLogger("uvicorn.error").warning("%s", detail)
+            return await JSONResponse({"detail": detail}, status_code=400)(scope, receive, send)
         method = scope["method"]
         mutation = method not in {"GET", "HEAD", "OPTIONS"}
 

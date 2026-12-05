@@ -211,7 +211,13 @@ class SyncService:
         """Run a blocking engine op (a transfer) serialized with syncs — it queues
         behind any in-flight pass rather than overlapping it."""
         async with self.engine_slot():
-            return await asyncio.to_thread(fn)
+            work = asyncio.ensure_future(asyncio.to_thread(fn))
+            try:
+                return await asyncio.shield(work)
+            except asyncio.CancelledError:
+                # The thread cannot be stopped, so the slot stays held until it ends.
+                await asyncio.wait({work})
+                raise
 
     def pause(self, job_id):
         """Ask the running pass to halt at the next playlist boundary and hold as

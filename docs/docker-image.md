@@ -106,6 +106,16 @@ must preserve the intended Host and Origin; the configured public URL also
 supports TLS termination and a path prefix. These checks also apply when owner
 sign-in is enabled.
 
+An `Unrecognized request host '<host>'` response names the Host header that
+SongMirror received. If it shows an upstream name such as `songmirror:8080`, the
+proxy rewrote the Host header. Forward the original one, including its port
+(nginx `proxy_set_header Host $http_host;`, Apache `ProxyPreserveHost On`). If
+the proxy cannot do that, add the upstream hostname to
+`SONGMIRROR_ALLOWED_HOSTS` and also set `SONGMIRROR_PUBLIC_URL` to the
+browser-visible URL. Without the public URL, browser changes fail the origin
+check with 403. `SONGMIRROR_PUBLIC_URL` must include its scheme, for example
+`https://music.example.com`. The same message appears in the container log.
+
 Browser mutations reject foreign or null origins and cross-site request metadata.
 Command-line API clients without browser-origin headers remain supported. Import
 requests are limited before multipart parsing, with a 10 MiB file limit, a small
