@@ -37,6 +37,21 @@ def test_request_origin_host_and_legitimate_control(tmp_path):
         assert called == [True]
 
 
+def test_rejected_host_names_host_and_fix(tmp_path, monkeypatch):
+    # Reverse proxies such as plain nginx proxy_pass rewrite Host to the upstream name.
+    monkeypatch.setenv("SONGMIRROR_PUBLIC_URL", "https://music.example.test")
+    with TestClient(create_app(settings=SettingsStore(dir=tmp_path))) as client:
+        assert client.get("/", headers={"host": "music.example.test"}).status_code != 400
+        detail = client.get("/", headers={"host": "songmirror:8080"}).json()["detail"]
+        assert "'songmirror:8080'" in detail and "SONGMIRROR_ALLOWED_HOSTS" in detail
+        monkeypatch.setenv("SONGMIRROR_ALLOWED_HOSTS", "songmirror")
+        assert client.get("/health", headers={"host": "songmirror:8080"}).status_code == 200
+
+        monkeypatch.setenv("SONGMIRROR_PUBLIC_URL", "music.example.test")
+        detail = client.get("/", headers={"host": "music.example.test"}).json()["detail"]
+        assert "must be an absolute http(s) URL" in detail
+
+
 def test_stream_limit_precedes_form_parsing(tmp_path, monkeypatch):
     from songmirror.web import security
 

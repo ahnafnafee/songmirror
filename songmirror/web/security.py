@@ -2,6 +2,7 @@
 
 import asyncio
 import ipaddress
+import logging
 import os
 import socket
 from urllib.parse import urlsplit
@@ -58,6 +59,18 @@ class RequestSecurity:
         except ValueError:
             return False
 
+    def _host_error(self, hosts):
+        if len(hosts) != 1:
+            return f"Unrecognized request host: expected one Host header, received {len(hosts)}."
+        detail = f"Unrecognized request host {hosts[0]!r}."
+        public = urlsplit(str(self._public_url()).strip())
+        if public.geturl() and (public.scheme.lower() not in {"http", "https"} or not public.hostname):
+            return detail + " SONGMIRROR_PUBLIC_URL must be an absolute http(s) URL, such as https://music.example.com."
+        return detail + (
+            " Set SONGMIRROR_PUBLIC_URL to the browser-visible URL, add this hostname to"
+            " SONGMIRROR_ALLOWED_HOSTS, or configure the reverse proxy to forward the original Host header."
+        )
+
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
@@ -85,7 +98,9 @@ class RequestSecurity:
             headers.setdefault(key.lower(), []).append(value.decode("latin-1"))
         hosts = headers.get(b"host", [])
         if len(hosts) != 1 or not self._allowed_host(hosts[0]):
-            return await JSONResponse({"detail": "Unrecognized request host."}, status_code=400)(scope, receive, send)
+            detail = self._host_error(hosts)
+            logging.getLogger("uvicorn.error").warning("%s", detail)
+            return await JSONResponse({"detail": detail}, status_code=400)(scope, receive, send)
         method = scope["method"]
         mutation = method not in {"GET", "HEAD", "OPTIONS"}
 
