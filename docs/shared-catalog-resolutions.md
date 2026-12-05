@@ -14,12 +14,15 @@ local miss can also be filled by a successful sibling match.
   conflicting choices are ignored and normal local resolution continues.
 - Sibling misses are never inherited. A local miss stays cached when there is
   no usable sibling match.
+- Opt-in original-song fallback matches are never shared between accounts, and
+  rejecting an original-song match is stored per account.
 - Positive ISRC candidate lists can fill missing or empty local lists. Candidates
   are combined by catalog ID, retain their recording metadata, and still pass
   the destination's existing recording compatibility checks. Malformed candidates
   are ignored.
 - Matching-version upgrades discard old automatic matches and ISRC results,
-  while preserving manually chosen mappings, for local and sibling caches alike.
+  while preserving manually chosen mappings and per-account original-song
+  rejections, for local and sibling caches alike.
 
 Only profiles of the same provider participate. Providers whose IDs belong to a
 particular server, including Navidrome/Subsonic, do not share caches between

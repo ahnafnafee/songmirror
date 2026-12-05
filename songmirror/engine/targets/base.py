@@ -9,11 +9,14 @@ resolve, cross-provider identity, ordering, safety rails, logging, and stats
 all live here once.
 """
 
+import datetime
 import time
 from collections import Counter
 from dataclasses import dataclass
 
 from .. import archive
+from ..original_match import find_original
+from ..resolve_cache import original_id, original_lookup, remember_original
 from ..track_references import normalize_track_reference
 from ..logs import (
     fmt_counts, fmt_secs, log_add, log_hold, log_miss, log_note, log_protected,
@@ -652,12 +655,13 @@ def _track_match_keys(track):
 
 
 def _ordered_current_matches(source_tracks, target_tracks, expected_by_source, target_id_of,
-                             *, source_identity=None):
+                             *, source_identity=None, trusted=frozenset()):
     """Match each ordered source row to the physical destination entry satisfying it.
 
     This deliberately uses the same hard-id/exact-key evidence as ``compute_diff``.
     The returned positions address the read-time destination snapshot and remain
-    valid while replacement copies are appended to its end.
+    valid while replacement copies are appended to its end. ``trusted`` pairs
+    (see ``compute_diff``) skip the recording compatibility check.
     """
     by_id, by_key = {}, {}
     for position, target_track in enumerate(target_tracks):
@@ -669,25 +673,32 @@ def _ordered_current_matches(source_tracks, target_tracks, expected_by_source, t
 
     unused = set(range(len(target_tracks)))
     matches = {}
-    for source_track in source_tracks:
-        candidates = []
-        identity = (
-            source_identity(source_track)
-            if source_identity is not None
-            else source_track.get("id")
-        )
-        for expected_id in expected_by_source.get(identity, set()):
-            candidates.extend(by_id.get(str(expected_id), ()))
-        for key in _track_match_keys(source_track):
-            candidates.extend(by_key.get(key, ()))
-        position = next((candidate for candidate in sorted(set(candidates))
-                         if candidate in unused
-                         and recording_metadata_compatible(source_track, target_tracks[candidate])), None)
-        if position is None:
-            continue
-        unused.remove(position)
-        raw = target_tracks[position]
-        matches[id(source_track)] = (target_id_of(raw), (position, raw))
+    # Exact recordings claim their entries first; a trusted original-song match
+    # only takes an entry no exact source row claimed.
+    for use_trusted in ((False, True) if trusted else (False,)):
+        for source_track in source_tracks:
+            if id(source_track) in matches:
+                continue
+            candidates = []
+            identity = (
+                source_identity(source_track)
+                if source_identity is not None
+                else source_track.get("id")
+            )
+            for expected_id in expected_by_source.get(identity, set()):
+                candidates.extend(by_id.get(str(expected_id), ()))
+            for key in _track_match_keys(source_track):
+                candidates.extend(by_key.get(key, ()))
+            position = next((candidate for candidate in sorted(set(candidates))
+                             if candidate in unused
+                             and (recording_metadata_compatible(source_track, target_tracks[candidate])
+                                  or (use_trusted and (identity, str(target_id_of(target_tracks[candidate])))
+                                      in trusted))), None)
+            if position is None:
+                continue
+            unused.remove(position)
+            raw = target_tracks[position]
+            matches[id(source_track)] = (target_id_of(raw), (position, raw))
     return matches
 
 
@@ -877,10 +888,92 @@ def _enrich_hard_isrcs(songs, source_key, source_tracks):
     return enriched
 
 
+def _search_cache_key(target, track):
+    key_fn = getattr(target, "search_cache_key", None)
+    name = str(track.get("name") or "")
+    artists = track.get("artists")
+    if isinstance(artists, str):
+        artists = [artists]
+    artists = [str(a) for a in (artists or []) if a] or (
+        [str(track["artist"])] if track.get("artist") else [])
+    if key_fn is not None:
+        return key_fn(name, artists)
+    return track_key(name, " ".join(artists))
+
+
+def _unusable_track(track):
+    return bool(
+        track.get("unavailable")
+        or (track.get("_raw") or {}).get("unavailable")
+        or not str(track.get("name") or "").strip()
+    )
+
+
+def _original_for(target, track, cache, today, *, search=True, membership_only=None, label="", tag=None):
+    """The plain original song's id for an unmatched track, or None.
+
+    A manual match for the same key always wins, so it returns None then. A
+    cached original is returned as is; a new catalog search runs only with
+    ``search`` on, for a usable track whose key is due (see ``original_lookup``).
+    Propagates TargetAuthError and TargetTransientError so callers defer in
+    order without caching. Never stores membership-only ids.
+    """
+    if cache is None:
+        return None
+    key = _search_cache_key(target, track)
+    if key in (cache.get("manual") or ()):
+        return None
+    state, cached_tid = original_lookup(cache, key, today)
+    if state == "hit":
+        if membership_only and membership_only(cached_tid):
+            return None
+        return cached_tid
+    if not search or state != "search" or _unusable_track(track):
+        return None
+    report = {}
+    try:
+        tid = find_original(target, track, report=report)
+    except (TargetAuthError, TargetTransientError):
+        raise
+    except NotImplementedError:
+        return None
+    except Exception as exc:
+        log_warn(f"original fallback failed: {label or track.get('name', '')}: {exc!r}", tag=tag)
+        return None
+    if tid and membership_only and membership_only(tid):
+        tid = None  # only proves an entry already present; remember the miss instead
+    # Searches that returned nothing at all may have failed quietly (some
+    # services answer an error with an empty list): try again tomorrow.
+    retry_days = None if tid or report.get("saw_results") or not report.get("queried") else 1
+    remember_original(cache, key, tid, today, retry_days=retry_days)
+    return tid
+
+
+def _uploads_by_original(cache):
+    """{str(target id): [upload rows]} rebuilt from saved original hits."""
+    out = {}
+    for key, entry in ((cache or {}).get("original") or {}).items():
+        target_id = original_id(entry)
+        if not target_id or entry.get("rejected") is True or "|" not in key:
+            continue
+        name, _, artist = key.rpartition("|")
+        out.setdefault(target_id, []).append({"name": name, "artists": [artist], "artist": artist})
+    return out
+
+
+def _forget_original(target, track, cache, today):
+    """Turn a cached original hit for ``track`` into a miss (provider refused the id)."""
+    if cache is None:
+        return
+    key = _search_cache_key(target, track)
+    if original_lookup(cache, key, today)[0] == "hit":
+        remember_original(cache, key, None, today)
+
+
 def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, execute, max_removals,
-                max_adds, drain_removals=False, should_continue=None, source_key="spotify",
-                source_provider=None, source_name="Spotify", name=None,
-                allow_empty_source=False, catalog_peers=None, check_key=None):
+                max_adds, drain_removals=False, match_originals=False, should_continue=None,
+                source_key="spotify", source_provider=None, source_name="Spotify", name=None,
+                allow_empty_source=False, catalog_peers=None, check_key=None, today=None):
     """Reconcile one source→target playlist pair. Returns a stats dict; `clean`
     is True when everything applied with no guard tripped.
 
@@ -932,8 +1025,28 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     # entry of a delisted release); fakes and older adapters fall back.
     member_id = getattr(target, "membership_id", None) or target.track_id
     membership_only = getattr(target, "is_membership_only_id", None) or (lambda _target_id: False)
+    pass_date = today or datetime.date.today()
+    # A saved original-song match is a deliberate cross-version link: it counts
+    # as this source track's expected id, and the version check is skipped for
+    # that exact (source id, target id) pair ("trusted"). This holds whether or
+    # not the option is on now, so switching it off never removes a song. Only
+    # originals that are actually on the destination are seeded here; one that
+    # is missing goes through the add loop below like any other track.
+    present_by_str = {}
+    for entry in tgt_tracks:
+        if (target_id := member_id(entry)) is not None:
+            present_by_str.setdefault(str(target_id), target_id)
+    trusted = set()
+    for track in sp_tracks:
+        if not track.get("id"):
+            continue
+        orig_tid = _original_for(target, track, cache, pass_date, search=False,
+                                 membership_only=membership_only)
+        if orig_tid is not None and str(orig_tid) in present_by_str:
+            expected_by_source.setdefault(track["id"], set()).add(present_by_str[str(orig_tid)])
+            trusted.add((track["id"], str(orig_tid)))
     to_add, to_remove = compute_diff(
-        sp_tracks, tgt_tracks, expected_by_source, member_id
+        sp_tracks, tgt_tracks, expected_by_source, member_id, trusted=trusted
     )
     if to_add:
         log_note(f"resolving {len(to_add)} new track(s) on {target.name}...", tag=tag)
@@ -946,6 +1059,8 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     present = set(entries_by_id)
     additions, not_found, new_links, methods, disputed = [], [], {}, {}, []
     rejected_link_ids = set()
+    originals_covered = 0
+    covered_by_queued = {}  # str(target id) -> original-matched tracks relying on a queued add
     stopped_early = False
     deferred = 0
     for i, track in enumerate(to_add, 1):
@@ -989,6 +1104,13 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
                     tid, method = target.resolve(track, cache)
                     if tid and membership_only(tid) and str(tid) not in present:
                         tid, method = None, None
+                    if not tid and match_originals and track.get("id"):
+                        orig_tid = _original_for(
+                            target, track, cache, pass_date, search=True,
+                            membership_only=membership_only, label=label, tag=tag,
+                        )
+                        if orig_tid:
+                            tid, method = orig_tid, "original"
         except TargetAuthError:
             raise
         except TargetTransientError as e:
@@ -1013,7 +1135,8 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
             not_found.append(track)
             continue
         existing = entries_by_id.get(str(tid), [])
-        if existing and not any(recording_metadata_compatible(track, entry) for entry in existing):
+        is_trusted = method == "original" or (track.get("id"), str(tid)) in trusted
+        if existing and not is_trusted and not any(recording_metadata_compatible(track, entry) for entry in existing):
             # The matched entry's own metadata (a length over the tolerance, say)
             # rules out this source track, so the diff below would remove it while
             # "already present" skipped the add: a remove-and-re-add loop. The
@@ -1021,7 +1144,20 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
             not_found.append(track)
             disputed.extend((entry, track) for entry in existing)
             continue
-        if track.get("id"):
+        if method == "original":
+            # One copy of the original serves every upload of it. `present`
+            # also holds ids queued earlier in this pass, so a second upload
+            # (or the real song resolving to the same id) adds nothing more.
+            tid_str = str(tid)
+            tid = present_by_str.get(tid_str, tid)
+            expected_by_source.setdefault(track["id"], set()).add(tid)
+            trusted.add((track["id"], tid_str))
+            if tid_str in present:
+                originals_covered += 1
+                if tid_str not in present_by_str:
+                    covered_by_queued.setdefault(tid_str, []).append(track)
+                continue
+        elif track.get("id"):
             if not membership_only(tid):
                 new_links[track["id"]] = tid
             # A resolver can prove that a source row is already present under a
@@ -1035,6 +1171,22 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
             additions.append((tid, label, method, track))
             present.add(str(tid))
             methods[method] = methods.get(method, 0) + 1
+        else:
+            # The real song outranks an upload that queued its original first:
+            # the one addition now stands for the real song (as in reconcile).
+            queued = next((i for i, item in enumerate(additions)
+                           if str(item[0]) == str(tid) and item[2] == "original"), None)
+            if queued is not None:
+                upload = additions.pop(queued)[3]
+                method = method or "search"
+                # Written at the real song's place in source order, not the upload's.
+                additions.append((tid, label, method, track))
+                methods["original"] -= 1
+                if not methods["original"]:
+                    del methods["original"]
+                methods[method] = methods.get(method, 0) + 1
+                originals_covered += 1
+                covered_by_queued.setdefault(str(tid), []).append(upload)
     # A provider miss can be provisional (catalog throttling, regional indexing,
     # or a temporarily stale search result). Do not mark the source snapshot
     # complete while anything is unresolved; a later scheduled pass must get a
@@ -1045,11 +1197,11 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     # this pass an existing metadata-drifted row could still be removed after
     # its identity had just been proven above.
     _unused_additions, to_remove = compute_diff(
-        sp_tracks, tgt_tracks, expected_by_source, member_id
+        sp_tracks, tgt_tracks, expected_by_source, member_id, trusted=trusted
     )
     ordered_source = tracks_oldest_first(sp_tracks)
     current_by_source = _ordered_current_matches(
-        ordered_source, tgt_tracks, expected_by_source, member_id
+        ordered_source, tgt_tracks, expected_by_source, member_id, trusted=trusted
     )
     favorite_check = getattr(target, "is_favorite_tracks_resource", None)
     is_favorite_resource = (
@@ -1121,12 +1273,24 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
         contributors = (_contributors_by_key(songs, source_key)
                         if len(catalog_peers) > 1 and removals else {})
         catalog_checks, offered_removals, unverified = {}, [], []
+        uploads_by_original = _uploads_by_original(cache)
         for track in removals:
             raw_ref = target.track_id(track)
             ref = None if raw_ref is None else str(raw_ref)
+            uploads = uploads_by_original.get(ref)
             offered = saved.get(ref)
+            if offered is False and uploads:
+                offered = None  # an answer saved about the original itself; ask again below
             if offered is None:
                 offered, refused_by = _sources_offer(track, catalog_peers, contributors)
+                if offered is not True and uploads:
+                    # An original stands in for the upload(s) it replaced, and
+                    # the source may never have had the original itself: ask
+                    # about those uploads instead.
+                    answers = [_sources_offer(probe, catalog_peers, contributors) for probe in uploads]
+                    refused_by = set().union(*(names for _offered, names in answers))
+                    offered = (False if any(o is False for o, _n in answers)
+                               else None if any(o is None for o, _n in answers) else True)
                 if offered is False:
                     delisted.append(track)
                     delisted_from.update(refused_by)
@@ -1207,6 +1371,15 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
                     if track.get("id") in rejected_source_ids
                     and track.get("id") not in rejected_track_ids
                 )
+                # An original the provider refuses must not stay a cached hit
+                # (it would be retried and hold removals on every pass), and the
+                # uploads that relied on that queued copy are missing too.
+                for rejected_tid, _label, rejected_method, rejected_track in rejected:
+                    relying = covered_by_queued.pop(str(rejected_tid), [])
+                    originals_covered -= len(relying)
+                    not_found.extend(relying)
+                    for track in relying + ([rejected_track] if rejected_method == "original" else []):
+                        _forget_original(target, track, cache, pass_date)
                 guard = True
                 for source_id in rejected_source_ids:
                     new_links.pop(source_id, None)
@@ -1257,8 +1430,12 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
         removed_refs = {str(target.track_id(track)) for track in executed_removals}
         archive.set_catalog_checks(songs, check_key, target.source, {
             ref: offered for ref, offered in catalog_checks.items() if ref not in removed_refs})
+    originals_added = methods.get("original", 0)
     via = ", ".join(f"{n} {m}" for m, n in sorted(methods.items(), key=lambda kv: -kv[1]))
-    counts = fmt_counts(len(additions), len(executed_removals), len(not_found), len(held), deferred)
+    counts = fmt_counts(
+        len(additions), len(executed_removals), len(not_found), len(held), deferred,
+        originals=originals_added,
+    )
     log_summary(
         f"{name}: {counts}  {paint('in ' + fmt_secs(time.monotonic() - started), 'grey')}"
         + (paint(f"  via {via}", "grey") if via else ""),
@@ -1288,6 +1465,7 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     return {
         "clean": execute and not guard, "added": len(additions), "removed": len(executed_removals),
         "missing": len(not_found), "held": len(held), "deferred": deferred,
+        "originals": originals_added, "originals_covered": originals_covered,
         "uncertain_matches": len(uncertain_matches),
         "chronology_replayed": chronology_replayed,
         "removals_skipped": removals_skipped, "held_removals": held_back,
@@ -1761,8 +1939,8 @@ def _partition_reconcile_rows(songs, peer, provider_rows):
 
 
 def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, max_adds,
-              drain_removals=False, should_continue=None, link_key=None,
-              authority_sources=None):
+              drain_removals=False, match_originals=False, should_continue=None, link_key=None,
+              authority_sources=None, today=None):
     """Reconcile one logical playlist across provider peers.
 
     playlists: {source: playlist dict}; caches: {source: resolution cache}.
@@ -2225,10 +2403,12 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
     awaiting_confirmation = sum(len(ids) for ids in first_seen_removals.values())
     confirmed_absence_count = sum(len(ids) for ids in confirmed_removals.values())
     authority_bootstrap = authorities is not None and bool(authorities - initialized)
+    pass_date = today or datetime.date.today()
     stats = {"clean": execute and not collapsed and not conflicting_cids
                       and not awaiting_confirmation and not authority_bootstrap
                       and not held_unidentified,
              "added": 0, "removed": 0, "missing": 0,
+             "originals": 0, "originals_covered": 0,
              "held": 0, "uncertain_matches": 0, "chronology_replayed": 0,
              "deferred": 0, "removals_skipped": 0, "held_removals": [],
              "identity_changes": identity_changes,
@@ -2315,12 +2495,20 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
             continue  # untrusted read: don't write to it this pass (guards adds too, not just removes)
         add_ids, remove_ids = plan[p.source]
         cache = caches[p.source]
+        is_mirror = authorities is not None and p.source not in authorities
+        membership_only = getattr(p, "is_membership_only_id", None) or (lambda _target_id: False)
         originally_present = set(present[p.source])
-        queued_by_tid, queued_by_key = {}, {}
+        present_by_str = {str(present_tid): present_tid for present_tid in originally_present}
+        queued_by_tid, queued_by_key = {}, {}   # queued_by_tid: tid -> (cid, norm, method)
         current_candidates_by_cid = {}
         chronology_collision = False
         protected_remove_ids = set()   # current entries that explicitly satisfy a desired add
         add_blockers = set()
+        originals_covered = 0
+        # Original-song claims on entries already present. They yield to every
+        # normal claim on the same entry, so they are kept apart until then.
+        original_candidates_by_cid = {}
+        covered_by_queued = {}  # tid -> norms whose original relies on a queued add
 
         # ADD: resolve each missing canonical id to this provider's track id.
         add_items = sorted(
@@ -2403,6 +2591,21 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                 continue  # same audio under a remaster/clean/release-decorated catalog entry
             try:
                 tid, method = p.resolve(norm, cache)
+                if not tid and is_mirror:
+                    # With the option off, a saved original is still honoured
+                    # while it is on the mirror, so nothing is removed; it is
+                    # never added anew.
+                    orig_tid = _original_for(
+                        p, norm, cache, pass_date, search=match_originals,
+                        membership_only=membership_only,
+                        label=f"{norm.get('name', '')} - {norm.get('artist', '')}", tag=p.tag,
+                    )
+                    if orig_tid is not None:
+                        orig_tid = present_by_str.get(str(orig_tid), orig_tid)
+                        # Protect one already on the mirror; add a new one only
+                        # for a usable row with the option on.
+                        if orig_tid in originally_present or (match_originals and not _unusable_track(norm)):
+                            tid, method = orig_tid, "original"
             except TargetAuthError as e:
                 record_mirror_auth_failure(p, e)
                 break
@@ -2434,6 +2637,22 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
             if tid in originally_present:
                 current_cids = present_cids_by_tid[p.source].get(tid, set())
                 protected_remove_ids |= current_cids
+                if method == "original":
+                    if any(current_cid in desired for current_cid in current_cids):
+                        originals_covered += 1  # the entry already stands for a desired track
+                    else:
+                        original_candidates_by_cid[cid] = [
+                            (
+                                tid,
+                                (
+                                    current_norm.get("_playlist_position", 0),
+                                    current_norm["_raw"],
+                                ),
+                            )
+                            for _current_cid, current_norm in per_entry[p.source]
+                            if p.track_id(current_norm["_raw"]) == tid
+                        ]
+                    continue
                 equivalent_entries = [
                     current_norm for current_cid, current_norm in per_entry[p.source]
                     if p.track_id(current_norm["_raw"]) == tid
@@ -2466,11 +2685,28 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                         new_links[p.source][norm["_raw"]["id"]] = tid
                 continue  # resolved to a track already present (belt-and-suspenders with the key guard)
             if tid in queued_by_tid:
-                queued_cid, queued_norm = queued_by_tid[tid]
+                queued_cid, queued_norm, queued_method = queued_by_tid[tid]
+                if method == "original":
+                    originals_covered += 1  # one copy serves every upload of the song
+                    covered_by_queued.setdefault(tid, []).append(norm)
+                    continue
+                if queued_method == "original":
+                    # The real song outranks an upload that queued its original
+                    # first: the one addition now stands for the real song.
+                    index = next(i for i, item in enumerate(additions) if item[1] == tid)
+                    del additions[index]
+                    # Written at the real song's place in source order, not the upload's.
+                    additions.append((cid, tid, method or "search", norm))
+                    queued_by_tid[tid] = (cid, norm, method or "search")
+                    for match_key in norm_keys:
+                        queued_by_key.setdefault(match_key, []).append((cid, norm))
+                    originals_covered += 1
+                    covered_by_queued.setdefault(tid, []).append(queued_norm)
+                    continue
                 if queued_cid != cid and not same_catalog_recording(norm, queued_norm):
                     add_blockers.add("multiple additions resolved to one catalog track")
                 continue
-            queued_by_tid[tid] = (cid, norm)
+            queued_by_tid[tid] = (cid, norm, method or "search")
             for match_key in norm_keys:
                 queued_by_key.setdefault(match_key, []).append((cid, norm))
             present_recordings[p.source].setdefault(catalog_name(norm["name"]), []).append((None, norm))
@@ -2518,6 +2754,18 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                 chronology_collision = True
                 deferred += 1
                 add_blockers.add("one current occurrence matched multiple desired tracks")
+        # Original-song claims take only entries no normal match claimed; an
+        # upload whose original is already claimed is served by that entry.
+        for cid, candidates in original_candidates_by_cid.items():
+            candidate = None if cid in current_by_cid else next(
+                (item for item in candidates if item[1][0] not in claimed_positions),
+                None,
+            )
+            if candidate is not None:
+                current_by_cid[cid] = candidate
+                claimed_positions.add(candidate[1][0])
+            else:
+                originals_covered += 1
         favorite_check = getattr(p, "is_favorite_tracks_resource", None)
         resource = playlists[p.source]
         is_favorite_resource = (
@@ -2594,13 +2842,21 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
             if rejected:
                 rejected_norms = [norm for _cid, _tid, _method, norm in rejected]
                 not_found.extend(rejected_norms)
+                # A refused original must not stay a cached hit, and uploads
+                # served by that queued copy are missing as well.
+                for _cid, rejected_tid, rejected_method, rejected_norm in rejected:
+                    relying = covered_by_queued.pop(rejected_tid, [])
+                    originals_covered -= len(relying)
+                    not_found.extend(relying)
+                    for item in relying + ([rejected_norm] if rejected_method == "original" else []):
+                        _forget_original(p, item, cache, pass_date)
                 add_blockers.add("the provider rejected one or more catalog matches")
                 rejected_link_ids[p.source].update(
                     norm["_raw"]["id"] for norm in rejected_norms
                     if norm["_source"] == "spotify" and norm["_raw"].get("id")
                 )
-        for _, tid, _, norm in additions + existing:
-            if norm["_source"] == "spotify" and norm["_raw"].get("id"):
+        for _, tid, method, norm in additions + existing:
+            if method != "original" and norm["_source"] == "spotify" and norm["_raw"].get("id"):
                 new_links[p.source][norm["_raw"]["id"]] = tid
         provider_add_incomplete = bool(add_blockers)
         if provider_add_incomplete:
@@ -2784,6 +3040,8 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
         new_state[p.source] = cur[p.source] - actually_removed_cids
 
         stats["added"] += len(additions)
+        stats["originals"] += sum(1 for _cid, _tid, method, _norm in additions if method == "original")
+        stats["originals_covered"] += originals_covered
         stats["chronology_replayed"] += chronology_replayed
         stats["removed"] += actually_removed_count
         stats["missing"] += len(not_found) + unrepresented
@@ -2829,6 +3087,9 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                     label = next((p.name for p in peers if p.source == src), src)
                     log_note(f"{name}: initialized {label} baseline despite held changes", tag="sync")
 
-    counts = fmt_counts(stats["added"], stats["removed"], stats["missing"], stats["held"], stats["deferred"])
+    counts = fmt_counts(
+        stats["added"], stats["removed"], stats["missing"], stats["held"], stats["deferred"],
+        originals=stats["originals"],
+    )
     log_summary(f"{name}: {counts}  {paint('in ' + fmt_secs(time.monotonic() - started), 'grey')}", tag="sync")
     return stats

@@ -572,7 +572,8 @@ def same_unresolved_recording(source_track, existing_track, threshold=0.8):
     return True
 
 
-def compute_diff(sp_tracks, target_tracks, expected_by_sp, target_id_of, threshold=FUZZY_THRESHOLD):
+def compute_diff(sp_tracks, target_tracks, expected_by_sp, target_id_of, threshold=FUZZY_THRESHOLD,
+                 trusted=frozenset()):
     """Set diff shared by every target.
 
     expected_by_sp: {spotify_track_id: set(target_ids)} the Spotify track is
@@ -584,6 +585,9 @@ def compute_diff(sp_tracks, target_tracks, expected_by_sp, target_id_of, thresho
     to_remove: target tracks whose id isn't expected and whose key has no exact
     or fuzzy Spotify match (fuzzy applies only to this destructive side, as the
     guard against a metadata mismatch deleting a real track).
+    trusted: {(source track id, str(target id))} pairs accepted on purpose
+    across versions (an original-song match); those skip the recording
+    compatibility check, for that exact pair only.
     """
     target_by_id, target_by_key = {}, {}
     for track in target_tracks:
@@ -598,10 +602,14 @@ def compute_diff(sp_tracks, target_tracks, expected_by_sp, target_id_of, thresho
     sp_by_version = {}
     to_add = []
     for tr in sp_tracks:
-        expected = expected_by_sp.get(tr.get("id")) or set()
+        tr_id = tr.get("id")
+        expected = expected_by_sp.get(tr_id) or set()
         expected = {
             tid for tid in expected
-            if any(compatible(tr, target) for target in target_by_id.get(tid, []))
+            if any(
+                (tr_id, str(tid)) in trusted or compatible(tr, target)
+                for target in target_by_id.get(tid, [])
+            )
         }
         expected_all |= expected
         keys = spotify_track_keys(tr)

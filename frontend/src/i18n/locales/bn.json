@@ -1427,5 +1427,15 @@
   "Removed {{count, number}} track from this playlist._one": "এই প্লেলিস্ট থেকে {{count, number}}টি ট্র্যাক সরানো হয়েছে।",
   "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "{{count, number}}টির মধ্যে {{restored, number}}টি ট্র্যাক ফেরানো হয়েছে। বাকিগুলো {{accountName}} গ্রহণ করেনি, যেমন ডুপ্লিকেট বা আর পাওয়া যায় না এমন ট্র্যাক।",
   "Removed {{count, number}} track from this playlist._other": "এই প্লেলিস্ট থেকে {{count, number}}টি ট্র্যাক সরানো হয়েছে।",
-  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{count, number}}টির মধ্যে {{restored, number}}টি ট্র্যাক ফেরানো হয়েছে। বাকিগুলো {{accountName}} গ্রহণ করেনি, যেমন ডুপ্লিকেট বা আর পাওয়া যায় না এমন ট্র্যাক।"
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{count, number}}টির মধ্যে {{restored, number}}টি ট্র্যাক ফেরানো হয়েছে। বাকিগুলো {{accountName}} গ্রহণ করেনি, যেমন ডুপ্লিকেট বা আর পাওয়া যায় না এমন ট্র্যাক।",
+  "About original-song mappings": "মূল গানের ম্যাপিং সম্পর্কে",
+  "Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.": "বন্ধ (ডিফল্ট): হুবহু মিল না পাওয়া গান অনুপস্থিত থাকে। চালু: এই সার্ভিসে না থাকা ফ্যান আপলোড, ধীর বা দ্রুত গতির সংস্করণ এবং কভারের বদলে একই শিল্পীর মূল গান যোগ হয়।",
+  "Match the original song when this exact version is missing": "এই নির্দিষ্ট সংস্করণটি না থাকলে মূল গানের সাথে মিলান",
+  "Matched to the original song because this exact version is not on this service.": "এই নির্দিষ্ট সংস্করণটি এই পরিষেবায় না থাকায় মূল গানের সাথে মিলানো হয়েছে।",
+  "Missing versions use the original song": "অনুপস্থিত সংস্করণের জন্য মূল গান ব্যবহার করা হয়",
+  "Original song": "মূল গান",
+  "Original.": "মূল।",
+  "original": "মূল",
+  "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "মিলানো কঠোর: একই শিরোনাম ও একই শিল্পী, এবং কখনো ভিন্ন কোনো লাইভ, রিমিক্স, অ্যাকুস্টিক বা কভার সংস্করণ নয়। SongMirror নিশ্চিত না হলে গানটি অনুপস্থিত থাকে। গ্রুপ সিঙ্কে শুধু মিররগুলো মূল গান পায়।",
+  "About matching original songs": "মূল গান মেলানো সম্পর্কে"
 }

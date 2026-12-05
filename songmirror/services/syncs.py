@@ -79,6 +79,7 @@ class SyncJob:
     max_adds: int = DEFAULT_MAX_ADDS
     max_removals: int = DEFAULT_MAX_REMOVALS
     apply_large_removals: bool = False        # drain removals over max_removals across passes (default: hold back)
+    match_originals: bool = False             # fall back to plain original song when exact version is missing
     download: bool = False                    # opt into the global download mirror
     sources: list[SyncSource] = field(default_factory=list)  # merge source priority order
     destination: SyncDestination | None = None               # merge's one writable target
@@ -221,8 +222,13 @@ def validate_sync_job(job, profiles=None):
             raise ValueError("saved albums currently support one-way sync only")
         if job.sync_playlists or job.liked_tracks or job.download or job.max_removals:
             raise ValueError("saved-album jobs must be album-only, with downloads and removals off")
+        if job.match_originals:
+            raise ValueError("saved-album jobs cannot match original songs")
         album_participants(job.source, job.providers, profiles)
         return job
+    if job.match_originals and job.mode == "nway":
+        raise ValueError("matching original songs needs a one-way, merge or group sync; "
+                         "N-way syncs have no mirror-only service")
     if job.mode == "merge":
         if not job.sources:
             raise ValueError("a merge sync needs at least one source playlist")

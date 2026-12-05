@@ -69,6 +69,7 @@ interface JobFormState {
   mirror_removals: boolean
   max_removals: string
   apply_large_removals: boolean
+  match_originals: boolean
   download: boolean
   sources: SyncSource[]
   destination: SyncDestination | null
@@ -92,6 +93,7 @@ const NEW_JOB_DEFAULTS: JobFormState = {
   mirror_removals: false,
   max_removals: '25',
   apply_large_removals: false,
+  match_originals: false,
   download: false,
   sources: [],
   destination: null,
@@ -118,6 +120,7 @@ function formFromJob(job: SyncJob | null): JobFormState {
     // Keep a sane cap staged so switching mirroring on doesn't start from 0.
     max_removals: job.max_removals > 0 ? String(job.max_removals) : '25',
     apply_large_removals: job.apply_large_removals,
+    match_originals: job.match_originals ?? false,
     download: job.download,
     sources: [...(job.sources ?? [])],
     destination: job.destination ? { ...job.destination } : null,
@@ -399,6 +402,8 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
   useTranslation()
   const { settings } = useSettings()
   const [form, setForm] = useState<JobFormState>(NEW_JOB_DEFAULTS)
+  // N-way has no mirror-only service and saved albums carry no tracks, so neither can use originals.
+  const supportsMatchOriginals = !form.saved_albums && form.mode !== 'nway'
   const [step, setStep] = useState(0)
   const [visited, setVisited] = useState<Set<number>>(() => new Set([0]))
   const [saving, setSaving] = useState(false)
@@ -764,6 +769,7 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
     max_adds: Number(form.max_adds) || 0,
     max_removals: form.mirror_removals ? Number(form.max_removals) || 0 : 0,
     apply_large_removals: form.mirror_removals && form.apply_large_removals,
+    match_originals: supportsMatchOriginals && form.match_originals,
     download: !soundCloudSource && form.download,
     sources: form.sources,
     destination: form.destination,
@@ -799,6 +805,7 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
         max_adds: Number(form.max_adds),
         max_removals: form.mirror_removals ? Number(form.max_removals) : 0,
         apply_large_removals: form.mirror_removals && form.apply_large_removals,
+        match_originals: supportsMatchOriginals && form.match_originals,
         download: form.mode !== 'merge' && !soundCloudSource && form.download,
         sources: form.mode === 'merge' ? form.sources : [],
         destination: form.mode === 'merge' ? form.destination : null,
@@ -1077,7 +1084,7 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
                 onChange={(selected) => setForm((previous) => ({
                   ...previous, saved_albums: selected, sync_playlists: !selected,
                   liked_tracks: false, liked_routes: {}, download: false,
-                  mirror_removals: false, apply_large_removals: false,
+                  mirror_removals: false, apply_large_removals: false, match_originals: false,
                 }))}
               />
               {!albumAccountsValid && (
@@ -1305,6 +1312,24 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
                     description={t("Off (default): removals beyond the cap are held back for safety. On: they're deleted in capped batches over successive passes until cleared.")}
                   />
                 )}
+                {supportsMatchOriginals && <div className="flex items-center gap-3">
+                  <Toggle
+                    className="flex-1"
+                    checked={form.match_originals}
+                    onChange={(v) => setField('match_originals', v)}
+                    label={t("Match the original song when this exact version is missing")}
+                    description={t("Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.")}
+                  />
+                  <Tooltip content={<>{t("Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.")}</>}>
+                    <button
+                      type="button"
+                      aria-label={t("About matching original songs")}
+                      className="cursor-help rounded-full p-1 text-text-3 transition-colors duration-fast hover:text-warning focus-visible:text-warning"
+                    >
+                      <LuInfo size={15} />
+                    </button>
+                  </Tooltip>
+                </div>}
               </div>
 
               {!form.saved_albums && (!soundCloudSource || form.mode === 'merge') && <div className="border-t border-border pt-3.5">

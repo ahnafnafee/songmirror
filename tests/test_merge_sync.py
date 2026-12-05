@@ -604,3 +604,29 @@ def test_merge_asks_every_source_when_the_archive_does_not_know_where_a_track_ca
     assert [row["name"] for row in destination.rows["dest"]] == ["One", "Three"]
     assert any("Stray" in query for query in spotify.queries)
     assert any("Stray" in query for query in apple.queries)
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_merge_forwards_match_originals(monkeypatch, tmp_path, enabled):
+    from songmirror.engine import runner
+
+    first = _Provider("spotify", tmp_path)
+    destination = _Provider("deezer", tmp_path)
+    first.add_playlist("first", [_track("Shared", isrc="S1")])
+    destination.add_playlist("dest", [], name="Union")
+    _install_providers(monkeypatch, {p.source: p for p in (first, destination)})
+    seen = []
+    real_mirror_pair = runner.mirror_pair
+
+    def capture(*args, **kwargs):
+        seen.append(kwargs.get("match_originals", False))
+        return real_mirror_pair(*args, **kwargs)
+
+    monkeypatch.setattr(runner, "mirror_pair", capture)
+    opts = _opts(tmp_path, [{"provider": "spotify", "playlist_id": "first", "name": "First"}],
+                 {"provider": "deezer", "playlist_id": "dest", "name": "Union"})
+    opts.match_originals = enabled
+
+    _run_merge(opts, None)
+
+    assert seen == [enabled]

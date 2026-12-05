@@ -16,13 +16,39 @@ mean showing something the matcher never sees.
 import os
 
 from ..engine.config import parse_args
+from ..engine.resolve_cache import original_id, reject_original
 from ..engine.runner import load_cache, save_cache
 from ..engine.targets import provider_ids, target_class
 from ..engine.track_references import normalize_track_reference
 from .playlist_links import provider_label, track_url
 
 # Row kinds the UI can ask for.
-KINDS = ("all", "manual", "unmatched")
+KINDS = ("all", "manual", "unmatched", "original")
+
+
+def _original_hits(cache):
+    """Map key -> catalog id for active (non-rejected, non-manual, non-matched) originals."""
+    search = cache.get("search") or {}
+    manual = cache.get("manual") or ()
+    out = {}
+    for key, entry in (cache.get("original") or {}).items():
+        if key in manual or search.get(key):
+            continue
+        target_id = original_id(entry)
+        if target_id and entry.get("rejected") is not True:
+            out[key] = target_id
+    return out
+
+
+def _original_only_misses(cache):
+    """Keys whose only record is a non-rejected original miss (no ``search``
+    entry, as after a throttled exact search). They list as "no match" rows."""
+    search = cache.get("search") or {}
+    return {
+        key for key, entry in (cache.get("original") or {}).items()
+        if key not in search and isinstance(entry, dict)
+        and entry.get("rejected") is not True and not original_id(entry)
+    }
 
 
 class ResolveCacheError(RuntimeError):
@@ -102,9 +128,11 @@ class ResolveCacheStore:
             if path is None:
                 continue
             cache = self._cache(provider_id, path)
-            if not os.path.exists(path) and not cache["search"] and not cache["isrc"]:
+            original_hits = _original_hits(cache)
+            if not os.path.exists(path) and not cache["search"] and not cache["isrc"] and not original_hits:
                 continue
             search = cache["search"]
+            all_keys = search.keys() | original_hits.keys() | _original_only_misses(cache)
             row = {
                 "id": provider_id,
                 "name": (
@@ -113,9 +141,12 @@ class ResolveCacheStore:
                     )
                     if self._profiles else provider_label(provider_id)
                 ),
-                "total": len(search),
+                "total": len(all_keys),
                 "manual": sum(1 for key in cache["manual"] if key in search),
-                "unmatched": sum(1 for value in search.values() if not value),
+                "unmatched": sum(
+                    1 for key in all_keys if not search.get(key) and key not in original_hits
+                ),
+                "original": len(original_hits),
             }
             if self._profiles is not None:
                 row["provider"] = self._provider(provider_id)
@@ -131,11 +162,17 @@ class ResolveCacheStore:
         if kind not in KINDS:
             raise ResolveCacheError(f"Unknown filter '{kind}'.")
         _path, cache = self._load(provider_id)
+        original_hits = _original_hits(cache)
         needle = str(query or "").strip().casefold()
         rows = []
-        for key, target_id in cache["search"].items():
-            manual = key in cache["manual"]
+        for key in cache["search"].keys() | original_hits.keys() | _original_only_misses(cache):
+            search_id = cache["search"].get(key)
+            manual = key in cache["manual"] and key in cache["search"]
+            original = key in original_hits
+            target_id = original_hits[key] if original else search_id
             if kind == "manual" and not manual:
+                continue
+            if kind == "original" and not original:
                 continue
             if kind == "unmatched" and target_id:
                 continue
@@ -154,6 +191,7 @@ class ResolveCacheStore:
                 "artist": artist,
                 "target_id": "" if target_id is None else str(target_id),
                 "manual": manual,
+                "original": original,
                 "url": "" if error else track_url(self._provider(provider_id), target_id),
             }
             if error:
@@ -180,7 +218,7 @@ class ResolveCacheStore:
         """Point a key at a catalog id by hand, and record that a person chose it."""
         self._guard()
         path, cache = self._load(provider_id)
-        if key not in cache["search"]:
+        if key not in cache["search"] and key not in _original_hits(cache) and key not in _original_only_misses(cache):
             raise ResolveCacheError("That mapping is no longer in the cache. Refresh the list.")
         provider = self._provider(provider_id)
         cls = target_class(provider)
@@ -193,6 +231,9 @@ class ResolveCacheStore:
                 f"Paste a {provider_label(provider)} track link or id.")
         cache["search"][key] = normalized
         cache["manual"].add(key)
+        entry = (cache.get("original") or {}).get(key)
+        if entry is not None and not (isinstance(entry, dict) and entry.get("rejected") is True):
+            del cache["original"][key]  # a rejection outlives the hand-set match
         cache["dirty"] = True
         save_cache(path, cache, manual_keys={key})
         name, artist = _split_key(key)
@@ -202,17 +243,39 @@ class ResolveCacheStore:
             "artist": artist,
             "target_id": normalized,
             "manual": True,
+            "original": False,
             "url": track_url(provider, normalized),
         }
 
     def delete(self, provider_id, key):
-        """Forget a mapping so the next pass resolves the track again."""
+        """Forget a mapping so the next pass resolves the track again.
+
+        An original-song row is rejected instead: that fallback is never
+        searched or added again for this account.
+        """
         self._guard()
         path, cache = self._load(provider_id)
+        if key in _original_hits(cache):
+            reject_original(cache, key)
+            # Keep the key listed, as "no match", so clearing no-match entries
+            # can still send it back to an exact search.
+            cache["search"].setdefault(key, None)
+            save_cache(path, cache)
+            return {"ok": True}
+        if key in _original_only_misses(cache):
+            del cache["original"][key]  # searched again on the next pass
+            cache["dirty"] = True
+            save_cache(path, cache)
+            return {"ok": True}
         if key not in cache["search"]:
             return {"ok": False}
         del cache["search"][key]
         cache["manual"].discard(key)
+        # A stale original hidden behind this mapping must not take its place;
+        # a rejection stays.
+        entry = (cache.get("original") or {}).get(key)
+        if entry is not None and not (isinstance(entry, dict) and entry.get("rejected") is True):
+            del cache["original"][key]
         if cache.get("_fallbacks", (None, ()))[1]:
             cache["shared_exclusions"].add(key)
         cache["dirty"] = True
@@ -227,18 +290,29 @@ class ResolveCacheStore:
 
         Both negative caches go: the `search` misses the table lists, and the
         empty ISRC lookups, which are just as sticky and block the far more
-        accurate ISRC path from ever being retried.
+        accurate ISRC path from ever being retried. Non-rejected original misses
+        are also dropped, while original hits and rejections stay intact.
         """
         self._guard()
         path, cache = self._load(provider_id)
-        stale = [key for key, value in cache["search"].items() if not value]
+        original_hits = _original_hits(cache)
+        stale = [key for key, value in cache["search"].items() if not value and key not in original_hits]
         for key in stale:
             del cache["search"][key]
             cache["manual"].discard(key)
         stale_isrc = [key for key, value in cache["isrc"].items() if not value]
         for key in stale_isrc:
             del cache["isrc"][key]
-        if stale or stale_isrc:
+        stale_original = [
+            key
+            for key, entry in (cache.get("original") or {}).items()
+            if not isinstance(entry, dict)
+            or (entry.get("rejected") is not True and not original_id(entry))
+        ]
+        for key in stale_original:
+            del cache["original"][key]
+        if stale or stale_isrc or stale_original:
             cache["dirty"] = True
             save_cache(path, cache)
-        return {"removed": len(stale), "removed_isrc": len(stale_isrc)}
+        # A key cleared from either negative cache counts once.
+        return {"removed": len(set(stale) | set(stale_original)), "removed_isrc": len(stale_isrc)}

@@ -51,7 +51,7 @@ export function canUseSyncAccount(
 }
 
 export interface SyncSummaryRow {
-  id: 'schedule' | 'direction' | 'sources' | 'limits' | 'downloads' | 'playlists' | 'liked-tracks' | 'saved-albums'
+  id: 'schedule' | 'direction' | 'sources' | 'limits' | 'matching' | 'downloads' | 'playlists' | 'liked-tracks' | 'saved-albums'
   label: string
   value: string
 }
@@ -97,6 +97,9 @@ export function buildSyncSummaryRows(job: SyncJob, peers: Account[], downloadDir
           ? t("≤{{jobMax}} adds, ≤{{jobMax2}} removals / pass{{removalNote}}", { jobMax: job.max_adds, jobMax2: job.max_removals, removalNote: removalNote })
           : t("≤{{jobMax}} adds / pass · append-only", { jobMax: job.max_adds }),
     })
+    if (job.match_originals) {
+      rows.push({ id: 'matching', label: t("Matching"), value: t("Missing versions use the original song") })
+    }
     rows.push({ id: 'downloads', label: t("Downloads"), value: t('Off for aggregate playlists') })
     return rows
   }
@@ -173,6 +176,10 @@ export function buildSyncSummaryRows(job: SyncJob, peers: Account[], downloadDir
         ? t("≤{{jobMax}} adds, ≤{{jobMax2}} removals / pass{{removalNote}}", { jobMax: job.max_adds, jobMax2: job.max_removals, removalNote: removalNote })
         : t("≤{{jobMax}} adds / pass · removals not mirrored", { jobMax: job.max_adds }),
   })
+
+  if (job.match_originals && job.mode !== 'nway') {
+    rows.push({ id: 'matching', label: t("Matching"), value: t("Missing versions use the original song") })
+  }
 
   rows.push({
     id: 'downloads', label: t("Downloads"),

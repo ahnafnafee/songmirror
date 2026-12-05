@@ -1567,5 +1567,15 @@
   "Removed {{count, number}} track from this playlist._few": "تمت إزالة المقاطع من قائمة التشغيل هذه. عدد المقاطع: {{count, number}}.",
   "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._few": "تمت استعادة {{restored, number}} من أصل {{count, number}} مقطعًا. رفض {{accountName}} الباقي، مثل المقاطع المكررة أو المقاطع التي لم يعد يوفرها.",
   "Removed {{count, number}} track from this playlist._many": "تمت إزالة المقاطع من قائمة التشغيل هذه. عدد المقاطع: {{count, number}}.",
-  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._many": "تمت استعادة {{restored, number}} من أصل {{count, number}} مقطعًا. رفض {{accountName}} الباقي، مثل المقاطع المكررة أو المقاطع التي لم يعد يوفرها."
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._many": "تمت استعادة {{restored, number}} من أصل {{count, number}} مقطعًا. رفض {{accountName}} الباقي، مثل المقاطع المكررة أو المقاطع التي لم يعد يوفرها.",
+  "About original-song mappings": "حول تعيينات الأغنية الأصلية",
+  "Off (default): songs with no exact match stay missing. On: fan uploads, slowed or sped-up edits and covers this service doesn't have get the original song by the same artist instead.": "متوقف (افتراضي): تبقى الأغاني التي لا تطابق تمامًا مفقودة. مفعّل: النسخ المرفوعة من المعجبين والنسخ المبطّأة أو المسرّعة والأغاني المعاد أداؤها غير المتوفرة في هذه الخدمة تُستبدل بالأغنية الأصلية للفنان نفسه.",
+  "Match the original song when this exact version is missing": "مطابقة الأغنية الأصلية عند عدم توفر هذه النسخة تحديدًا",
+  "Matched to the original song because this exact version is not on this service.": "تمت مطابقتها مع الأغنية الأصلية لأن هذه النسخة تحديدًا غير متوفرة على هذه الخدمة.",
+  "Missing versions use the original song": "تستخدم النسخ المفقودة الأغنية الأصلية",
+  "Original song": "الأغنية الأصلية",
+  "Original.": "الأصل.",
+  "original": "الأصل",
+  "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "المطابقة صارمة: العنوان نفسه والفنان نفسه، وليست أبدًا نسخة حية مختلفة أو ريمكس أو أكوستيك أو أداء لفنان آخر. وعندما لا يكون SongMirror متأكدًا تبقى الأغنية مفقودة. في مزامنة المجموعات، تحصل المرايا فقط على الأغاني الأصلية.",
+  "About matching original songs": "حول مطابقة الأغاني الأصلية"
 }

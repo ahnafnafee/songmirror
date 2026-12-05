@@ -411,6 +411,7 @@ def _run_merge(opts, sp, should_continue=None):
             allow_empty_source=not incomplete,
             catalog_peers=catalog_peers,
             check_key=archive.MIRROR_CHECK_PREFIX + merge_key,
+            **({"match_originals": True} if getattr(opts, "match_originals", False) else {}),
         )
     except Exception as exc:
         _merge_failure(agg, {"name": destination_label, **destination_spec}, str(exc) or repr(exc))
@@ -629,6 +630,8 @@ def run_target(target, selected, get_source_tracks, songs, opts, links=None, sou
                     "catalog_peers": {src_key: (source, source_cache)},
                     "check_key": archive.MIRROR_CHECK_PREFIX + state_key,
                 }
+                if getattr(opts, "match_originals", False):
+                    pair_options["match_originals"] = True
                 source_type = target_provider(source)
                 if source_type != src_key:
                     pair_options["source_provider"] = source_type
@@ -722,6 +725,8 @@ def run_target(target, selected, get_source_tracks, songs, opts, links=None, sou
                             "catalog_peers": {src_key: (source, source_cache)},
                             "check_key": f"{archive.MIRROR_CHECK_PREFIX}liked:{src_key}",
                         }
+                        if getattr(opts, "match_originals", False):
+                            liked_options["match_originals"] = True
                         source_type = target_provider(source)
                         if source_type != src_key:
                             liked_options["source_provider"] = source_type
@@ -914,6 +919,10 @@ def run_pass(opts, should_continue=None):
             log_warn(error, indent="  ")
             return _summary(opts, [], pass_started, ok=False, error=error)
     if opts.sync_mode == "nway":
+        if getattr(opts, "match_originals", False):
+            # Every N-way member is an authority, so no service may take a substitute.
+            log_warn("matching original songs needs a one-way, merge or group sync; "
+                     "it is ignored for this N-way sync", indent="  ")
         source = _build_nway_order_authority(opts, sp)
         source_provider = source.source if source is not None else None
     else:
@@ -1513,6 +1522,7 @@ def _run_peer_reconcile(opts, sp, selected, songs, should_continue=None, *,
             execute=opts.execute, max_removals=opts.max_removals, max_adds=opts.max_adds,
             drain_removals=opts.apply_large_removals, should_continue=should_continue,
             link_key=link_key, authority_sources=authority_sources,
+            **({"match_originals": True} if getattr(opts, "match_originals", False) else {}),
         )
         for key in total:
             total[key] += stats.get(key, 0)

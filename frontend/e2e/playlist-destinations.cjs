@@ -159,7 +159,7 @@ async function main() {
         id: 'existing', name: 'Existing favorites', mode: 'oneway', source, providers: `${source},${destination}`,
         authorities: '', enabled: false, interval: '1h', playlists: '', sync_playlists: false, liked_tracks: true,
         liked_routes: { [destination]: { kind: 'playlist', name: 'Favorites' } }, max_adds: 500,
-        max_removals: 0, apply_large_removals: false, download: false,
+        max_removals: 0, apply_large_removals: false, match_originals: false, download: false,
       }
       let releaseAccounts, edited
       const gate = new Promise(resolve => { releaseAccounts = resolve })
@@ -198,9 +198,17 @@ async function main() {
           await probe.getByRole('button', { name: 'Edit', exact: true }).first().waitFor()
         }
         assert.equal(await editor.getByRole('radio', { name: 'Schedule', exact: true }).getAttribute('aria-checked'), 'true')
+        await editor.getByRole('radio', { name: 'Limits & downloads', exact: true }).click()
+        const originalsToggle = editor.getByRole('switch', { name: /Match the original song when this exact version is missing/ })
+        assert.equal(await originalsToggle.getAttribute('aria-checked'), 'false')
+        if (source === 'tidal') {
+          await originalsToggle.click()
+          assert.equal(await originalsToggle.getAttribute('aria-checked'), 'true')
+        }
         await editor.getByRole('button', { name: 'Save changes', exact: true }).click()
         await editor.waitFor({ state: 'hidden' })
         assert.equal(edited.name, 'Keep my edited name')
+        assert.equal(edited.match_originals, source === 'tidal')
         assert.equal(edited.liked_tracks, source === 'tidal', 'Expired credentials must not change a supported favorites job')
         assert.equal(edited.sync_playlists, source === 'jf')
         assert.deepEqual(edited.liked_routes, source === 'jf' ? {} : existing.liked_routes)
