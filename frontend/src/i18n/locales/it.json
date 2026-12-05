@@ -1452,5 +1452,15 @@
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "Rimuovere tutti i {{count, number}} brani da questa playlist su {{accountName}}? La playlist resta.",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "Rimuovere {{count, number}} brano da questa playlist su {{accountName}}? La playlist resta.",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Rimuovere tutti i {{count, number}} brani da questa playlist su {{accountName}}? La playlist resta.",
-  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._many": "Rimuovere tutti i {{count, number}} brani da questa playlist su {{accountName}}? La playlist resta."
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._many": "Rimuovere tutti i {{count, number}} brani da questa playlist su {{accountName}}? La playlist resta.",
+  "Undo": "Annulla",
+  "Restoring…": "Ripristino…",
+  "Removed {{count, number}} track from this playlist.": "{{count, number}} brani rimossi da questa playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.": "Ripristinati {{restored, number}} brani su {{count, number}}. {{accountName}} ha rifiutato il resto, come duplicati o brani non più disponibili.",
+  "Removed {{count, number}} track from this playlist._one": "{{count, number}} brano rimosso da questa playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "Ripristinato {{restored, number}} brano su {{count, number}}. {{accountName}} ha rifiutato il resto, come duplicati o brani non più disponibili.",
+  "Removed {{count, number}} track from this playlist._other": "{{count, number}} brani rimossi da questa playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "Ripristinati {{restored, number}} brani su {{count, number}}. {{accountName}} ha rifiutato il resto, come duplicati o brani non più disponibili.",
+  "Removed {{count, number}} track from this playlist._many": "{{count, number}} brani rimossi da questa playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._many": "Ripristinati {{restored, number}} brani su {{count, number}}. {{accountName}} ha rifiutato il resto, come duplicati o brani non più disponibili."
 }

@@ -173,6 +173,25 @@ async def update_playlist_details(
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
 
+@router.post("/api/playlists/{provider}/{playlist_id}/tracks/restore")
+async def restore_playlist_tracks(
+    request: Request,
+    provider: str,
+    playlist_id: str,
+    body: dict = Body(...),
+):
+    token = body.get("undo")
+    if not isinstance(token, str) or not 0 < len(token) <= 64:
+        raise HTTPException(status_code=422, detail="restoring needs the undo token from the clear")
+    service = PlaylistService(request.app.state.settings, request.app.state.account_profiles)
+    try:
+        return await request.app.state.sync.run_exclusive(
+            lambda: service.restore_tracks(provider, playlist_id, token=token)
+        )
+    except PlaylistServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
 @router.delete("/api/playlists/{provider}/{playlist_id}/tracks")
 async def remove_playlist_track(
     request: Request,

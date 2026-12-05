@@ -1419,5 +1419,13 @@
   "Keep tracks": "Giữ bài hát",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "Xóa toàn bộ {{count, number}} bài hát khỏi danh sách phát này trên {{accountName}}? Bản thân danh sách phát vẫn được giữ lại.",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "Xóa toàn bộ {{count, number}} bài hát khỏi danh sách phát này trên {{accountName}}? Bản thân danh sách phát vẫn được giữ lại.",
-  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Xóa toàn bộ {{count, number}} bài hát khỏi danh sách phát này trên {{accountName}}? Bản thân danh sách phát vẫn được giữ lại."
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Xóa toàn bộ {{count, number}} bài hát khỏi danh sách phát này trên {{accountName}}? Bản thân danh sách phát vẫn được giữ lại.",
+  "Undo": "Hoàn tác",
+  "Restoring…": "Đang khôi phục…",
+  "Removed {{count, number}} track from this playlist.": "Đã xóa {{count, number}} bài hát khỏi danh sách phát này.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.": "Đã khôi phục {{restored, number}} trên {{count, number}} bài hát. {{accountName}} đã từ chối phần còn lại, chẳng hạn bài trùng lặp hoặc bài không còn được cung cấp.",
+  "Removed {{count, number}} track from this playlist._one": "Đã xóa {{count, number}} bài hát khỏi danh sách phát này.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "Đã khôi phục {{restored, number}} trên {{count, number}} bài hát. {{accountName}} đã từ chối phần còn lại, chẳng hạn bài trùng lặp hoặc bài không còn được cung cấp.",
+  "Removed {{count, number}} track from this playlist._other": "Đã xóa {{count, number}} bài hát khỏi danh sách phát này.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "Đã khôi phục {{restored, number}} trên {{count, number}} bài hát. {{accountName}} đã từ chối phần còn lại, chẳng hạn bài trùng lặp hoặc bài không còn được cung cấp."
 }

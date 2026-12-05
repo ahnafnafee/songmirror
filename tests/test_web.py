@@ -814,6 +814,32 @@ def test_playlist_clear_route(tmp_path, monkeypatch):
     assert seen == [("tidal", "playlist-1", confirmed), ("tidal", "playlist-1", [])]
 
 
+@pytest.mark.parametrize("token", [None, 3, "", "x" * 65])
+def test_playlist_restore_route_requires_an_undo_token(tmp_path, token):
+    body = {} if token is None else {"undo": token}
+    with TestClient(_app(tmp_path)) as client:
+        response = client.post("/api/playlists/tidal/playlist-1/tracks/restore", json=body)
+
+    assert response.status_code == 422
+
+
+def test_playlist_restore_route(tmp_path, monkeypatch):
+    from songmirror.services.playlists import PlaylistService
+
+    seen = []
+
+    def restore(self, provider, playlist_id, *, token):
+        seen.append((provider, playlist_id, token))
+        return {"ok": True, "restored": 4, "requested": 5}
+
+    monkeypatch.setattr(PlaylistService, "restore_tracks", restore)
+    with TestClient(_app(tmp_path)) as client:
+        response = client.post("/api/playlists/tidal/playlist-1/tracks/restore", json={"undo": "tok"})
+
+    assert response.json() == {"ok": True, "restored": 4, "requested": 5}
+    assert seen == [("tidal", "playlist-1", "tok")]
+
+
 def test_syncs_crud(tmp_path):
     # Fresh installs start with NO syncs (no auto-seeded "Default"); jobs are
     # created, merge-updated, and deleted via CRUD.

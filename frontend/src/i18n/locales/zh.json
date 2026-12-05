@@ -1419,5 +1419,13 @@
   "Keep tracks": "保留曲目",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "要从 {{accountName}} 上的此播放列表中删除全部 {{count, number}} 首曲目吗？播放列表本身会保留。",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "要从 {{accountName}} 上的此播放列表中删除全部 {{count, number}} 首曲目吗？播放列表本身会保留。",
-  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "要从 {{accountName}} 上的此播放列表中删除全部 {{count, number}} 首曲目吗？播放列表本身会保留。"
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "要从 {{accountName}} 上的此播放列表中删除全部 {{count, number}} 首曲目吗？播放列表本身会保留。",
+  "Undo": "撤销",
+  "Restoring…": "正在恢复…",
+  "Removed {{count, number}} track from this playlist.": "已从此播放列表删除 {{count, number}} 首曲目。",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.": "已恢复 {{restored, number}}/{{count, number}} 首曲目。{{accountName}} 拒绝了其余曲目，例如重复曲目或已下架的曲目。",
+  "Removed {{count, number}} track from this playlist._one": "已从此播放列表删除 {{count, number}} 首曲目。",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "已恢复 {{restored, number}}/{{count, number}} 首曲目。{{accountName}} 拒绝了其余曲目，例如重复曲目或已下架的曲目。",
+  "Removed {{count, number}} track from this playlist._other": "已从此播放列表删除 {{count, number}} 首曲目。",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "已恢复 {{restored, number}}/{{count, number}} 首曲目。{{accountName}} 拒绝了其余曲目，例如重复曲目或已下架的曲目。"
 }

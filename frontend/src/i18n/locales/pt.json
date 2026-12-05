@@ -1452,5 +1452,15 @@
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "Remover todas as {{count, number}} faixas desta playlist em {{accountName}}? A playlist continua existindo.",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "Remover {{count, number}} faixa desta playlist em {{accountName}}? A playlist continua existindo.",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Remover todas as {{count, number}} faixas desta playlist em {{accountName}}? A playlist continua existindo.",
-  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._many": "Remover todas as {{count, number}} faixas desta playlist em {{accountName}}? A playlist continua existindo."
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._many": "Remover todas as {{count, number}} faixas desta playlist em {{accountName}}? A playlist continua existindo.",
+  "Undo": "Desfazer",
+  "Restoring…": "Restaurando…",
+  "Removed {{count, number}} track from this playlist.": "{{count, number}} faixas removidas desta playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.": "{{restored, number}} de {{count, number}} faixas restauradas. {{accountName}} recusou o restante, como duplicatas ou faixas que não oferece mais.",
+  "Removed {{count, number}} track from this playlist._one": "{{count, number}} faixa removida desta playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "{{restored, number}} de {{count, number}} faixa restaurada. {{accountName}} recusou o restante, como duplicatas ou faixas que não oferece mais.",
+  "Removed {{count, number}} track from this playlist._other": "{{count, number}} faixas removidas desta playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{restored, number}} de {{count, number}} faixas restauradas. {{accountName}} recusou o restante, como duplicatas ou faixas que não oferece mais.",
+  "Removed {{count, number}} track from this playlist._many": "{{count, number}} faixas removidas desta playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._many": "{{restored, number}} de {{count, number}} faixas restauradas. {{accountName}} recusou o restante, como duplicatas ou faixas que não oferece mais."
 }

@@ -287,9 +287,14 @@ export const api = {
       { method: 'DELETE', body: JSON.stringify(body) },
     ),
   clearPlaylist: (provider: string, playlistId: string, expectedIds: string[]) =>
-    request<OkResponse>(
+    request<OkResponse & { removed: number; undo?: string }>(
       `/api/playlists/${encodeURIComponent(provider)}/${encodeURIComponent(playlistId)}/tracks`,
       { method: 'DELETE', body: JSON.stringify({ all: true, expected_ids: expectedIds }) },
+    ),
+  restorePlaylist: (provider: string, playlistId: string, undo: string) =>
+    request<OkResponse & { restored: number; requested: number }>(
+      `/api/playlists/${encodeURIComponent(provider)}/${encodeURIComponent(playlistId)}/tracks/restore`,
+      { method: 'POST', body: JSON.stringify({ undo }) },
     ),
   updatePlaylistDetails: (provider: string, playlistId: string, changes: PlaylistDetailsUpdate) =>
     request<OkResponse>(

@@ -1419,5 +1419,13 @@
   "Keep tracks": "ट्रैक रखें",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "{{accountName}} पर इस प्लेलिस्ट से सभी {{count, number}} ट्रैक हटाएं? प्लेलिस्ट खुद बनी रहेगी।",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "{{accountName}} पर इस प्लेलिस्ट से सभी {{count, number}} ट्रैक हटाएं? प्लेलिस्ट खुद बनी रहेगी।",
-  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "{{accountName}} पर इस प्लेलिस्ट से सभी {{count, number}} ट्रैक हटाएं? प्लेलिस्ट खुद बनी रहेगी।"
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "{{accountName}} पर इस प्लेलिस्ट से सभी {{count, number}} ट्रैक हटाएं? प्लेलिस्ट खुद बनी रहेगी।",
+  "Undo": "पूर्ववत करें",
+  "Restoring…": "वापस लाया जा रहा है…",
+  "Removed {{count, number}} track from this playlist.": "इस प्लेलिस्ट से {{count, number}} ट्रैक हटाए गए।",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.": "{{count, number}} में से {{restored, number}} ट्रैक वापस लाए गए। {{accountName}} ने बाकी को अस्वीकार किया, जैसे डुप्लिकेट या ऐसे ट्रैक जो अब उपलब्ध नहीं हैं।",
+  "Removed {{count, number}} track from this playlist._one": "इस प्लेलिस्ट से {{count, number}} ट्रैक हटाए गए।",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "{{count, number}} में से {{restored, number}} ट्रैक वापस लाए गए। {{accountName}} ने बाकी को अस्वीकार किया, जैसे डुप्लिकेट या ऐसे ट्रैक जो अब उपलब्ध नहीं हैं।",
+  "Removed {{count, number}} track from this playlist._other": "इस प्लेलिस्ट से {{count, number}} ट्रैक हटाए गए।",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{count, number}} में से {{restored, number}} ट्रैक वापस लाए गए। {{accountName}} ने बाकी को अस्वीकार किया, जैसे डुप्लिकेट या ऐसे ट्रैक जो अब उपलब्ध नहीं हैं।"
 }

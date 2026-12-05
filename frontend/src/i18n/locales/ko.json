@@ -1419,5 +1419,13 @@
   "Keep tracks": "트랙 유지",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "{{accountName}}의 이 플레이리스트에서 트랙 {{count, number}}개를 모두 제거하시겠습니까? 플레이리스트 자체는 유지됩니다.",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "{{accountName}}의 이 플레이리스트에서 트랙 {{count, number}}개를 모두 제거하시겠습니까? 플레이리스트 자체는 유지됩니다.",
-  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "{{accountName}}의 이 플레이리스트에서 트랙 {{count, number}}개를 모두 제거하시겠습니까? 플레이리스트 자체는 유지됩니다."
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "{{accountName}}의 이 플레이리스트에서 트랙 {{count, number}}개를 모두 제거하시겠습니까? 플레이리스트 자체는 유지됩니다.",
+  "Undo": "실행 취소",
+  "Restoring…": "복원 중…",
+  "Removed {{count, number}} track from this playlist.": "이 플레이리스트에서 트랙 {{count, number}}개를 제거했습니다.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.": "트랙 {{count, number}}개 중 {{restored, number}}개를 복원했습니다. 나머지는 중복이나 더 이상 제공되지 않는 트랙 등의 이유로 {{accountName}}에서 거부했습니다.",
+  "Removed {{count, number}} track from this playlist._one": "이 플레이리스트에서 트랙 {{count, number}}개를 제거했습니다.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "트랙 {{count, number}}개 중 {{restored, number}}개를 복원했습니다. 나머지는 중복이나 더 이상 제공되지 않는 트랙 등의 이유로 {{accountName}}에서 거부했습니다.",
+  "Removed {{count, number}} track from this playlist._other": "이 플레이리스트에서 트랙 {{count, number}}개를 제거했습니다.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "트랙 {{count, number}}개 중 {{restored, number}}개를 복원했습니다. 나머지는 중복이나 더 이상 제공되지 않는 트랙 등의 이유로 {{accountName}}에서 거부했습니다."
 }

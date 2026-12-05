@@ -7,7 +7,9 @@ same-name matching. Services tier — drives the engine (build_one), never the w
 
 import json
 import os
+import secrets
 import sqlite3
+import time
 import uuid
 from dataclasses import asdict, dataclass, field
 from html.parser import HTMLParser
@@ -786,11 +788,86 @@ class PlaylistService:
             self._invalidate_detail(provider_id, playlist_id)
             outcome = target.remove_occurrences(playlist, positioned)
             removed = len(positioned) if outcome is None else outcome
-            return _removal_result(len(positioned), removed)
+            result = _removal_result(len(positioned), removed)
+            return {**result, "undo": _remember_clear(provider_id, playlist_id, [
+                (str(track_id), bool(track.get("unavailable"))) for track_id, track in zip(ids, entries)
+            ])}
         except PlaylistServiceError:
             raise
         except Exception as exc:
             self._failure(provider_id, "clear the playlist", exc)
+
+    def restore_tracks(self, provider_id, playlist_id, *, token):
+        """Re-add the entries one clear removed, one at a time in their original order.
+
+        The removed list lives on the server; the client holds only its token.
+        The current entries must be an in-order part of that list (empty, or a
+        partial earlier restore), so the original order is never interleaved.
+        """
+        record = _CLEAR_UNDO.get(token)
+        if (
+            record is None
+            or record["expires"] < time.monotonic()
+            or (record["account"], record["playlist"]) != (provider_id, str(playlist_id))
+        ):
+            raise PlaylistChangedError("This undo is no longer available.")
+        target = self._target(provider_id)
+        try:
+            playlist = target.find_playlist(str(playlist_id))
+            if playlist is None:
+                raise PlaylistNotFoundError("That playlist no longer exists. Refresh Browse.")
+            if not target.is_editable(playlist):
+                raise PlaylistReadOnlyError(
+                    "This playlist is read-only on the provider and cannot be edited here."
+                )
+            read_tracks = getattr(target, "playlist_tracks_for_browse", target.playlist_tracks)
+            current = [str(target.track_id(track)) for track in read_tracks(playlist)]
+            resume = _resume_point(current, [track_id for track_id, _ in record["entries"]])
+            if resume is None:
+                raise PlaylistChangedError(
+                    "The playlist changed since it was cleared, so its original order "
+                    "cannot be restored. Undo is no longer available."
+                )
+            missing = [track_id for track_id, unavailable in record["entries"][resume:] if not unavailable]
+            self._invalidate_detail(provider_id, playlist_id)
+            if missing:
+                target.add(playlist, missing)
+            _CLEAR_UNDO.pop(token, None)
+            restored = len(list(read_tracks(target.find_playlist(str(playlist_id)) or playlist)))
+            return {"ok": True, "restored": restored, "requested": len(record["entries"])}
+        except PlaylistServiceError:
+            raise
+        except Exception as exc:
+            self._failure(provider_id, "restore the cleared tracks", exc)
+
+
+# shortcut: undo records live in this process only and expire, so a restart
+# drops them; persist them if undo must survive a restart.
+_CLEAR_UNDO = {}
+_UNDO_SECONDS = 30 * 60
+
+
+def _remember_clear(provider_id, playlist_id, entries):
+    now = time.monotonic()
+    for token in [token for token, record in _CLEAR_UNDO.items() if record["expires"] < now]:
+        _CLEAR_UNDO.pop(token, None)
+    token = secrets.token_urlsafe(16)
+    _CLEAR_UNDO[token] = {"account": provider_id, "playlist": str(playlist_id),
+                          "entries": entries, "expires": now + _UNDO_SECONDS}
+    return token
+
+
+def _resume_point(current, removed):
+    """Index in removed after the last entry already present, or None when current
+    is not an in-order part of removed. Refused duplicates leave gaps, never reorder."""
+    index = 0
+    for track_id in current:
+        while index < len(removed) and removed[index] != track_id:
+            index += 1
+        if index == len(removed):
+            return None
+        index += 1
+    return index
 
 
 @dataclass

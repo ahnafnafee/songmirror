@@ -1419,5 +1419,13 @@
   "Keep tracks": "ট্র্যাক রাখুন",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "{{accountName}}-এ এই প্লেলিস্ট থেকে সব {{count, number}}টি ট্র্যাক সরাবেন? প্লেলিস্টটি থেকে যাবে।",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "{{accountName}}-এ এই প্লেলিস্ট থেকে সব {{count, number}}টি ট্র্যাক সরাবেন? প্লেলিস্টটি থেকে যাবে।",
-  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "{{accountName}}-এ এই প্লেলিস্ট থেকে সব {{count, number}}টি ট্র্যাক সরাবেন? প্লেলিস্টটি থেকে যাবে।"
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "{{accountName}}-এ এই প্লেলিস্ট থেকে সব {{count, number}}টি ট্র্যাক সরাবেন? প্লেলিস্টটি থেকে যাবে।",
+  "Undo": "পূর্বাবস্থায় ফেরান",
+  "Restoring…": "ফেরানো হচ্ছে…",
+  "Removed {{count, number}} track from this playlist.": "এই প্লেলিস্ট থেকে {{count, number}}টি ট্র্যাক সরানো হয়েছে।",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.": "{{count, number}}টির মধ্যে {{restored, number}}টি ট্র্যাক ফেরানো হয়েছে। বাকিগুলো {{accountName}} গ্রহণ করেনি, যেমন ডুপ্লিকেট বা আর পাওয়া যায় না এমন ট্র্যাক।",
+  "Removed {{count, number}} track from this playlist._one": "এই প্লেলিস্ট থেকে {{count, number}}টি ট্র্যাক সরানো হয়েছে।",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "{{count, number}}টির মধ্যে {{restored, number}}টি ট্র্যাক ফেরানো হয়েছে। বাকিগুলো {{accountName}} গ্রহণ করেনি, যেমন ডুপ্লিকেট বা আর পাওয়া যায় না এমন ট্র্যাক।",
+  "Removed {{count, number}} track from this playlist._other": "এই প্লেলিস্ট থেকে {{count, number}}টি ট্র্যাক সরানো হয়েছে।",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{count, number}}টির মধ্যে {{restored, number}}টি ট্র্যাক ফেরানো হয়েছে। বাকিগুলো {{accountName}} গ্রহণ করেনি, যেমন ডুপ্লিকেট বা আর পাওয়া যায় না এমন ট্র্যাক।"
 }

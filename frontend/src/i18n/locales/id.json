@@ -1419,5 +1419,13 @@
   "Keep tracks": "Simpan lagu",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "Hapus semua {{count, number}} lagu dari playlist ini di {{accountName}}? Playlist-nya tetap ada.",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "Hapus semua {{count, number}} lagu dari playlist ini di {{accountName}}? Playlist-nya tetap ada.",
-  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Hapus semua {{count, number}} lagu dari playlist ini di {{accountName}}? Playlist-nya tetap ada."
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Hapus semua {{count, number}} lagu dari playlist ini di {{accountName}}? Playlist-nya tetap ada.",
+  "Undo": "Urungkan",
+  "Restoring…": "Memulihkan…",
+  "Removed {{count, number}} track from this playlist.": "{{count, number}} lagu dihapus dari playlist ini.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.": "{{restored, number}} dari {{count, number}} lagu dipulihkan. {{accountName}} menolak sisanya, seperti duplikat atau lagu yang tidak lagi tersedia.",
+  "Removed {{count, number}} track from this playlist._one": "{{count, number}} lagu dihapus dari playlist ini.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "{{restored, number}} dari {{count, number}} lagu dipulihkan. {{accountName}} menolak sisanya, seperti duplikat atau lagu yang tidak lagi tersedia.",
+  "Removed {{count, number}} track from this playlist._other": "{{count, number}} lagu dihapus dari playlist ini.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{restored, number}} dari {{count, number}} lagu dipulihkan. {{accountName}} menolak sisanya, seperti duplikat atau lagu yang tidak lagi tersedia."
 }

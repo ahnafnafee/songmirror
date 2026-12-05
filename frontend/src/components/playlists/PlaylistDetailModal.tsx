@@ -12,9 +12,10 @@ import {
   LuSquare,
   LuSquareCheck,
   LuTrash2,
+  LuUndo2,
 } from 'react-icons/lu'
 
-import { api, errorMessage } from '@/api'
+import { api, ApiError, errorMessage } from '@/api'
 import { usePlaylistDetail } from '@/hooks/usePlaylistDetail'
 import { cn } from '@/lib/cn'
 import { formatDuration, formatTrackCount } from '@/lib/format'
@@ -103,6 +104,10 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
   const [clearConfirming, setClearConfirming] = useState(false)
   const [clearing, setClearing] = useState(false)
   const [clearNeedsReread, setClearNeedsReread] = useState(false)
+  const [undo, setUndo] = useState<{ token: string; count: number } | null>(null)
+  const [restoring, setRestoring] = useState(false)
+  const [restoreNote, setRestoreNote] = useState<string | null>(null)
+  const undoButtonRef = useRef<HTMLButtonElement>(null)
   const clearButtonRef = useRef<HTMLButtonElement>(null)
   const keepTracksRef = useRef<HTMLButtonElement>(null)
   const refreshButtonRef = useRef<HTMLButtonElement>(null)
@@ -120,6 +125,8 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
     setSelectionAnchor(null)
     setBulkConfirming(false)
     setClearConfirming(false)
+    setUndo(null)
+    setRestoreNote(null)
     setEditingDetails(false)
   }, [provider, playlistId])
 
@@ -259,8 +266,11 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
     setEditError(null)
     // Whatever the outcome, the next clear must confirm a fresh read.
     setClearNeedsReread(true)
+    setUndo(null)
+    setRestoreNote(null)
     try {
-      await api.clearPlaylist(provider, playlistId, expectedIds)
+      const result = await api.clearPlaylist(provider, playlistId, expectedIds)
+      setUndo(result.undo ? { token: result.undo, count: result.removed } : null)
       setClearConfirming(false)
       clearSelection()
       setConfirming(null)
@@ -277,6 +287,29 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
     }
   }
 
+  async function undoClear() {
+    if (!provider || !playlistId || !undo) return
+    setRestoring(true)
+    setEditError(null)
+    try {
+      const result = await api.restorePlaylist(provider, playlistId, undo.token)
+      setUndo(null)
+      setRestoreNote(result.restored < result.requested
+        ? t("Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.", { restored: result.restored, count: result.requested, accountName: account?.name, defaultValue_one: "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.", defaultValue_other: "Restored {{restored, number}} of {{count, number}} tracks. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers." })
+        : null)
+      await refresh()
+      onChanged()
+    } catch (err) {
+      setEditError(errorMessage(err))
+      // A 409 means this undo can no longer run; other failures can be retried.
+      if (err instanceof ApiError && err.status === 409) setUndo(null)
+      await refresh()
+    } finally {
+      restoreClearFocus.current = true
+      setRestoring(false)
+    }
+  }
+
   function cancelClear() {
     restoreClearFocus.current = true
     setClearConfirming(false)
@@ -290,12 +323,12 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
   useEffect(() => {
     if (clearConfirming) {
       keepTracksRef.current?.focus()
-    } else if (restoreClearFocus.current && !clearing) {
+    } else if (restoreClearFocus.current && !clearing && !restoring) {
       restoreClearFocus.current = false
       const clearButton = clearButtonRef.current
-      ;(clearButton && !clearButton.disabled ? clearButton : refreshButtonRef.current)?.focus()
+      ;(undoButtonRef.current ?? (clearButton && !clearButton.disabled ? clearButton : refreshButtonRef.current))?.focus()
     }
-  }, [clearConfirming, clearing])
+  }, [clearConfirming, clearing, restoring])
 
   async function saveDetails(changes: PlaylistDetailsUpdate) {
     if (!provider || !playlistId) return
@@ -346,7 +379,7 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
               size="sm"
               icon={<LuRefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden="true" />}
               onClick={() => void refresh()}
-              disabled={refreshing || clearing}
+              disabled={refreshing || clearing || restoring}
             >
               {t("Refresh")}
             </Button>
@@ -357,7 +390,7 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
                 size="sm"
                 icon={<LuTrash2 className="size-3.5" aria-hidden="true" />}
                 onClick={() => setClearConfirming(true)}
-                disabled={clearing || bulkRemoving || refreshing || clearNeedsReread}
+                disabled={clearing || restoring || bulkRemoving || refreshing || clearNeedsReread}
               >
                 {t("Clear playlist")}
               </Button>
@@ -398,6 +431,25 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
             </Button>
           </div>
         ) : null}
+
+        {undo ? (
+          <div role="status" className="flex flex-col gap-2 rounded-control border border-border bg-surface-2 px-3.5 py-3 sm:flex-row sm:items-center">
+            <p className="me-auto text-xs leading-relaxed text-text-2">
+              {t("Removed {{count, number}} track from this playlist.", { count: undo.count, defaultValue_one: "Removed {{count, number}} track from this playlist.", defaultValue_other: "Removed {{count, number}} tracks from this playlist." })}
+            </p>
+            <Button
+              ref={undoButtonRef}
+              variant="secondary"
+              size="sm"
+              icon={<LuUndo2 className="size-3.5" aria-hidden="true" />}
+              loading={restoring}
+              onClick={() => void undoClear()}
+            >
+              {restoring ? t("Restoring…") : t("Undo")}
+            </Button>
+          </div>
+        ) : null}
+        {restoreNote ? <p role="status" className="text-xs leading-relaxed text-text-2">{restoreNote}</p> : null}
 
         {editingDetails && detail && account ? (
           <PlaylistDetailsEditor

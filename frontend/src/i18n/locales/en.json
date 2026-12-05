@@ -1419,5 +1419,13 @@
   "Keep tracks": "Keep tracks",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.",
   "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "Remove the {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.",
-  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Remove all {{count, number}} tracks from this playlist on {{accountName}}? The playlist itself stays."
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Remove all {{count, number}} tracks from this playlist on {{accountName}}? The playlist itself stays.",
+  "Undo": "Undo",
+  "Restoring…": "Restoring…",
+  "Removed {{count, number}} track from this playlist.": "Removed {{count, number}} track from this playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.": "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.",
+  "Removed {{count, number}} track from this playlist._one": "Removed {{count, number}} track from this playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.",
+  "Removed {{count, number}} track from this playlist._other": "Removed {{count, number}} tracks from this playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "Restored {{restored, number}} of {{count, number}} tracks. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers."
 }

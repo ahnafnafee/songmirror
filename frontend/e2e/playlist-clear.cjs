@@ -1,9 +1,10 @@
 // Focused regression: an editable playlist can be cleared in one step from the
 // playlist inspector. The confirmation names the track count and takes focus,
 // cancelling sends nothing, confirming sends one request with the confirmed
-// track ids, a failed clear rereads the playlist, a 5,000-track clear keeps the
-// page responsive, and the playlist stays. Every API response is local; no
-// music service is contacted.
+// track ids, Undo restores the tracks in order from a server-side token, a
+// failed clear rereads the playlist, a 5,000-track clear keeps the page
+// responsive, and the playlist stays. Every API response is local; no music
+// service is contacted.
 const assert = require('node:assert/strict')
 const http = require('node:http')
 const fs = require('node:fs')
@@ -42,6 +43,8 @@ async function main() {
   const errors = []
   const deletes = []
   const reads = []
+  const restores = []
+  const cleared = {}
   let failNextRead = null
   const ids = key => contents[key].map(track => track.id)
   const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim())
@@ -90,8 +93,17 @@ async function main() {
           failNextRead = key
         }
         const removed = contents[key].length
+        cleared[key] = contents[key]
         contents[key] = []
-        return send({ ok: true, removed })
+        return send({ ok: true, removed, undo: `tok-${key}` })
+      }
+      const restoreRoute = url.pathname.match(/^\/api\/playlists\/(tidal|spotify)\/([^/]+)\/tracks\/restore$/)
+      if (restoreRoute && req.method() === 'POST') {
+        const key = `${restoreRoute[1]}/${restoreRoute[2]}`
+        restores.push([key, req.postDataJSON()])
+        const requested = cleared[key].length
+        contents[key] = key === 'tidal/p4' ? cleared[key].slice(2) : cleared[key]
+        return send({ ok: true, restored: contents[key].length, requested })
       }
       const single = url.pathname.match(/^\/api\/playlists\/(tidal|spotify)\/([^/]+)$/)
       if (single) {
@@ -142,9 +154,19 @@ async function main() {
     await dialog.getByText('This playlist is empty').waitFor()
     assert.deepEqual(deletes, [['tidal/p1', { all: true, expected_ids: confirmedIds }]], 'One request carries the confirmed tracks')
     await dialog.getByText('Road Trip', { exact: true }).first().waitFor()
-    assert.equal(await focused(), 'Refresh', 'A successful clear moves focus to Refresh')
+    assert.equal(await focused(), 'Undo', 'A successful clear moves focus to Undo')
+    await dialog.getByText('Removed 45 tracks from this playlist.').waitFor()
     assert.equal(await clear.count(), 0, 'An empty playlist offers no clear action')
     console.log('PASS: confirming clears every track in one request and keeps the playlist')
+
+    const original = contents['tidal/p1'].length === 0 ? cleared['tidal/p1'] : null
+    await dialog.getByRole('button', { name: 'Undo', exact: true }).click()
+    await dialog.getByText('TIDAL · 45 tracks', { exact: false }).first().waitFor()
+    assert.deepEqual(restores, [['tidal/p1', { undo: 'tok-tidal/p1' }]], 'Undo sends only the token from the clear')
+    assert.deepEqual(contents['tidal/p1'], original, 'Undo restores the original tracks in their original order')
+    assert.equal(await dialog.getByText('Removed 45 tracks from this playlist.').count(), 0, 'The undo banner closes after a restore')
+    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Clear playlist')
+    console.log('PASS: undo restores every track in order and returns focus to Clear playlist')
 
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'detached' })
@@ -190,7 +212,7 @@ async function main() {
     await page.evaluate(() => new Promise(requestAnimationFrame))
     assert.ok(Date.now() - started < 500, 'The page keeps painting while the clear runs')
     await dialog.getByText('Remove 5,000 tracks', { exact: false }).waitFor({ state: 'detached' })
-    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Refresh')
+    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Undo')
     assert.equal(await clear.isDisabled(), true, 'A failed reread after a clear keeps the old list from being cleared again')
     await dialog.getByRole('button', { name: 'Refresh', exact: true }).click()
     await dialog.getByText('This playlist is empty').waitFor()
@@ -198,6 +220,11 @@ async function main() {
     assert.ok(longest < 500, `No main-thread task blocks for ${Math.round(longest)}ms while clearing`)
     assert.deepEqual(deletes.at(-1), ['tidal/p4', { all: true, expected_ids: archiveIds }], 'A large clear is still one request')
     console.log(`PASS: a 5,000-track clear stays responsive (longest task ${Math.round(longest)}ms)`)
+
+    await dialog.getByRole('button', { name: 'Undo', exact: true }).click()
+    await dialog.getByText('Restored 4,998 of 5,000 tracks. TIDAL refused the rest, such as duplicates or tracks it no longer offers.').waitFor()
+    await dialog.getByText('TIDAL · 4,998 tracks', { exact: false }).first().waitFor()
+    console.log('PASS: a partial undo says how many tracks came back')
 
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'detached' })
@@ -215,6 +242,7 @@ async function main() {
       await confirm.getByRole('button', { name: 'Keep tracks', exact: true }).click()
     }
     assert.equal(deletes.length, 3, 'Opening the confirmation on mobile sends nothing')
+    assert.equal(restores.length, 2, 'Each undo sends one request')
     console.log('PASS: clearing waits for every page and fits mobile and desktop widths')
     assert.deepEqual(errors, [], 'Browser runtime errors')
   } finally {
