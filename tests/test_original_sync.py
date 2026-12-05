@@ -1099,3 +1099,27 @@ def test_empty_query_plan_is_not_marked_for_a_daily_retry(tmp_path):
 
     entry = next(iter(cache["original"].values()), {})
     assert "retry_days" not in entry
+
+
+def test_refused_original_keeps_the_saved_exact_link(tmp_path):
+    class RefusingPeer(FakeReconcilePeer):
+        def add(self, playlist, target_ids):
+            return []
+
+    yt, spotify = _authorities([_src_track("1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")])
+    apple = RefusingPeer("apple", catalog={"ap-orig": _cat_track("ap-orig", "Bad Karma", "Axel Thesleff")})
+    peers = [spotify, yt, apple]  # Spotify first: its row is the canonical one that links key on
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in peers}
+    songs = archive.connect(str(tmp_path / "reconcile.db"))
+    try:
+        archive.set_links(songs, "apple", {"sp-1": "ap-exact"})
+    finally:
+        songs.close()
+
+    _reconcile_pass(tmp_path, peers, caches, authority_sources=["spotify", "ytmusic"])
+
+    songs = archive.connect(str(tmp_path / "reconcile.db"))
+    try:
+        assert archive.get_links(songs, "apple", ["sp-1"]) == {"sp-1": "ap-exact"}
+    finally:
+        songs.close()

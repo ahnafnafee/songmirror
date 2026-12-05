@@ -2851,9 +2851,11 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                     for item in relying + ([rejected_norm] if rejected_method == "original" else []):
                         _forget_original(p, item, cache, pass_date)
                 add_blockers.add("the provider rejected one or more catalog matches")
+                # A refused original never had a link of its own, so the saved
+                # link to the exact recording stays.
                 rejected_link_ids[p.source].update(
-                    norm["_raw"]["id"] for norm in rejected_norms
-                    if norm["_source"] == "spotify" and norm["_raw"].get("id")
+                    norm["_raw"]["id"] for _cid, _tid, method, norm in rejected
+                    if method != "original" and norm["_source"] == "spotify" and norm["_raw"].get("id")
                 )
         for _, tid, method, norm in additions + existing:
             if method != "original" and norm["_source"] == "spotify" and norm["_raw"].get("id"):
