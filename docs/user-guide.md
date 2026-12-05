@@ -168,7 +168,7 @@ SongMirror keeps your playlists identical everywhere without manual re-adding, o
 - ⇄ **Bidirectional N-way sync** — an add or removal on _any_ connected service propagates to all the others, echo-free, behind removal guards.
 - ⇉ **Multi-source merge sync** — schedule the deduplicated union of library playlists and public playlist URLs into one destination, without saving or following the public lists.
 - ♥ **Liked and favorite tracks** — sync a service's built-in liked collection across compatible accounts, either into the destination's own favorites or a new named playlist.
-- 🎯 **ISRC-accurate matching** — exact recording identity where available, with Unicode-aware fuzzy title/artist/duration fallbacks (feat-credit drift, "- 2015 Remaster" suffixes, non-Latin scripts, video-only uploads — all handled).
+- 🎯 **ISRC-accurate matching** — exact recording identity where available, with Unicode-aware fuzzy title/artist/duration fallbacks (feat-credit drift, "- 2015 Remaster" suffixes, non-Latin scripts, video-only uploads — all handled). An optional per-sync **Match the original song when this exact version is missing** toggle (off by default, or `--match-originals` / `MATCH_ORIGINALS=1` in the CLI) falls back to the plain original song by the same artist on one-way, merge, and group mirrors when a fan upload, slowed/sped-up edit, or cover is missing from the destination.
 - 🎛️ **Multiple named syncs** — set up as many independent syncs as you like, each with its own services, playlists, schedule, and safety caps.
 - ↪️ **One-off transfers** — copy between services or two accounts on the same service, including complete YouTube video playlists. YouTube Music playlists appear first, followed by video playlists; choose a playlist you own as the destination. Pause, resume, or stop a copy and review unmatched tracks. Cached playlists appear immediately on return while they refresh in the background.
 - **Transfer audit history** — review completed, failed, stopped, and interrupted attempts with confirmed counts and a status trail. Filter by playlist, status, account, service, or date. History is saved in the app data volume and survives container replacement. [History and recovery](transfer-history.md).
@@ -181,7 +181,7 @@ SongMirror keeps your playlists identical everywhere without manual re-adding, o
 - 💿 **Local download mirror**: keep offline audio, one folder per playlist in **Jellyfin's** `AlbumArtist/Album` layout, with covers and an auto-updated `.m3u8`. Point it at an existing music library and matching tracks are copied in **at their original quality** (a FLAC stays a FLAC), with downloads filling only the gaps.
 - 🛡️ **Safety rails** — dry-run by default, per-pass add/removal caps, net-loss protection, empty-snapshot guard, fail-closed on expired tokens.
 - 🗃️ **Ever-growing song archive** — every track ever seen is recorded in a local SQLite database (name, artist, album, ISRC, raw metadata, first/last seen).
-- 🧭 **Editable match history** — browse, correct, and delete every cached track match per service from the **Mappings** page, including the "no match" results that would otherwise stay unmatched forever.
+- 🧭 **Editable match history** — browse, correct, and delete every cached track match per service from the **Mappings** page, including opt-in **Original** song matches and the "no match" results that would otherwise stay unmatched forever.
 - 🐳 **Runs anywhere** — one `docker compose up -d` for the browser app, or plain CLI + cron / Task Scheduler.
 
 Open **Activity** from the left sidebar to follow the current sync, download completed run logs, or browse an audit log of settings updates, account additions, transfer requests, and other changes. Both views keep seven days by default. Change the retention window under **Settings → General → Activity history**. Logs start recording after you install the update.
@@ -621,9 +621,9 @@ matches isolated.
 The **Mappings** page in the web UI exposes those caches directly, per service:
 
 - search the whole cache by title, artist, or resolved id
-- filter to entries **set by hand** (a match you chose in the transfer conflict editor) or to **no match** entries
-- correct a wrong id by pasting the right track's link, or delete a mapping so the next pass looks it up again
-- clear every "no match" entry for a service in one action, so a batch of failed lookups gets another try
+- filter to entries **set by hand** (a match you chose in the transfer conflict editor), **Original song** matches (marked with an **Original** badge when an opt-in sync fell back to the plain original), or **no match** entries
+- correct a wrong id by pasting the right track's link (which turns an **Original** match into a normal hand-set mapping), or delete a mapping so the next pass looks it up again — deleting an **Original** row rejects that fallback permanently for this account
+- clear every "no match" entry for a service in one action, so a batch of failed lookups gets another try (this also clears non-rejected original-song misses while keeping accepted originals and rejections)
 
 When a cleared miss resolves later, Spotify, YouTube Music, TIDAL, Amazon Music, Apple Music, Qobuz, and
 Navidrome/Subsonic append the recovered song. It appears as recently added. Rewriting newer entries on these
