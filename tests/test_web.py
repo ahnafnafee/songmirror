@@ -772,6 +772,74 @@ def test_playlist_bulk_remove_route(tmp_path, monkeypatch):
     ]
 
 
+@pytest.mark.parametrize("expected_ids", [None, 3, "a", [1], [""], [None], {"a": 1}])
+def test_playlist_clear_route_requires_the_confirmed_track_list(tmp_path, expected_ids):
+    body = {"all": True}
+    if expected_ids is not None:
+        body["expected_ids"] = expected_ids
+    with TestClient(_app(tmp_path)) as client:
+        response = client.request(
+            "DELETE", "/api/playlists/tidal/playlist-1/tracks", json=body
+        )
+
+    assert response.status_code == 422
+
+
+def test_playlist_clear_route(tmp_path, monkeypatch):
+    from songmirror.services.playlists import PlaylistService
+
+    seen = []
+
+    def clear(self, provider, playlist_id, *, expected_ids):
+        seen.append((provider, playlist_id, expected_ids))
+        return {"ok": True, "removed": len(expected_ids)}
+
+    monkeypatch.setattr(PlaylistService, "clear_tracks", clear)
+    confirmed = [f"t{index}" for index in range(2400)] + ["t0"]
+
+    with TestClient(_app(tmp_path)) as client:
+        response = client.request(
+            "DELETE",
+            "/api/playlists/tidal/playlist-1/tracks",
+            json={"all": True, "expected_ids": confirmed},
+        )
+        empty = client.request(
+            "DELETE",
+            "/api/playlists/tidal/playlist-1/tracks",
+            json={"all": True, "expected_ids": []},
+        )
+
+    assert response.json() == {"ok": True, "removed": 2401}
+    assert empty.json() == {"ok": True, "removed": 0}
+    assert seen == [("tidal", "playlist-1", confirmed), ("tidal", "playlist-1", [])]
+
+
+@pytest.mark.parametrize("token", [None, 3, "", "x" * 65])
+def test_playlist_restore_route_requires_an_undo_token(tmp_path, token):
+    body = {} if token is None else {"undo": token}
+    with TestClient(_app(tmp_path)) as client:
+        response = client.post("/api/playlists/tidal/playlist-1/tracks/restore", json=body)
+
+    assert response.status_code == 422
+
+
+def test_playlist_restore_route(tmp_path, monkeypatch):
+    from songmirror.services.playlists import PlaylistService
+
+    seen = []
+
+    def restore(self, provider, playlist_id, *, token):
+        seen.append((provider, playlist_id, token))
+        return {"ok": True, "restored": 4, "requested": 5}
+
+    monkeypatch.setattr(PlaylistService, "restore_tracks", restore)
+    with TestClient(_app(tmp_path)) as client:
+        response = client.post("/api/playlists/tidal/playlist-1/tracks/restore", json={"undo": "tok"})
+
+    assert response.json() == {"ok": True, "restored": 4, "requested": 5}
+    assert seen == [("tidal", "playlist-1", "tok")]
+
+
 def test_syncs_crud(tmp_path):
     # Fresh installs start with NO syncs (no auto-seeded "Default"); jobs are
     # created, merge-updated, and deleted via CRUD.

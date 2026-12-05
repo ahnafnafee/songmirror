@@ -1446,5 +1446,21 @@
   "Unread updates": "Nouveautés non lues",
   "Account setup": "Configuration des comptes",
   "New services": "Nouveaux services",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Recherchez un service dans Comptes et sélectionnez-le pour ouvrir sa configuration. Le tableau de bord affiche les comptes que vous avez ajoutés."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Recherchez un service dans Comptes et sélectionnez-le pour ouvrir sa configuration. Le tableau de bord affiche les comptes que vous avez ajoutés.",
+  "Clear playlist": "Vider la playlist",
+  "Keep tracks": "Garder les titres",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "Retirer les {{count, number}} titres de cette playlist sur {{accountName}} ? La playlist elle-même est conservée.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "Retirer {{count, number}} titre de cette playlist sur {{accountName}} ? La playlist elle-même est conservée.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Retirer les {{count, number}} titres de cette playlist sur {{accountName}} ? La playlist elle-même est conservée.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._many": "Retirer les {{count, number}} titres de cette playlist sur {{accountName}} ? La playlist elle-même est conservée.",
+  "Undo": "Annuler",
+  "Restoring…": "Restauration…",
+  "Removed {{count, number}} track from this playlist.": "{{count, number}} titres retirés de cette playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.": "{{restored, number}} titres sur {{count, number}} restaurés. {{accountName}} a refusé le reste, comme les doublons ou les titres qu’il ne propose plus.",
+  "Removed {{count, number}} track from this playlist._one": "{{count, number}} titre retiré de cette playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "{{restored, number}} titre sur {{count, number}} restauré. {{accountName}} a refusé le reste, comme les doublons ou les titres qu’il ne propose plus.",
+  "Removed {{count, number}} track from this playlist._other": "{{count, number}} titres retirés de cette playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{restored, number}} titres sur {{count, number}} restaurés. {{accountName}} a refusé le reste, comme les doublons ou les titres qu’il ne propose plus.",
+  "Removed {{count, number}} track from this playlist._many": "{{count, number}} titres retirés de cette playlist.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._many": "{{restored, number}} titres sur {{count, number}} restaurés. {{accountName}} a refusé le reste, comme les doublons ou les titres qu’il ne propose plus."
 }

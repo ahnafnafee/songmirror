@@ -1,6 +1,6 @@
 import { formatDateTime, formatNumber } from '@/lib/format'
 import { t, useTranslation } from '@/i18n'
-import { useDeferredValue, useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   LuArrowDownUp,
   LuChevronLeft,
@@ -12,9 +12,10 @@ import {
   LuSquare,
   LuSquareCheck,
   LuTrash2,
+  LuUndo2,
 } from 'react-icons/lu'
 
-import { api, errorMessage } from '@/api'
+import { api, ApiError, errorMessage } from '@/api'
 import { usePlaylistDetail } from '@/hooks/usePlaylistDetail'
 import { cn } from '@/lib/cn'
 import { formatDuration, formatTrackCount } from '@/lib/format'
@@ -100,6 +101,17 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
   const [selectionAnchor, setSelectionAnchor] = useState<string | null>(null)
   const [bulkConfirming, setBulkConfirming] = useState(false)
   const [bulkRemoving, setBulkRemoving] = useState(false)
+  const [clearConfirming, setClearConfirming] = useState(false)
+  const [clearing, setClearing] = useState(false)
+  const [clearNeedsReread, setClearNeedsReread] = useState(false)
+  const [undo, setUndo] = useState<{ token: string; count: number } | null>(null)
+  const [restoring, setRestoring] = useState(false)
+  const [restoreNote, setRestoreNote] = useState<string | null>(null)
+  const undoButtonRef = useRef<HTMLButtonElement>(null)
+  const clearButtonRef = useRef<HTMLButtonElement>(null)
+  const keepTracksRef = useRef<HTMLButtonElement>(null)
+  const refreshButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreClearFocus = useRef(false)
   const [editingDetails, setEditingDetails] = useState(false)
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
 
@@ -112,6 +124,9 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
     setSelectedKeys(new Set())
     setSelectionAnchor(null)
     setBulkConfirming(false)
+    setClearConfirming(false)
+    setUndo(null)
+    setRestoreNote(null)
     setEditingDetails(false)
   }, [provider, playlistId])
 
@@ -245,6 +260,76 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
     }
   }
 
+  async function clearPlaylist(expectedIds: string[]) {
+    if (!provider || !playlistId) return
+    setClearing(true)
+    setEditError(null)
+    // Whatever the outcome, the next clear must confirm a fresh read.
+    setClearNeedsReread(true)
+    setUndo(null)
+    setRestoreNote(null)
+    try {
+      const result = await api.clearPlaylist(provider, playlistId, expectedIds)
+      setUndo(result.undo ? { token: result.undo, count: result.removed } : null)
+      setClearConfirming(false)
+      clearSelection()
+      setConfirming(null)
+      setPage(1)
+      await refresh()
+      onChanged()
+    } catch (err) {
+      setEditError(errorMessage(err))
+      setClearConfirming(false)
+      await refresh()
+    } finally {
+      restoreClearFocus.current = true
+      setClearing(false)
+    }
+  }
+
+  async function undoClear() {
+    if (!provider || !playlistId || !undo) return
+    setRestoring(true)
+    setEditError(null)
+    try {
+      const result = await api.restorePlaylist(provider, playlistId, undo.token)
+      setUndo(null)
+      setRestoreNote(result.restored < result.requested
+        ? t("Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.", { restored: result.restored, count: result.requested, accountName: account?.name, defaultValue_one: "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.", defaultValue_other: "Restored {{restored, number}} of {{count, number}} tracks. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers." })
+        : null)
+      await refresh()
+      onChanged()
+    } catch (err) {
+      setEditError(errorMessage(err))
+      // A 409 means this undo can no longer run; other failures can be retried.
+      if (err instanceof ApiError && err.status === 409) setUndo(null)
+      await refresh()
+    } finally {
+      restoreClearFocus.current = true
+      setRestoring(false)
+    }
+  }
+
+  function cancelClear() {
+    restoreClearFocus.current = true
+    setClearConfirming(false)
+  }
+
+  // A successful reread replaces the detail object, which is what re-allows clearing.
+  useEffect(() => {
+    setClearNeedsReread(false)
+  }, [detail])
+
+  useEffect(() => {
+    if (clearConfirming) {
+      keepTracksRef.current?.focus()
+    } else if (restoreClearFocus.current && !clearing && !restoring) {
+      restoreClearFocus.current = false
+      const clearButton = clearButtonRef.current
+      ;(undoButtonRef.current ?? (clearButton && !clearButton.disabled ? clearButton : refreshButtonRef.current))?.focus()
+    }
+  }, [clearConfirming, clearing, restoring])
+
   async function saveDetails(changes: PlaylistDetailsUpdate) {
     if (!provider || !playlistId) return
     await api.updatePlaylistDetails(provider, playlistId, changes)
@@ -256,6 +341,9 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
   const canEditDetails = Boolean(detail?.editable) && (account?.editable_details?.length ?? 0) > 0
   const externalUrl = detail?.external_url || playlist?.external_url || ''
   const trackCount = detail ? formatTrackCount(detail.count) : formatTrackCount(playlist?.count)
+  // The server rereads the playlist and compares it with these tracks, so offer
+  // clearing only once every page is loaded.
+  const clearableCount = detail?.editable && !detail.next_cursor ? detail.tracks.length : 0
 
   return (
     <Modal
@@ -286,14 +374,27 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
               </Button>
             ) : null}
             <Button
+              ref={refreshButtonRef}
               variant="secondary"
               size="sm"
               icon={<LuRefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} aria-hidden="true" />}
               onClick={() => void refresh()}
-              disabled={refreshing}
+              disabled={refreshing || clearing || restoring}
             >
               {t("Refresh")}
             </Button>
+            {clearableCount > 0 ? (
+              <Button
+                ref={clearButtonRef}
+                variant="danger-ghost"
+                size="sm"
+                icon={<LuTrash2 className="size-3.5" aria-hidden="true" />}
+                onClick={() => setClearConfirming(true)}
+                disabled={clearing || restoring || bulkRemoving || refreshing || clearNeedsReread}
+              >
+                {t("Clear playlist")}
+              </Button>
+            ) : null}
             {externalUrl ? (
               <a
                 href={externalUrl}
@@ -307,6 +408,48 @@ export function PlaylistDetailModal({ account, playlist, onClose, onChanged }: P
             ) : null}
           </div>
         </div>
+
+        {clearConfirming && clearableCount > 0 ? (
+          <div
+            role="alertdialog"
+            aria-label={t("Clear playlist")}
+            className="flex flex-col gap-2 rounded-control border border-danger/30 bg-danger-soft px-3.5 py-3 sm:flex-row sm:items-center"
+          >
+            <p className="me-auto text-xs leading-relaxed text-text-2">
+              {t("Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.", { count: clearableCount, accountName: account?.name, defaultValue_one: "Remove the {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.", defaultValue_other: "Remove all {{count, number}} tracks from this playlist on {{accountName}}? The playlist itself stays." })}
+            </p>
+            <Button ref={keepTracksRef} variant="ghost" size="sm" onClick={cancelClear} disabled={clearing}>
+              {t("Keep tracks")}
+            </Button>
+            <Button
+              variant="danger-ghost"
+              size="sm"
+              loading={clearing}
+              onClick={() => void clearPlaylist(detail?.tracks.map(track => track.id) ?? [])}
+            >
+              {clearing ? t("Removing…") : t("Remove {{count, number}} track", { count: clearableCount, defaultValue_one: "Remove {{count, number}} track", defaultValue_other: "Remove {{count, number}} tracks" })}
+            </Button>
+          </div>
+        ) : null}
+
+        {undo ? (
+          <div role="status" className="flex flex-col gap-2 rounded-control border border-border bg-surface-2 px-3.5 py-3 sm:flex-row sm:items-center">
+            <p className="me-auto text-xs leading-relaxed text-text-2">
+              {t("Removed {{count, number}} track from this playlist.", { count: undo.count, defaultValue_one: "Removed {{count, number}} track from this playlist.", defaultValue_other: "Removed {{count, number}} tracks from this playlist." })}
+            </p>
+            <Button
+              ref={undoButtonRef}
+              variant="secondary"
+              size="sm"
+              icon={<LuUndo2 className="size-3.5" aria-hidden="true" />}
+              loading={restoring}
+              onClick={() => void undoClear()}
+            >
+              {restoring ? t("Restoring…") : t("Undo")}
+            </Button>
+          </div>
+        ) : null}
+        {restoreNote ? <p role="status" className="text-xs leading-relaxed text-text-2">{restoreNote}</p> : null}
 
         {editingDetails && detail && account ? (
           <PlaylistDetailsEditor

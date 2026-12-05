@@ -1414,5 +1414,18 @@
   "Unread updates": "Ungelesene Updates",
   "Account setup": "Kontoeinrichtung",
   "New services": "Neue Dienste",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Suche unter Konten nach einem Dienst und wähle ihn aus, um die Einrichtung zu öffnen. Im Dashboard siehst du die Konten, die du hinzugefügt hast."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Suche unter Konten nach einem Dienst und wähle ihn aus, um die Einrichtung zu öffnen. Im Dashboard siehst du die Konten, die du hinzugefügt hast.",
+  "Clear playlist": "Playlist leeren",
+  "Keep tracks": "Titel behalten",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "Alle {{count, number}} Titel aus dieser Playlist auf {{accountName}} entfernen? Die Playlist selbst bleibt erhalten.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "{{count, number}} Titel aus dieser Playlist auf {{accountName}} entfernen? Die Playlist selbst bleibt erhalten.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Alle {{count, number}} Titel aus dieser Playlist auf {{accountName}} entfernen? Die Playlist selbst bleibt erhalten.",
+  "Undo": "Rückgängig",
+  "Restoring…": "Wird wiederhergestellt…",
+  "Removed {{count, number}} track from this playlist.": "{{count, number}} Titel aus dieser Playlist entfernt.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.": "{{restored, number}} von {{count, number}} Titeln wiederhergestellt. {{accountName}} hat den Rest abgelehnt, etwa Duplikate oder nicht mehr verfügbare Titel.",
+  "Removed {{count, number}} track from this playlist._one": "{{count, number}} Titel aus dieser Playlist entfernt.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "{{restored, number}} von {{count, number}} Titel wiederhergestellt. {{accountName}} hat den Rest abgelehnt, etwa Duplikate oder nicht mehr verfügbare Titel.",
+  "Removed {{count, number}} track from this playlist._other": "{{count, number}} Titel aus dieser Playlist entfernt.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{restored, number}} von {{count, number}} Titeln wiederhergestellt. {{accountName}} hat den Rest abgelehnt, etwa Duplikate oder nicht mehr verfügbare Titel."
 }

@@ -1414,5 +1414,18 @@
   "Unread updates": "未読の更新情報",
   "Account setup": "アカウント設定",
   "New services": "新しいサービス",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "「アカウント」でサービスを検索し、選択すると設定画面が開きます。ダッシュボードには追加したアカウントが表示されます。"
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "「アカウント」でサービスを検索し、選択すると設定画面が開きます。ダッシュボードには追加したアカウントが表示されます。",
+  "Clear playlist": "プレイリストを空にする",
+  "Keep tracks": "トラックを残す",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "{{accountName}} のこのプレイリストから {{count, number}} 曲をすべて削除しますか？プレイリスト自体は残ります。",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "{{accountName}} のこのプレイリストから {{count, number}} 曲をすべて削除しますか？プレイリスト自体は残ります。",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "{{accountName}} のこのプレイリストから {{count, number}} 曲をすべて削除しますか？プレイリスト自体は残ります。",
+  "Undo": "元に戻す",
+  "Restoring…": "復元中…",
+  "Removed {{count, number}} track from this playlist.": "このプレイリストから {{count, number}} 曲を削除しました。",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.": "{{count, number}} 曲中 {{restored, number}} 曲を復元しました。残りは重複や提供終了などの理由で {{accountName}} に拒否されました。",
+  "Removed {{count, number}} track from this playlist._one": "このプレイリストから {{count, number}} 曲を削除しました。",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "{{count, number}} 曲中 {{restored, number}} 曲を復元しました。残りは重複や提供終了などの理由で {{accountName}} に拒否されました。",
+  "Removed {{count, number}} track from this playlist._other": "このプレイリストから {{count, number}} 曲を削除しました。",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{count, number}} 曲中 {{restored, number}} 曲を復元しました。残りは重複や提供終了などの理由で {{accountName}} に拒否されました。"
 }

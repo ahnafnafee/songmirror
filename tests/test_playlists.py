@@ -730,6 +730,148 @@ def test_bulk_remove_validates_every_position_before_mutating(monkeypatch, tmp_p
     assert removed == [(0, {"id": "first"}), (2, {"id": "third"})]
 
 
+def test_clear_tracks_removes_every_entry_only_when_it_matches_the_confirmed_list(monkeypatch, tmp_path):
+    from songmirror.services.playlists import (
+        PlaylistChangedError,
+        PlaylistReadOnlyError,
+        PlaylistService,
+    )
+    from songmirror.services.settings import SettingsStore
+
+    removed = []
+    state = {"editable": True, "count": None,
+             "entries": [{"id": "first"}, {"id": "first"}, {"id": "second", "unavailable": True}]}
+
+    class Target:
+        def find_playlist(self, playlist_id):
+            return {"id": playlist_id, "name": "Aurora"}
+
+        def is_editable(self, playlist):
+            return state["editable"]
+
+        def playlist_tracks(self, playlist):
+            raise RuntimeError("strict sync read refuses unavailable entries")
+
+        def playlist_tracks_for_browse(self, playlist):
+            return list(state["entries"])
+
+        def track_id(self, track):
+            return track.get("id")
+
+        def playlist_count(self, playlist):
+            return state["count"]
+
+        def remove_occurrences(self, playlist, positioned):
+            removed.extend(positioned)
+            return len(positioned)
+
+    service = PlaylistService(SettingsStore(dir=tmp_path))
+    monkeypatch.setattr(service, "_target", lambda provider: Target())
+    confirmed = ["first", "first", "second"]
+
+    for stale in (["first", "first"], ["first", "second", "first"], ["first", "first", "third"]):
+        with pytest.raises(PlaylistChangedError, match="changed since it was opened"):
+            service.clear_tracks("tidal", "playlist-1", expected_ids=stale)
+    assert removed == []
+
+    state["editable"] = False
+    with pytest.raises(PlaylistReadOnlyError, match="read-only"):
+        service.clear_tracks("tidal", "playlist-1", expected_ids=confirmed)
+    state["editable"] = True
+
+    state["count"] = 4
+    with pytest.raises(PlaylistReadOnlyError, match="cannot read"):
+        service.clear_tracks("tidal", "playlist-1", expected_ids=confirmed)
+    state["count"] = 3
+    state["entries"].append({"id": None})
+    with pytest.raises(PlaylistReadOnlyError, match="cannot read"):
+        service.clear_tracks("tidal", "playlist-1", expected_ids=confirmed)
+    state["entries"].pop()
+    assert removed == []
+
+    result = service.clear_tracks("tidal", "playlist-1", expected_ids=confirmed)
+    assert result == {"ok": True, "removed": 3, "undo": result["undo"]}
+    assert result["undo"]
+    assert [position for position, _ in removed] == [0, 1, 2]
+    assert removed[2][1]["unavailable"] is True
+
+
+def test_restore_tracks_re_adds_cleared_entries_in_their_original_order(monkeypatch, tmp_path):
+    from songmirror.services.playlists import (
+        PlaylistChangedError,
+        PlaylistService,
+        PlaylistServiceError,
+    )
+    from songmirror.services.settings import SettingsStore
+
+    original = ["c", "a", "b", "a", "gone", "d"]
+    state = {"entries": [{"id": track_id, "unavailable": track_id == "gone"} for track_id in original],
+             "fail_after": None, "refuse_duplicates": False}
+    calls = []
+
+    class Target:
+        def find_playlist(self, playlist_id):
+            return {"id": playlist_id}
+
+        def is_editable(self, playlist):
+            return True
+
+        def playlist_tracks_for_browse(self, playlist):
+            return list(state["entries"])
+
+        playlist_tracks = playlist_tracks_for_browse
+
+        def track_id(self, track):
+            return track["id"]
+
+        def playlist_count(self, playlist):
+            return len(state["entries"])
+
+        def remove_occurrences(self, playlist, positioned):
+            state["entries"] = []
+            return len(positioned)
+
+        def add(self, playlist, target_ids):
+            calls.append(list(target_ids))
+            for written, track_id in enumerate(target_ids):
+                if written == state["fail_after"]:
+                    state["fail_after"] = None
+                    raise RuntimeError("provider timed out")
+                if state["refuse_duplicates"] and track_id in [e["id"] for e in state["entries"]]:
+                    continue
+                state["entries"].append({"id": track_id})
+
+    service = PlaylistService(SettingsStore(dir=tmp_path))
+    monkeypatch.setattr(service, "_target", lambda provider: Target())
+
+    token = service.clear_tracks("tidal", "p1", expected_ids=original)["undo"]
+    with pytest.raises(PlaylistChangedError, match="no longer available"):
+        service.restore_tracks("tidal", "other", token=token)
+
+    state["entries"] = [{"id": "x"}]
+    with pytest.raises(PlaylistChangedError, match="original order"):
+        service.restore_tracks("tidal", "p1", token=token)
+    state["entries"] = []
+
+    state["fail_after"] = 2
+    with pytest.raises(PlaylistServiceError):
+        service.restore_tracks("tidal", "p1", token=token)
+    assert [e["id"] for e in state["entries"]] == ["c", "a"]
+
+    result = service.restore_tracks("tidal", "p1", token=token)
+    assert calls[-1] == ["b", "a", "d"], "a retry continues after the entries already restored"
+    assert [e["id"] for e in state["entries"]] == ["c", "a", "b", "a", "d"]
+    assert result == {"ok": True, "restored": 5, "requested": 6}
+    with pytest.raises(PlaylistChangedError, match="no longer available"):
+        service.restore_tracks("tidal", "p1", token=token)
+
+    state["refuse_duplicates"] = True
+    token = service.clear_tracks("tidal", "p1", expected_ids=["c", "a", "b", "a", "d"])["undo"]
+    result = service.restore_tracks("tidal", "p1", token=token)
+    assert [e["id"] for e in state["entries"]] == ["c", "a", "b", "d"]
+    assert result == {"ok": True, "restored": 4, "requested": 5}
+
+
 def test_track_total_reads_both_shapes():
     # Spotify's /me/playlists object moved the count from `tracks.total` to
     # `items.total`; read the current key first, fall back to the legacy one.

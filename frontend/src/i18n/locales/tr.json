@@ -1414,5 +1414,18 @@
   "Unread updates": "Okunmamış güncellemeler",
   "Account setup": "Hesap kurulumu",
   "New services": "Yeni hizmetler",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Hesaplar'da bir hizmet arayın ve kurulumunu açmak için seçin. Gösterge paneli eklediğiniz hesapları gösterir."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Hesaplar'da bir hizmet arayın ve kurulumunu açmak için seçin. Gösterge paneli eklediğiniz hesapları gösterir.",
+  "Clear playlist": "Çalma listesini temizle",
+  "Keep tracks": "Parçaları koru",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays.": "Bu çalma listesindeki {{count, number}} parçanın tümü {{accountName}} üzerinden kaldırılsın mı? Çalma listesinin kendisi kalır.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._one": "Bu çalma listesindeki {{count, number}} parça {{accountName}} üzerinden kaldırılsın mı? Çalma listesinin kendisi kalır.",
+  "Remove all {{count, number}} track from this playlist on {{accountName}}? The playlist itself stays._other": "Bu çalma listesindeki {{count, number}} parçanın tümü {{accountName}} üzerinden kaldırılsın mı? Çalma listesinin kendisi kalır.",
+  "Undo": "Geri al",
+  "Restoring…": "Geri yükleniyor…",
+  "Removed {{count, number}} track from this playlist.": "Bu çalma listesinden {{count, number}} parça kaldırıldı.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers.": "{{count, number}} parçadan {{restored, number}} tanesi geri yüklendi. {{accountName}} kalanları reddetti. Örneğin kopyalar veya artık sunulmayan parçalar.",
+  "Removed {{count, number}} track from this playlist._one": "Bu çalma listesinden {{count, number}} parça kaldırıldı.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._one": "{{count, number}} parçadan {{restored, number}} tanesi geri yüklendi. {{accountName}} kalanları reddetti. Örneğin kopyalar veya artık sunulmayan parçalar.",
+  "Removed {{count, number}} track from this playlist._other": "Bu çalma listesinden {{count, number}} parça kaldırıldı.",
+  "Restored {{restored, number}} of {{count, number}} track. {{accountName}} refused the rest, such as duplicates or tracks it no longer offers._other": "{{count, number}} parçadan {{restored, number}} tanesi geri yüklendi. {{accountName}} kalanları reddetti. Örneğin kopyalar veya artık sunulmayan parçalar."
 }

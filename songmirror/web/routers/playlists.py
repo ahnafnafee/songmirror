@@ -173,6 +173,25 @@ async def update_playlist_details(
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
 
+@router.post("/api/playlists/{provider}/{playlist_id}/tracks/restore")
+async def restore_playlist_tracks(
+    request: Request,
+    provider: str,
+    playlist_id: str,
+    body: dict = Body(...),
+):
+    token = body.get("undo")
+    if not isinstance(token, str) or not 0 < len(token) <= 64:
+        raise HTTPException(status_code=422, detail="restoring needs the undo token from the clear")
+    service = PlaylistService(request.app.state.settings, request.app.state.account_profiles)
+    try:
+        return await request.app.state.sync.run_exclusive(
+            lambda: service.restore_tracks(provider, playlist_id, token=token)
+        )
+    except PlaylistServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
 @router.delete("/api/playlists/{provider}/{playlist_id}/tracks")
 async def remove_playlist_track(
     request: Request,
@@ -180,6 +199,27 @@ async def remove_playlist_track(
     playlist_id: str,
     body: dict = Body(...),
 ):
+    if body.get("all") is True:
+        expected_ids = body.get("expected_ids")
+        if not isinstance(expected_ids, list) or not all(
+            isinstance(track_id, str) and track_id for track_id in expected_ids
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="clearing a playlist needs the expected_ids track list you confirmed",
+            )
+        service = PlaylistService(
+            request.app.state.settings, request.app.state.account_profiles
+        )
+        try:
+            return await request.app.state.sync.run_exclusive(
+                lambda: service.clear_tracks(
+                    provider, playlist_id, expected_ids=expected_ids
+                )
+            )
+        except PlaylistServiceError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
     raw_tracks = body.get("tracks")
     if raw_tracks is not None:
         if not isinstance(raw_tracks, list) or not raw_tracks or len(raw_tracks) > 1000:
