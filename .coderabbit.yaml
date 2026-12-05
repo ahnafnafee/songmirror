@@ -13,11 +13,28 @@ reviews:
     auto_incremental_review: true
     drafts: false
   path_instructions:
+    - path: "songmirror/engine/original_match.py"
+      instructions: |
+        Focus on cases where the fallback would select the wrong recording or
+        artist, or reject a match the feature explicitly supports. Give a
+        realistic source title, artist, and candidate that reproduce the
+        behavior. Group examples with the same cause into one finding.
+        Skip speculative regex refinements without an observable effect.
     - path: "songmirror/engine/**"
       instructions: |
         Prioritize changes that could lose playlist data, write to the wrong
         account, or retry a partial write incorrectly. Flag missing coverage
         for those paths when it would catch a regression.
+    - path: "docs/i18n/**"
+      instructions: |
+        Flag translations that change required steps, settings, or expected
+        behavior, and flag broken links. Skip stylistic differences that
+        preserve the meaning of the source guide.
+    - path: "frontend/src/i18n/locales/**"
+      instructions: |
+        Flag changes that alter the meaning of a control or message, break
+        interpolation or pluralization, or leave text untranslated. Skip
+        equivalent wording and punctuation preferences.
     - path: ".github/workflows/**"
       instructions: |
         Check token scope, fork safety, and handling of untrusted issue and
