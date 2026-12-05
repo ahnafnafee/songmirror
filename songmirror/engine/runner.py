@@ -919,6 +919,10 @@ def run_pass(opts, should_continue=None):
             log_warn(error, indent="  ")
             return _summary(opts, [], pass_started, ok=False, error=error)
     if opts.sync_mode == "nway":
+        if getattr(opts, "match_originals", False):
+            # Every N-way member is an authority, so no service may take a substitute.
+            log_warn("matching original songs needs a one-way, merge or group sync; "
+                     "it is ignored for this N-way sync", indent="  ")
         source = _build_nway_order_authority(opts, sp)
         source_provider = source.source if source is not None else None
     else:

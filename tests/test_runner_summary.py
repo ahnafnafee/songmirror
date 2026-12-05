@@ -2864,3 +2864,15 @@ def test_authoritative_group_forwards_match_originals(monkeypatch, enabled):
     )
 
     assert seen == [enabled]
+
+
+def test_nway_warns_that_match_originals_is_ignored(monkeypatch, capsys):
+    monkeypatch.setattr(runner.spotify, "client", lambda writable=False: object())
+    monkeypatch.setattr(runner.spotify, "playlists_by_name", lambda sp: {})
+    monkeypatch.setattr(runner.archive, "connect", lambda f: _FakeSongs())
+    monkeypatch.setattr(runner, "_post_sync", lambda *a, **k: None)
+    monkeypatch.setattr(runner, "_run_nway", lambda opts, sp, selected, songs, should_continue=None: [])
+
+    runner.run_pass(_opts(sync_mode="nway", match_originals=True))
+
+    assert "ignored for this N-way sync" in capsys.readouterr().out

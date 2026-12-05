@@ -49,9 +49,11 @@ def test_liked_track_routes_reach_engine_options(tmp_path):
     assert opts.liked_routes == {"tidal": {"kind": "native"}}
 
 
-def test_match_originals_defaults_off(tmp_path):
+def test_match_originals_defaults_off(tmp_path, monkeypatch):
     from songmirror.engine.config import parse_args
     from songmirror.services.sync_service import SyncService
+
+    monkeypatch.delenv("MATCH_ORIGINALS", raising=False)
 
     job = SyncJob(name="Default")
     assert job.match_originals is False

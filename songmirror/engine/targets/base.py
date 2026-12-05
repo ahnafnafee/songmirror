@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from .. import archive
 from ..original_match import find_original
-from ..resolve_cache import original_lookup, remember_original
+from ..resolve_cache import original_id, original_lookup, remember_original
 from ..track_references import normalize_track_reference
 from ..logs import (
     fmt_counts, fmt_secs, log_add, log_hold, log_miss, log_note, log_protected,
@@ -673,26 +673,32 @@ def _ordered_current_matches(source_tracks, target_tracks, expected_by_source, t
 
     unused = set(range(len(target_tracks)))
     matches = {}
-    for source_track in source_tracks:
-        candidates = []
-        identity = (
-            source_identity(source_track)
-            if source_identity is not None
-            else source_track.get("id")
-        )
-        for expected_id in expected_by_source.get(identity, set()):
-            candidates.extend(by_id.get(str(expected_id), ()))
-        for key in _track_match_keys(source_track):
-            candidates.extend(by_key.get(key, ()))
-        position = next((candidate for candidate in sorted(set(candidates))
-                         if candidate in unused
-                         and ((identity, str(target_id_of(target_tracks[candidate]))) in trusted
-                              or recording_metadata_compatible(source_track, target_tracks[candidate]))), None)
-        if position is None:
-            continue
-        unused.remove(position)
-        raw = target_tracks[position]
-        matches[id(source_track)] = (target_id_of(raw), (position, raw))
+    # Exact recordings claim their entries first; a trusted original-song match
+    # only takes an entry no exact source row claimed.
+    for use_trusted in ((False, True) if trusted else (False,)):
+        for source_track in source_tracks:
+            if id(source_track) in matches:
+                continue
+            candidates = []
+            identity = (
+                source_identity(source_track)
+                if source_identity is not None
+                else source_track.get("id")
+            )
+            for expected_id in expected_by_source.get(identity, set()):
+                candidates.extend(by_id.get(str(expected_id), ()))
+            for key in _track_match_keys(source_track):
+                candidates.extend(by_key.get(key, ()))
+            position = next((candidate for candidate in sorted(set(candidates))
+                             if candidate in unused
+                             and (recording_metadata_compatible(source_track, target_tracks[candidate])
+                                  or (use_trusted and (identity, str(target_id_of(target_tracks[candidate])))
+                                      in trusted))), None)
+            if position is None:
+                continue
+            unused.remove(position)
+            raw = target_tracks[position]
+            matches[id(source_track)] = (target_id_of(raw), (position, raw))
     return matches
 
 
@@ -924,8 +930,9 @@ def _original_for(target, track, cache, today, *, search=True, membership_only=N
         return cached_tid
     if not search or state != "search" or _unusable_track(track):
         return None
+    report = {}
     try:
-        tid = find_original(target, track)
+        tid = find_original(target, track, report=report)
     except (TargetAuthError, TargetTransientError):
         raise
     except NotImplementedError:
@@ -935,8 +942,23 @@ def _original_for(target, track, cache, today, *, search=True, membership_only=N
         return None
     if tid and membership_only and membership_only(tid):
         tid = None  # only proves an entry already present; remember the miss instead
-    remember_original(cache, key, tid, today)
+    # Searches that returned nothing at all may have failed quietly (some
+    # services answer an error with an empty list): try again tomorrow.
+    retry_days = None if tid or report.get("saw_results") or not report.get("queried") else 1
+    remember_original(cache, key, tid, today, retry_days=retry_days)
     return tid
+
+
+def _uploads_by_original(cache):
+    """{str(target id): [upload rows]} rebuilt from saved original hits."""
+    out = {}
+    for key, entry in ((cache or {}).get("original") or {}).items():
+        target_id = original_id(entry)
+        if not target_id or entry.get("rejected") is True or "|" not in key:
+            continue
+        name, _, artist = key.rpartition("|")
+        out.setdefault(target_id, []).append({"name": name, "artists": [artist], "artist": artist})
+    return out
 
 
 def _forget_original(target, track, cache, today):
@@ -1155,9 +1177,10 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
             queued = next((i for i, item in enumerate(additions)
                            if str(item[0]) == str(tid) and item[2] == "original"), None)
             if queued is not None:
-                upload = additions[queued][3]
+                upload = additions.pop(queued)[3]
                 method = method or "search"
-                additions[queued] = (tid, label, method, track)
+                # Written at the real song's place in source order, not the upload's.
+                additions.append((tid, label, method, track))
                 methods["original"] -= 1
                 if not methods["original"]:
                     del methods["original"]
@@ -1250,12 +1273,24 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
         contributors = (_contributors_by_key(songs, source_key)
                         if len(catalog_peers) > 1 and removals else {})
         catalog_checks, offered_removals, unverified = {}, [], []
+        uploads_by_original = _uploads_by_original(cache)
         for track in removals:
             raw_ref = target.track_id(track)
             ref = None if raw_ref is None else str(raw_ref)
+            uploads = uploads_by_original.get(ref)
             offered = saved.get(ref)
+            if offered is False and uploads:
+                offered = None  # an answer saved about the original itself; ask again below
             if offered is None:
                 offered, refused_by = _sources_offer(track, catalog_peers, contributors)
+                if offered is not True and uploads:
+                    # An original stands in for the upload(s) it replaced, and
+                    # the source may never have had the original itself: ask
+                    # about those uploads instead.
+                    answers = [_sources_offer(probe, catalog_peers, contributors) for probe in uploads]
+                    refused_by = set().union(*(names for _offered, names in answers))
+                    offered = (False if any(o is False for o, _n in answers)
+                               else None if any(o is None for o, _n in answers) else True)
                 if offered is False:
                     delisted.append(track)
                     delisted_from.update(refused_by)
@@ -2567,7 +2602,9 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                     )
                     if orig_tid is not None:
                         orig_tid = present_by_str.get(str(orig_tid), orig_tid)
-                        if match_originals or orig_tid in originally_present:
+                        # Protect one already on the mirror; add a new one only
+                        # for a usable row with the option on.
+                        if orig_tid in originally_present or (match_originals and not _unusable_track(norm)):
                             tid, method = orig_tid, "original"
             except TargetAuthError as e:
                 record_mirror_auth_failure(p, e)
@@ -2657,7 +2694,9 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                     # The real song outranks an upload that queued its original
                     # first: the one addition now stands for the real song.
                     index = next(i for i, item in enumerate(additions) if item[1] == tid)
-                    additions[index] = (cid, tid, method or "search", norm)
+                    del additions[index]
+                    # Written at the real song's place in source order, not the upload's.
+                    additions.append((cid, tid, method or "search", norm))
                     queued_by_tid[tid] = (cid, norm, method or "search")
                     for match_key in norm_keys:
                         queued_by_key.setdefault(match_key, []).append((cid, norm))

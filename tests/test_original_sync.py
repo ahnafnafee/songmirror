@@ -272,7 +272,8 @@ def test_rejected_original_is_not_searched(tmp_path):
 
 
 def test_fresh_miss_is_not_searched_again_within_30_days(tmp_path):
-    target = FakeOriginalTarget(catalog={})
+    # The search answers, just with no matching song: a real miss.
+    target = FakeOriginalTarget(catalog={"other": _cat_track("other", "Different Song", "Someone Else")})
     cache = load_cache(tmp_path / "cache.json")
     source = [_src_track("yt-1", "Unknown Song (slowed + reverb)", "Unknown Artist")]
     day0 = datetime.date(2026, 11, 1)
@@ -916,3 +917,185 @@ def test_mirror_pair_relabels_a_queued_original_for_the_real_song(tmp_path):
     assert stats["originals"] == 0
     assert stats["originals_covered"] == 1
     assert stats["missing"] == 0
+
+
+def test_reconcile_never_adds_a_cached_original_for_an_unavailable_row(tmp_path):
+    """A row that turned unavailable (its title restored from the archive) keeps
+    no right to a new original copy on the mirror."""
+    slow = _src_track("1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")
+    yt, spotify = _authorities([slow])
+    apple = FakeReconcilePeer("apple", catalog={"ap-orig": _cat_track("ap-orig", "Bad Karma", "Axel Thesleff")})
+    peers = [yt, spotify, apple]
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in peers}
+    today = datetime.date(2026, 12, 5)
+    _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"],
+                    match_originals=False, today=today)
+    remember_original(caches["apple"], apple.search_cache_key(slow["name"], slow["artists"]), "ap-orig", today)
+    for peer in (yt, spotify):
+        peer.tracks = [{**row, "unavailable": True, "name": ""} for row in peer.tracks]
+
+    _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"], today=today)
+
+    assert apple.added_ids == []
+
+
+def test_promoted_real_song_keeps_its_place_in_source_order(tmp_path):
+    """Upload of A, then B, then the real A: B is written before A."""
+    target = FakeOriginalTarget(catalog={
+        "orig-a": _cat_track("orig-a", "Bad Karma", "Axel Thesleff"),
+        "song-b": _cat_track("song-b", "Other Song", "Someone Else"),
+    })
+    cache = load_cache(tmp_path / "cache.json")
+    upload = {**_src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel"),
+              "added_at": "2026-11-01T00:00:00Z"}
+    other = {**_src_track("yt-2", "Other Song", "Someone Else"), "added_at": "2026-11-02T00:00:00Z"}
+    real = {**_src_track("yt-3", "Bad Karma", "Axel Thesleff", duration_ms=200_000),
+            "added_at": "2026-11-03T00:00:00Z"}
+
+    _run_pair(tmp_path, target, [upload, other, real], cache, match_originals=True)
+
+    assert target.added_ids == ["song-b", "orig-a"]
+
+
+def test_reconcile_promoted_real_song_keeps_its_place_in_source_order(tmp_path):
+    upload = {**_src_track("1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel"),
+              "added_at": "2026-11-01T00:00:00Z"}
+    other = {**_src_track("2", "Other Song", "Someone Else"), "added_at": "2026-11-02T00:00:00Z"}
+    real = {**_src_track("3", "Bad Karma", "Axel Thesleff", duration_ms=200_000), "added_at": "2026-11-03T00:00:00Z"}
+    yt, spotify = _authorities([upload, other, real])
+    apple = FakeReconcilePeer("apple", catalog={
+        "ap-orig": _cat_track("ap-orig", "Bad Karma", "Axel Thesleff"),
+        "ap-b": _cat_track("ap-b", "Other Song", "Someone Else"),
+    })
+    peers = [yt, spotify, apple]
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in peers}
+
+    _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"])
+
+    assert apple.added_ids == ["ap-b", "ap-orig"]
+
+
+def test_search_that_returned_nothing_is_retried_the_next_day(tmp_path):
+    """An empty answer to every query may be a failed read, so it is not a 30-day miss."""
+    target = FakeOriginalTarget(catalog={})
+    cache = load_cache(tmp_path / "cache.json")
+    source = [_src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")]
+    day0 = datetime.date(2026, 11, 1)
+
+    _run_pair(tmp_path, target, source, cache, match_originals=True, today=day0)
+    target.search_queries.clear()
+    _run_pair(tmp_path, target, source, cache, match_originals=True, today=day0)
+    assert target.search_queries == []  # not hammered within the same day
+
+    target.catalog["orig-1"] = _cat_track("orig-1", "Bad Karma", "Axel Thesleff")
+    stats = _run_pair(tmp_path, target, source, cache, match_originals=True,
+                      today=day0 + datetime.timedelta(days=1))
+    assert stats["originals"] == 1
+
+
+def test_removing_an_upload_removes_its_original_even_if_the_source_lacks_the_original(tmp_path):
+    """The removal check asks the source about the upload that left, not about
+    the original, which the source catalog may never have had."""
+    upload_name = "Axel Thesleff - Bad Karma (slowed + reverb)"
+
+    class SourceCatalog(FakeOriginalTarget):
+        source = provider = "ytmusic"
+
+        def search_candidates(self, query, *, limit=5):
+            return [_cat_track("yt-1", upload_name, "FanChannel")]  # never the plain original
+
+        def resolve(self, sp_track, cache):
+            return None, None
+
+    other_src = _src_track("yt-2", "Other Song", "Someone Else", duration_ms=200_000)
+    target = FakeOriginalTarget(catalog={
+        "orig-1": _cat_track("orig-1", "Bad Karma", "Axel Thesleff"),
+        "other": _cat_track("other", "Other Song", "Someone Else"),
+    })
+    cache = load_cache(tmp_path / "cache.json")
+    upload = _src_track("yt-1", upload_name, "FanChannel")
+    peer = SourceCatalog()
+    songs = archive.connect(str(tmp_path / "songs.db"))
+    try:
+        def run(tracks):
+            return mirror_pair(
+                target, tracks, {"id": "yt-pl", "name": "Favorites"}, {"id": "tgt", "name": "Favorites"},
+                cache, songs, execute=True, max_removals=5, max_adds=50, match_originals=True,
+                source_key="ytmusic", source_name="YouTube Music", today=datetime.date(2026, 12, 5),
+                catalog_peers={"ytmusic": (peer, load_cache(tmp_path / "yt.json"))}, check_key="check:fav",
+            )
+
+        run([upload, other_src])
+        assert sorted(t["id"] for t in target.tracks) == ["orig-1", "other"]
+
+        stats = run([other_src])  # the upload left the YouTube playlist
+        assert stats["removed"] == 1
+        assert [t["id"] for t in target.tracks] == ["other"]
+    finally:
+        songs.close()
+
+
+def test_exact_row_claims_the_entry_before_a_trusted_original():
+    from songmirror.engine.targets.base import _ordered_current_matches
+
+    upload = {**_src_track("u", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")}
+    real = _src_track("r", "Bad Karma", "Axel Thesleff", duration_ms=200_000)
+    entry = {**_cat_track("orig", "Bad Karma", "Axel Thesleff"), "artist": "Axel Thesleff"}
+
+    matches = _ordered_current_matches(
+        [upload, real], [entry], {"u": {"orig"}, "r": {"orig"}}, lambda t: t["id"],
+        trusted={("u", "orig")},
+    )
+
+    assert id(real) in matches and id(upload) not in matches
+
+
+def test_deleting_the_real_song_removes_it_even_if_an_upload_shares_its_id(tmp_path):
+    """A real song the user deleted is a removal, even when its id is also some
+    upload's saved original and that upload is no longer offered."""
+    class SourceCatalog(FakeOriginalTarget):
+        source = provider = "ytmusic"
+
+        def search_candidates(self, query, *, limit=5):
+            return [_cat_track("yt-r", "Bad Karma", "Axel Thesleff")]  # offers the real song only
+
+        def resolve(self, sp_track, cache):
+            return None, None
+
+    real = _src_track("yt-r", "Bad Karma", "Axel Thesleff", duration_ms=200_000)
+    other_src = _src_track("yt-2", "Other Song", "Someone Else", duration_ms=200_000)
+    target = FakeOriginalTarget(catalog={
+        "orig-1": _cat_track("orig-1", "Bad Karma", "Axel Thesleff"),
+        "other": _cat_track("other", "Other Song", "Someone Else"),
+    })
+    cache = load_cache(tmp_path / "cache.json")
+    remember_original(cache, "gone upload|fanchannel", "orig-1", datetime.date(2026, 12, 5))
+    cache["search"][target.search_cache_key(real["name"], real["artists"])] = "orig-1"
+    peer = SourceCatalog()
+    songs = archive.connect(str(tmp_path / "songs.db"))
+    try:
+        def run(tracks):
+            return mirror_pair(
+                target, tracks, {"id": "yt-pl", "name": "Favorites"}, {"id": "tgt", "name": "Favorites"},
+                cache, songs, execute=True, max_removals=5, max_adds=50, match_originals=True,
+                source_key="ytmusic", source_name="YouTube Music", today=datetime.date(2026, 12, 5),
+                catalog_peers={"ytmusic": (peer, load_cache(tmp_path / "yt.json"))}, check_key="check:fav",
+            )
+
+        run([real, other_src])
+        assert sorted(t["id"] for t in target.tracks) == ["orig-1", "other"]
+        stats = run([other_src])
+        assert stats["removed"] == 1
+    finally:
+        songs.close()
+
+
+def test_empty_query_plan_is_not_marked_for_a_daily_retry(tmp_path):
+    target = FakeOriginalTarget(catalog={})
+    cache = load_cache(tmp_path / "cache.json")
+    source = [{**_src_track("yt-1", "Untitled", ""), "artists": []}]
+
+    _run_pair(tmp_path, target, source, cache, match_originals=True)
+
+    entry = next(iter(cache["original"].values()), {})
+    assert "retry_days" not in entry
