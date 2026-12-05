@@ -15,6 +15,7 @@ from songmirror.engine.targets.base import (
     MirrorTarget,
     TargetTransientError,
     mirror_pair,
+    reconcile,
 )
 
 
@@ -373,3 +374,169 @@ def test_membership_only_id_is_never_stored(tmp_path):
     assert stats["originals"] == 0
     key = target.search_cache_key(source[0]["name"], source[0]["artists"])
     assert key not in cache["original"]
+
+
+# -- reconcile (N-way / group mirror peers) ----------------------------------
+class FakeReconcilePeer(FakeOriginalTarget):
+    def __init__(self, source_name, *, catalog=None, initial_tracks=None):
+        super().__init__(catalog=catalog, initial_tracks=initial_tracks)
+        self.source = source_name
+        self.provider = source_name
+        self.name = source_name.title()
+        self.tag = source_name
+
+    def native_isrc_map(self, cache):
+        return {}
+
+
+def _reconcile_pass(tmp_path, peers, caches, *, authority_sources, match_originals=True, today=None):
+    songs = archive.connect(str(tmp_path / "reconcile.db"))
+    try:
+        playlists = {p.source: {"id": f"pl-{p.source}", "name": "Favorites"} for p in peers}
+        return reconcile(
+            peers,
+            "Favorites",
+            playlists,
+            caches,
+            songs,
+            execute=True,
+            max_removals=5,
+            max_adds=50,
+            match_originals=match_originals,
+            authority_sources=authority_sources,
+            today=today or datetime.date(2026, 12, 5),
+        )
+    finally:
+        songs.close()
+
+
+def test_mirror_peer_gets_original_and_is_stable_over_two_passes(tmp_path):
+    slow_track = _src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")
+    yt = FakeReconcilePeer("ytmusic", initial_tracks=[slow_track])
+    # Authority 2 (spotify) has the exact slowed track in its catalog so authorities stay clean
+    spotify = FakeReconcilePeer(
+        "spotify",
+        catalog={
+            "sp-slow": _cat_track(
+                "sp-slow", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel", duration_ms=260_000
+            )
+        },
+        initial_tracks=[
+            {
+                "id": "sp-slow",
+                "name": "Axel Thesleff - Bad Karma (slowed + reverb)",
+                "artists": ["FanChannel"],
+                "artist": "FanChannel",
+                "duration_ms": 260_000,
+            }
+        ],
+    )
+    # Mirror peer (apple) only has the plain original
+    apple = FakeReconcilePeer(
+        "apple",
+        catalog={"ap-orig": _cat_track("ap-orig", "Bad Karma", "Axel Thesleff", duration_ms=200_000)},
+    )
+    peers = [yt, spotify, apple]
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in peers}
+    today = datetime.date(2026, 12, 5)
+
+    pass1 = _reconcile_pass(
+        tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"], match_originals=True, today=today
+    )
+    assert pass1["added"] == 1
+    assert pass1["originals"] == 1
+    assert [t["id"] for t in apple.tracks] == ["ap-orig"]
+
+    # Pass 2: original on mirror is stable — not re-added, not held, not removed
+    apple.search_queries.clear()
+    pass2 = _reconcile_pass(
+        tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"], match_originals=True, today=today
+    )
+    assert pass2["added"] == 0
+    assert pass2["removed"] == 0
+    assert pass2["missing"] == 0
+    assert pass2["held"] == 0
+    assert pass2["uncertain_matches"] == 0
+    assert [t["id"] for t in apple.tracks] == ["ap-orig"]
+    assert apple.search_queries == []
+
+    # Pass 3 with toggle switched off: existing original stays present and is not removed
+    pass3 = _reconcile_pass(
+        tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"], match_originals=False, today=today
+    )
+    assert pass3["added"] == 0
+    assert pass3["removed"] == 0
+    assert [t["id"] for t in apple.tracks] == ["ap-orig"]
+
+
+def test_authoritative_member_never_gets_original(tmp_path):
+    slow_track = _src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")
+    yt = FakeReconcilePeer("ytmusic", initial_tracks=[slow_track])
+    # Spotify is an authority (both in N-way and in group mode) and only has the plain original
+    spotify = FakeReconcilePeer(
+        "spotify",
+        catalog={"sp-orig": _cat_track("sp-orig", "Bad Karma", "Axel Thesleff", duration_ms=200_000)},
+    )
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in (yt, spotify)}
+
+    # Pure N-way (authority_sources=None): every peer is authoritative
+    stats_nway = _reconcile_pass(tmp_path, [yt, spotify], caches, authority_sources=None, match_originals=True)
+    assert stats_nway["added"] == 0
+    assert stats_nway["originals"] == 0
+    assert spotify.tracks == []
+    assert spotify.search_queries == []
+
+    # Group mode where both yt and spotify are authorities
+    apple = FakeReconcilePeer(
+        "apple",
+        catalog={"ap-orig": _cat_track("ap-orig", "Bad Karma", "Axel Thesleff", duration_ms=200_000)},
+    )
+    caches["apple"] = load_cache(tmp_path / "apple.json")
+    stats_group = _reconcile_pass(
+        tmp_path, [yt, spotify, apple], caches, authority_sources=["ytmusic", "spotify"], match_originals=True
+    )
+    # Mirror (apple) gets the original; authority (spotify) does NOT
+    assert [t["id"] for t in apple.tracks] == ["ap-orig"]
+    assert spotify.tracks == []
+    assert spotify.search_queries == []
+    assert stats_group["originals"] == 1
+
+
+def test_original_never_flows_back_to_authority(tmp_path):
+    slow_track = _src_track("yt-1", "Axel Thesleff - Bad Karma (slowed + reverb)", "FanChannel")
+    yt = FakeReconcilePeer(
+        "ytmusic",
+        catalog={"yt-orig": _cat_track("yt-orig", "Bad Karma", "Axel Thesleff", duration_ms=200_000)},
+        initial_tracks=[slow_track],
+    )
+    spotify = FakeReconcilePeer(
+        "spotify",
+        catalog={"sp-orig": _cat_track("sp-orig", "Bad Karma", "Axel Thesleff", duration_ms=200_000)},
+        initial_tracks=[
+            {
+                "id": "sp-slow",
+                "name": "Axel Thesleff - Bad Karma (slowed + reverb)",
+                "artists": ["FanChannel"],
+                "artist": "FanChannel",
+                "duration_ms": 260_000,
+            }
+        ],
+    )
+    apple = FakeReconcilePeer(
+        "apple",
+        catalog={"ap-orig": _cat_track("ap-orig", "Bad Karma", "Axel Thesleff", duration_ms=200_000)},
+    )
+    peers = [yt, spotify, apple]
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in peers}
+
+    # Pass 1: mirror receives "Bad Karma" (ap-orig)
+    _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"], match_originals=True)
+    assert [t["id"] for t in apple.tracks] == ["ap-orig"]
+
+    # Pass 2: "Bad Karma" on mirror must never propagate back to ytmusic or spotify
+    _reconcile_pass(tmp_path, peers, caches, authority_sources=["ytmusic", "spotify"], match_originals=True)
+    assert [t["id"] for t in yt.tracks] == ["yt-1"]
+    assert [t["id"] for t in spotify.tracks] == ["sp-slow"]
+    assert yt.added_ids == []
+    assert spotify.added_ids == []
+

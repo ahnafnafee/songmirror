@@ -1848,7 +1848,7 @@ def _partition_reconcile_rows(songs, peer, provider_rows):
 
 def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, max_adds,
               drain_removals=False, match_originals=False, should_continue=None, link_key=None,
-              authority_sources=None):
+              authority_sources=None, today=None):
     """Reconcile one logical playlist across provider peers.
 
     playlists: {source: playlist dict}; caches: {source: resolution cache}.
@@ -2311,10 +2311,12 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
     awaiting_confirmation = sum(len(ids) for ids in first_seen_removals.values())
     confirmed_absence_count = sum(len(ids) for ids in confirmed_removals.values())
     authority_bootstrap = authorities is not None and bool(authorities - initialized)
+    pass_date = today or datetime.date.today()
     stats = {"clean": execute and not collapsed and not conflicting_cids
                       and not awaiting_confirmation and not authority_bootstrap
                       and not held_unidentified,
              "added": 0, "removed": 0, "missing": 0,
+             "originals": 0, "originals_covered": 0,
              "held": 0, "uncertain_matches": 0, "chronology_replayed": 0,
              "deferred": 0, "removals_skipped": 0, "held_removals": [],
              "identity_changes": identity_changes,
@@ -2401,12 +2403,15 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
             continue  # untrusted read: don't write to it this pass (guards adds too, not just removes)
         add_ids, remove_ids = plan[p.source]
         cache = caches[p.source]
+        is_mirror = authorities is not None and p.source not in authorities
+        membership_only = getattr(p, "is_membership_only_id", None) or (lambda _target_id: False)
         originally_present = set(present[p.source])
         queued_by_tid, queued_by_key = {}, {}
         current_candidates_by_cid = {}
         chronology_collision = False
         protected_remove_ids = set()   # current entries that explicitly satisfy a desired add
         add_blockers = set()
+        originals_covered = 0
 
         # ADD: resolve each missing canonical id to this provider's track id.
         add_items = sorted(
@@ -2489,6 +2494,22 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                 continue  # same audio under a remaster/clean/release-decorated catalog entry
             try:
                 tid, method = p.resolve(norm, cache)
+                if not tid and is_mirror and cache is not None:
+                    key = _search_cache_key(p, norm)
+                    if key not in (cache.get("manual") or ()):
+                        orig_state, orig_tid = original_lookup(cache, key, pass_date)
+                        if orig_state == "hit" and orig_tid and not membership_only(orig_tid):
+                            if orig_tid in originally_present or match_originals:
+                                tid, method = orig_tid, "original"
+                        elif match_originals and orig_state == "search":
+                            orig_tid = _original_for(
+                                p, norm, cache, pass_date,
+                                membership_only=membership_only,
+                                label=f"{norm['name']} - {norm['artist']}",
+                                tag=p.tag,
+                            )
+                            if orig_tid:
+                                tid, method = orig_tid, "original"
             except TargetAuthError as e:
                 record_mirror_auth_failure(p, e)
                 break
@@ -2520,6 +2541,22 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
             if tid in originally_present:
                 current_cids = present_cids_by_tid[p.source].get(tid, set())
                 protected_remove_ids |= current_cids
+                if method == "original":
+                    if any(current_cid in desired for current_cid in current_cids):
+                        originals_covered += 1
+                    else:
+                        current_candidates_by_cid[cid] = [
+                            (
+                                tid,
+                                (
+                                    current_norm.get("_playlist_position", 0),
+                                    current_norm["_raw"],
+                                ),
+                            )
+                            for _current_cid, current_norm in per_entry[p.source]
+                            if p.track_id(current_norm["_raw"]) == tid
+                        ]
+                    continue
                 equivalent_entries = [
                     current_norm for current_cid, current_norm in per_entry[p.source]
                     if p.track_id(current_norm["_raw"]) == tid
@@ -2552,6 +2589,9 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                         new_links[p.source][norm["_raw"]["id"]] = tid
                 continue  # resolved to a track already present (belt-and-suspenders with the key guard)
             if tid in queued_by_tid:
+                if method == "original":
+                    originals_covered += 1
+                    continue
                 queued_cid, queued_norm = queued_by_tid[tid]
                 if queued_cid != cid and not same_catalog_recording(norm, queued_norm):
                     add_blockers.add("multiple additions resolved to one catalog track")
@@ -2685,8 +2725,8 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                     norm["_raw"]["id"] for norm in rejected_norms
                     if norm["_source"] == "spotify" and norm["_raw"].get("id")
                 )
-        for _, tid, _, norm in additions + existing:
-            if norm["_source"] == "spotify" and norm["_raw"].get("id"):
+        for _, tid, method, norm in additions + existing:
+            if method != "original" and norm["_source"] == "spotify" and norm["_raw"].get("id"):
                 new_links[p.source][norm["_raw"]["id"]] = tid
         provider_add_incomplete = bool(add_blockers)
         if provider_add_incomplete:
@@ -2870,6 +2910,8 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
         new_state[p.source] = cur[p.source] - actually_removed_cids
 
         stats["added"] += len(additions)
+        stats["originals"] += sum(1 for _cid, _tid, method, _norm in additions if method == "original")
+        stats["originals_covered"] += originals_covered
         stats["chronology_replayed"] += chronology_replayed
         stats["removed"] += actually_removed_count
         stats["missing"] += len(not_found) + unrepresented
@@ -2915,6 +2957,9 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                     label = next((p.name for p in peers if p.source == src), src)
                     log_note(f"{name}: initialized {label} baseline despite held changes", tag="sync")
 
-    counts = fmt_counts(stats["added"], stats["removed"], stats["missing"], stats["held"], stats["deferred"])
+    counts = fmt_counts(
+        stats["added"], stats["removed"], stats["missing"], stats["held"], stats["deferred"],
+        originals=stats["originals"],
+    )
     log_summary(f"{name}: {counts}  {paint('in ' + fmt_secs(time.monotonic() - started), 'grey')}", tag="sync")
     return stats
