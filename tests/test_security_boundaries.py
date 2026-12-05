@@ -37,6 +37,32 @@ def test_request_origin_host_and_legitimate_control(tmp_path):
         assert called == [True]
 
 
+def test_rejected_host_names_host_and_fix(tmp_path, monkeypatch):
+    # Reverse proxies such as plain nginx proxy_pass rewrite Host to the upstream name.
+    monkeypatch.setenv("SONGMIRROR_PUBLIC_URL", "https://music.example.test")
+    app = create_app(settings=SettingsStore(dir=tmp_path))
+
+    async def run_all(execute=False):
+        pass
+
+    app.state.sync.run_all = run_all
+    with TestClient(app) as client:
+        assert client.get("/", headers={"host": "music.example.test"}).status_code != 400
+        detail = client.get("/", headers={"host": "songmirror:8080"}).json()["detail"]
+        assert "'songmirror:8080'" in detail and "SONGMIRROR_ALLOWED_HOSTS" in detail
+        monkeypatch.setenv("SONGMIRROR_ALLOWED_HOSTS", "songmirror")
+        assert client.get("/health", headers={"host": "songmirror:8080"}).status_code == 200
+        # The documented remedy keeps browser mutations working through the rewriting proxy.
+        assert client.post("/api/sync/run", headers={
+            "host": "songmirror:8080", "origin": "https://music.example.test"}).status_code == 202
+
+        for malformed in ("music.example.test", "https://[::1"):
+            monkeypatch.setenv("SONGMIRROR_PUBLIC_URL", malformed)
+            response = client.get("/", headers={"host": "music.example.test"})
+            assert response.status_code == 400
+            assert "must be an absolute http(s) URL" in response.json()["detail"]
+
+
 def test_stream_limit_precedes_form_parsing(tmp_path, monkeypatch):
     from songmirror.web import security
 
