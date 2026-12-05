@@ -488,6 +488,14 @@ def provider_worker(args, rec):
                       [seed.track_id(t) for t in seed.playlist_tracks(seed_playlist)] == original)
 
 
+def _wait_listed(target, playlists, timeout=300):
+    """Wait until the library listing, which keeps same-name entries, shows every playlist."""
+    wanted = {str(target.playlist_id(playlist)) for playlist in playlists}
+    deadline = time.time() + timeout
+    while not wanted <= {str(target.playlist_id(p)) for p in list_playlists(target)} and time.time() < deadline:
+        time.sleep(5)
+
+
 def pairing_checks(seed, peer, songs, name, created, writes, scratch, rec):
     """A one-way pairing selects its source playlist by ID through the job's own
     selection, even when a same-name playlist shadows it or it was renamed, and
@@ -499,14 +507,19 @@ def pairing_checks(seed, peer, songs, name, created, writes, scratch, rec):
 
     label = f"{name} pair"
     label_key = label.casefold()
-    first, second = seed.create({"name": label}), seed.create({"name": label})
-    created += [(seed, first), (seed, second)]
-    shadow = None
-    for _attempt in range(5):  # a new playlist can take a moment to list
-        shadow = seed.list_playlists().get(label_key)
-        if shadow is not None:
-            break
-        time.sleep(2)
+    first = seed.create({"name": label})
+    created.append((seed, first))
+    second = seed.create({"name": label})
+    created.append((seed, second))
+    renamed = seed.create({"name": f"{name} pair renamed"})
+    created.append((seed, renamed))
+    mirror = peer.create({"name": f"{name} pair mirror"})
+    created.append((peer, mirror))
+    # A pairing stores IDs from the library listing, which can lag a create by
+    # minutes (Apple Music lists a new playlist after about 200 seconds).
+    _wait_listed(seed, [first, second, renamed])
+    _wait_listed(peer, [mirror])
+    shadow = seed.list_playlists().get(label_key)
     ids = {str(seed.playlist_id(first)), str(seed.playlist_id(second))}
     if not rec.check("pairing: the name directory keeps one of the two same-name playlists",
                      shadow is not None and str(seed.playlist_id(shadow)) in ids, shadow):
@@ -516,17 +529,6 @@ def pairing_checks(seed, peer, songs, name, created, writes, scratch, rec):
     seed.add(paired, [seed.track_id(t) for t in paired_songs])
     if decoy_songs:
         seed.add(shadow, [seed.track_id(t) for t in decoy_songs])
-    renamed = seed.create({"name": f"{name} pair renamed"})
-    created.append((seed, renamed))
-    mirror = peer.create({"name": f"{name} pair mirror"})
-    created.append((peer, mirror))
-    # A pairing stores IDs from the library listing, which can lag a create by
-    # minutes (Apple Music lists a new playlist after about 200 seconds).
-    deadline = time.time() + 300
-    while not any(str(peer.playlist_id(p)) == str(peer.playlist_id(mirror)) for p in list_playlists(peer)):
-        if time.time() > deadline:
-            break
-        time.sleep(5)
 
     store = LinkStore(dir=scratch / "pairing")
     store.upsert(PlaylistLink(name=label, direction="oneway", source=seed.source, members={
@@ -541,8 +543,8 @@ def pairing_checks(seed, peer, songs, name, created, writes, scratch, rec):
         directory = seed.list_playlists()
         wanted = {job_filter.casefold()}
         named = [directory[n] for n in sorted(directory) if n in wanted]
-        selected, _matched = runner._select_one_way_pairings(seed, directory, named, wanted, links, providers)
-        return selected
+        pairings, _matched = runner._resolve_one_way_pairings(seed, directory, wanted, links, providers)
+        return runner._one_way_selection(seed, named, pairings, peer.source)
 
     selected = select(store.list(), label)
     rec.check("pairing: the job selects the paired playlist, not the same-name one",

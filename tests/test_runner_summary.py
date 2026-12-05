@@ -2221,6 +2221,42 @@ def test_one_way_pairing_survives_a_renamed_source_in_a_filtered_job(monkeypatch
     assert target.created == []
 
 
+def test_one_way_pairings_apply_only_to_their_own_destination(monkeypatch, tmp_path):
+    from songmirror.services.playlists import LinkStore, PlaylistLink
+
+    source = _OneWayPairingPeer("tidal", [
+        {"id": "tidal-1", "name": "Road Trip"}, {"id": "tidal-2", "name": "Road Trip"},
+    ])
+    apple = _OneWayPairingPeer("apple", [{"id": "apple-1", "name": "One"}, {"id": "apple-2", "name": "Two"}])
+    deezer = _OneWayPairingPeer("deezer", [{"id": "deezer-1", "name": "Road Trip"}])
+    store = LinkStore(dir=tmp_path)
+    for index in ("1", "2"):
+        store.upsert(PlaylistLink(
+            name=f"Pair {index}", direction="oneway", source="tidal",
+            members={"tidal": f"tidal-{index}", "apple": f"apple-{index}"},
+        ))
+    mirrored = []
+
+    def record(target, source_tracks, source_playlist, target_playlist, *args, **kwargs):
+        mirrored.append((target.source, source_playlist["id"], target_playlist["id"]))
+        return {"clean": True, "target_count": 0}
+
+    monkeypatch.setattr(runner, "_playlist_link_store", lambda opts=None: store)
+    monkeypatch.setattr(runner, "load_dotenv", lambda *args, **kwargs: None)
+    monkeypatch.setattr(runner, "build_one", lambda *args, **kwargs: source)
+    monkeypatch.setattr(runner, "build_targets", lambda *args, **kwargs: [apple, deezer])
+    monkeypatch.setattr(runner, "load_target_cache", lambda target: {})
+    monkeypatch.setattr(runner, "save_cache", lambda path, cache: None)
+    monkeypatch.setattr(runner, "mirror_pair", record)
+    runner.run_pass(_opts(sync_mode="oneway", sync_source="tidal", providers="tidal,apple,deezer",
+                          execute=True, song_cache_file=str(tmp_path / "songs.db")))
+
+    assert sorted(mirrored) == [
+        ("apple", "tidal-1", "apple-1"), ("apple", "tidal-2", "apple-2"), ("deezer", "tidal-1", "deezer-1"),
+    ]
+    assert apple.created == deezer.created == []
+
+
 def test_one_way_job_ignores_pairings_for_destinations_it_does_not_sync(monkeypatch, tmp_path):
     mirrored, target = _run_one_way_pairing(
         monkeypatch, tmp_path,

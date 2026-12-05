@@ -941,13 +941,14 @@ def run_pass(opts, should_continue=None):
         _playlist_name_filter(opts) if sync_playlists else set()
     )
     selected = [src_by_name[n] for n in sorted(src_by_name) if not wanted or n in wanted]
-    links, paired_matches = [], set()
+    links, pairings, paired_matches = [], [], set()
     if opts.sync_mode == "oneway" and not opts.refresh_local:
         links = _load_links(opts) if profiles is not None else _load_links()
         if sync_playlists:
-            selected, paired_matches = _select_one_way_pairings(
-                source, src_by_name, selected, wanted, links, wanted_providers,
+            pairings, paired_matches = _resolve_one_way_pairings(
+                source, src_by_name, wanted, links, wanted_providers,
             )
+    named, selected = selected, _one_way_selection(source, selected, pairings)
 
     mode = paint("EXECUTE", "green", "bold") if opts.execute else paint("DRY RUN", "yellow", "bold")
     log(paint("═══ Omni playlist mirror ═══", "bold", "cyan"))
@@ -1091,7 +1092,8 @@ def run_pass(opts, should_continue=None):
             if binder is not None:
                 binder(songs)
             results[target.tag] = run_target(
-                target, selected, get_source_tracks, songs, opts, links, source, ctrl,
+                target, _one_way_selection(source, named, pairings, target.source),
+                get_source_tracks, songs, opts, links, source, ctrl,
                 link_store=link_store,
             )
         except _SourceAuthError as e:
@@ -1262,16 +1264,15 @@ def _playlist_name_filter(opts):
     return {name.strip().casefold() for name in (opts.playlists or "").split(",") if name.strip()}
 
 
-def _select_one_way_pairings(source, directory, selected, wanted, links, providers):
-    """Add every one-way pairing's source playlist, found by its saved ID.
+def _resolve_one_way_pairings(source, directory, wanted, links, providers):
+    """Find, by saved source ID, every enabled one-way pairing this job selects.
 
     The name directory keeps one playlist per name and the job filter sees
     current names only, so a paired playlist that shares its name or was renamed
-    would be missed. A same-name playlist the pairing does not claim is left out,
-    as in N-way. Returns the selection and the filter names pairings matched.
+    would be missed. Returns [(link, playlist)] and the filter names they matched.
     """
     src_key = source.source
-    paired, matched, full_directories = {}, set(), {}
+    pairings, matched, full_directories = [], set(), {}
     for link in links:
         playlist_id = link.members.get(src_key)
         if not (link.enabled and link.direction == "oneway" and link.source == src_key) or playlist_id is None:
@@ -1288,13 +1289,28 @@ def _select_one_way_pairings(source, directory, selected, wanted, links, provide
         if playlist is None:
             log_warn(f"{link.name}: paired {source.name} playlist was not found", tag=getattr(source, "tag", None))
             continue
-        paired[str(playlist_id)] = playlist
+        pairings.append((link, playlist))
+    return pairings, matched
+
+
+def _one_way_selection(source, selected, pairings, destination=None):
+    """The source playlists for one destination, or for every destination when None.
+
+    A destination's pairings add their source playlists and leave out a
+    same-name playlist they do not claim, as in N-way. A destination without a
+    pairing keeps the name-matched selection, so one name maps to one source.
+    """
+    def name_key(playlist):
+        return (source.playlist_name(playlist) or "").strip().casefold()
+
+    paired = {str(source.playlist_id(playlist)): playlist for link, playlist in pairings
+              if destination is None or destination in link.members}
     if not paired:
-        return selected, matched
-    claimed = {(source.playlist_name(playlist) or "").strip().casefold() for playlist in paired.values()}
-    rest = [playlist for playlist in selected if (source.playlist_name(playlist) or "").strip().casefold() not in claimed]
-    combined = rest + list(paired.values())
-    return sorted(combined, key=lambda playlist: (source.playlist_name(playlist) or "").strip().casefold()), matched
+        return selected
+    claimed = {name_key(playlist) for playlist in paired.values()} if destination is not None else set()
+    rest = [playlist for playlist in selected
+            if str(source.playlist_id(playlist)) not in paired and name_key(playlist) not in claimed]
+    return sorted(rest + list(paired.values()), key=name_key)
 
 
 def _full_library_by_id(peer, full_directories):
