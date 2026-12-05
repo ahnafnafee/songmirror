@@ -1414,5 +1414,12 @@
   "Unread updates": "না-পড়া আপডেট",
   "Account setup": "অ্যাকাউন্ট সেটআপ",
   "New services": "নতুন পরিষেবা",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "অ্যাকাউন্টসে কোনো পরিষেবা খুঁজে বেছে নিলে তার সেটআপ খুলবে। ড্যাশবোর্ডে আপনার যোগ করা অ্যাকাউন্টগুলো দেখা যাবে।"
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "অ্যাকাউন্টসে কোনো পরিষেবা খুঁজে বেছে নিলে তার সেটআপ খুলবে। ড্যাশবোর্ডে আপনার যোগ করা অ্যাকাউন্টগুলো দেখা যাবে।",
+  "About original-song mappings": "মূল গানের ম্যাপিং সম্পর্কে",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "ফ্যান আপলোড, স্লো বা স্পিড-আপ এডিট এবং কভার সংস্করণ এই পরিষেবায় না থাকলে তার বদলে একই শিল্পীর মূল গান যোগ করুন। কেবল হুবহু একই শিরোনাম ও একই শিল্পীই ব্যবহার করা হয়; নিশ্চিত না হলে গানটি অনুপস্থিতই থেকে যায়।",
+  "Match the original song when this exact version is missing": "এই নির্দিষ্ট সংস্করণটি না থাকলে মূল গানের সাথে মিলান",
+  "Matched to the original song because this exact version is not on this service": "এই নির্দিষ্ট সংস্করণটি এই পরিষেবায় না থাকায় মূল গানের সাথে মিলানো হয়েছে",
+  "Missing versions use the original song": "অনুপস্থিত সংস্করণের জন্য মূল গান ব্যবহার করা হয়",
+  "Original song": "মূল গান",
+  "Original.": "মূল।"
 }

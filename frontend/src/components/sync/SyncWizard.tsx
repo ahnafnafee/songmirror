@@ -69,6 +69,7 @@ interface JobFormState {
   mirror_removals: boolean
   max_removals: string
   apply_large_removals: boolean
+  match_originals: boolean
   download: boolean
   sources: SyncSource[]
   destination: SyncDestination | null
@@ -92,6 +93,7 @@ const NEW_JOB_DEFAULTS: JobFormState = {
   mirror_removals: false,
   max_removals: '25',
   apply_large_removals: false,
+  match_originals: false,
   download: false,
   sources: [],
   destination: null,
@@ -118,6 +120,7 @@ function formFromJob(job: SyncJob | null): JobFormState {
     // Keep a sane cap staged so switching mirroring on doesn't start from 0.
     max_removals: job.max_removals > 0 ? String(job.max_removals) : '25',
     apply_large_removals: job.apply_large_removals,
+    match_originals: job.match_originals ?? false,
     download: job.download,
     sources: [...(job.sources ?? [])],
     destination: job.destination ? { ...job.destination } : null,
@@ -764,6 +767,7 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
     max_adds: Number(form.max_adds) || 0,
     max_removals: form.mirror_removals ? Number(form.max_removals) || 0 : 0,
     apply_large_removals: form.mirror_removals && form.apply_large_removals,
+    match_originals: !form.saved_albums && form.mode !== 'nway' && form.match_originals,
     download: !soundCloudSource && form.download,
     sources: form.sources,
     destination: form.destination,
@@ -799,6 +803,7 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
         max_adds: Number(form.max_adds),
         max_removals: form.mirror_removals ? Number(form.max_removals) : 0,
         apply_large_removals: form.mirror_removals && form.apply_large_removals,
+        match_originals: !form.saved_albums && form.mode !== 'nway' && form.match_originals,
         download: form.mode !== 'merge' && !soundCloudSource && form.download,
         sources: form.mode === 'merge' ? form.sources : [],
         destination: form.mode === 'merge' ? form.destination : null,
@@ -1077,7 +1082,7 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
                 onChange={(selected) => setForm((previous) => ({
                   ...previous, saved_albums: selected, sync_playlists: !selected,
                   liked_tracks: false, liked_routes: {}, download: false,
-                  mirror_removals: false, apply_large_removals: false,
+                  mirror_removals: false, apply_large_removals: false, match_originals: false,
                 }))}
               />
               {!albumAccountsValid && (
@@ -1303,6 +1308,14 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
                     onChange={(v) => setField('apply_large_removals', v)}
                     label={t("Apply large removals")}
                     description={t("Off (default): removals beyond the cap are held back for safety. On: they're deleted in capped batches over successive passes until cleared.")}
+                  />
+                )}
+                {!form.saved_albums && form.mode !== 'nway' && (
+                  <Toggle
+                    checked={form.match_originals}
+                    onChange={(v) => setField('match_originals', v)}
+                    label={t("Match the original song when this exact version is missing")}
+                    description={t("For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.")}
                   />
                 )}
               </div>

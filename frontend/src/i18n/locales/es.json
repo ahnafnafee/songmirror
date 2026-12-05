@@ -1446,5 +1446,12 @@
   "Unread updates": "Novedades sin leer",
   "Account setup": "Configuración de cuentas",
   "New services": "Nuevos servicios",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Busca un servicio en Cuentas y selecciónalo para abrir su configuración. El panel muestra las cuentas que has añadido."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Busca un servicio en Cuentas y selecciónalo para abrir su configuración. El panel muestra las cuentas que has añadido.",
+  "About original-song mappings": "Acerca de las asignaciones a la canción original",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "Para subidas de fans, ediciones ralentizadas o aceleradas y covers que este servicio no tiene, añade en su lugar la canción original del mismo artista. Solo se usan títulos exactos y el mismo artista; si hay dudas, la canción sigue faltando.",
+  "Match the original song when this exact version is missing": "Emparejar con la canción original cuando falte esta versión exacta",
+  "Matched to the original song because this exact version is not on this service": "Emparejada con la canción original porque esta versión exacta no está en este servicio",
+  "Missing versions use the original song": "Las versiones faltantes usan la canción original",
+  "Original song": "Canción original",
+  "Original.": "Original."
 }

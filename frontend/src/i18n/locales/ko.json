@@ -1414,5 +1414,12 @@
   "Unread updates": "읽지 않은 업데이트",
   "Account setup": "계정 설정",
   "New services": "새 서비스",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "계정에서 서비스를 검색하고 선택하면 설정이 열립니다. 대시보드에는 추가한 계정이 표시됩니다."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "계정에서 서비스를 검색하고 선택하면 설정이 열립니다. 대시보드에는 추가한 계정이 표시됩니다.",
+  "About original-song mappings": "원곡 매핑 정보",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "이 서비스에 없는 팬 업로드, 슬로우·배속 편집본 및 커버곡의 경우 대신 같은 아티스트의 원곡을 추가합니다. 정확한 제목과 같은 아티스트인 경우에만 사용되며, 확실하지 않으면 누락된 상태로 유지됩니다.",
+  "Match the original song when this exact version is missing": "이 정확한 버전이 없을 때 원곡으로 매칭",
+  "Matched to the original song because this exact version is not on this service": "이 정확한 버전이 이 서비스에 없어 원곡으로 매칭되었습니다",
+  "Missing versions use the original song": "없는 버전은 원곡 사용",
+  "Original song": "원곡",
+  "Original.": "원본."
 }

@@ -1414,5 +1414,12 @@
   "Unread updates": "Pembaruan belum dibaca",
   "Account setup": "Pengaturan akun",
   "New services": "Layanan baru",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Cari layanan di Akun dan pilih untuk membuka pengaturannya. Dasbor menampilkan akun yang telah Anda tambahkan."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Cari layanan di Akun dan pilih untuk membuka pengaturannya. Dasbor menampilkan akun yang telah Anda tambahkan.",
+  "About original-song mappings": "Tentang pemetaan lagu asli",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "Untuk unggahan penggemar, versi yang diperlambat atau dipercepat, dan cover yang tidak tersedia di layanan ini, tambahkan lagu asli dari artis yang sama sebagai gantinya. Hanya judul persis dan artis yang sama yang digunakan; jika ragu, lagu tetap tidak ditemukan.",
+  "Match the original song when this exact version is missing": "Cocokkan dengan lagu asli jika versi persis ini tidak tersedia",
+  "Matched to the original song because this exact version is not on this service": "Dicocokkan dengan lagu asli karena versi persis ini tidak ada di layanan ini",
+  "Missing versions use the original song": "Versi yang tidak tersedia menggunakan lagu asli",
+  "Original song": "Lagu asli",
+  "Original.": "Asli."
 }

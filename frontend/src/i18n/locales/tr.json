@@ -1414,5 +1414,12 @@
   "Unread updates": "Okunmamış güncellemeler",
   "Account setup": "Hesap kurulumu",
   "New services": "Yeni hizmetler",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Hesaplar'da bir hizmet arayın ve kurulumunu açmak için seçin. Gösterge paneli eklediğiniz hesapları gösterir."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Hesaplar'da bir hizmet arayın ve kurulumunu açmak için seçin. Gösterge paneli eklediğiniz hesapları gösterir.",
+  "About original-song mappings": "Orijinal şarkı eşleştirmeleri hakkında",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "Bu serviste bulunmayan hayran yüklemeleri, yavaşlatılmış veya hızlandırılmış düzenlemeler ve cover'lar için bunun yerine aynı sanatçının orijinal şarkısını ekleyin. Yalnızca tam eşleşen başlıklar ve aynı sanatçı kullanılır; emin olunmadığında şarkı eksik olarak kalır.",
+  "Match the original song when this exact version is missing": "Bu tam sürüm eksik olduğunda orijinal şarkıyla eşleştir",
+  "Matched to the original song because this exact version is not on this service": "Bu tam sürüm bu serviste bulunmadığı için orijinal şarkıyla eşleştirildi",
+  "Missing versions use the original song": "Eksik sürümler için orijinal şarkı kullanılır",
+  "Original song": "Orijinal şarkı",
+  "Original.": "Orijinal."
 }

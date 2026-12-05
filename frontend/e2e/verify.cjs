@@ -488,23 +488,28 @@ const LINK_PREVIEW = {
 }
 
 const RESOLVE_CACHE_PROVIDERS = [
-  { id: 'spotify', name: 'Spotify', total: 3, manual: 1, unmatched: 1 },
-  { id: 'deezer', name: 'Deezer', total: 1, manual: 0, unmatched: 0 },
+  { id: 'spotify', name: 'Spotify', total: 4, manual: 1, unmatched: 1, original: 1 },
+  { id: 'deezer', name: 'Deezer', total: 1, manual: 0, unmatched: 0, original: 0 },
 ]
 
 let resolveCacheEntries = [
   {
     key: 'highway song demo|blackfoot', name: 'highway song demo', artist: 'blackfoot',
-    target_id: '', manual: false, url: '',
+    target_id: '', manual: false, original: false, url: '',
   },
   {
     key: 'silver springs live|fleetwood mac', name: 'silver springs live', artist: 'fleetwood mac',
-    target_id: '4cOdK2wGLETKBW3PvgPWqT', manual: true,
+    target_id: '4cOdK2wGLETKBW3PvgPWqT', manual: true, original: false,
     url: 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT',
   },
   {
+    key: 'bad karma slowed reverb|fanchannel', name: 'bad karma slowed reverb', artist: 'fanchannel',
+    target_id: '7origKarmaTrackId00001', manual: false, original: true,
+    url: 'https://open.spotify.com/track/7origKarmaTrackId00001',
+  },
+  {
     key: 'wide open road|the triffids', name: 'wide open road', artist: 'the triffids',
-    target_id: '1DFixLWuPkv3KT3TnV35m3', manual: false,
+    target_id: '1DFixLWuPkv3KT3TnV35m3', manual: false, original: false,
     url: 'https://open.spotify.com/track/1DFixLWuPkv3KT3TnV35m3',
   },
 ]
@@ -782,6 +787,7 @@ async function installMocks(page, opts = {}) {
       const needle = (url.searchParams.get('q') || '').toLowerCase()
       const rows = resolveCacheEntries.filter((row) => {
         if (kind === 'manual' && !row.manual) return false
+        if (kind === 'original' && !row.original) return false
         if (kind === 'unmatched' && row.target_id) return false
         return !needle || row.key.toLowerCase().includes(needle)
       })
@@ -796,6 +802,7 @@ async function installMocks(page, opts = {}) {
         ...resolveCacheEntries.find((row) => row.key === body.key),
         target_id: body.target_id,
         manual: true,
+        original: false,
         url: `https://open.spotify.com/track/${body.target_id}`,
       }
       resolveCacheEntries = resolveCacheEntries.map((row) => (row.key === body.key ? updated : row))
@@ -1502,10 +1509,28 @@ async function main() {
       await checkMappingGuidance(page, results)
 
       const handSet = await page.getByText('set by hand', { exact: true }).count()
+      const origBadge = await page.getByText('Original', { exact: true }).count()
       const noMatch = await page.getByText('no match', { exact: true }).count()
-      const badgesOk = handSet === 1 && noMatch === 1
-      console.log((badgesOk ? 'ok        ' : 'FAIL      ') + ' rows distinguish hand-set from unmatched (hand-set=' + handSet + ', no-match=' + noMatch + ')')
+      const badgesOk = handSet === 1 && origBadge === 1 && noMatch === 1
+      console.log((badgesOk ? 'ok        ' : 'FAIL      ') + ' rows distinguish hand-set, original, and unmatched (hand-set=' + handSet + ', original=' + origBadge + ', no-match=' + noMatch + ')')
       if (!badgesOk) results.push({ label: 'mapping row badges', overflow: true })
+
+      await page.getByRole('radio', { name: 'Original song' }).click()
+      await page.waitForFunction(
+        () => document.body.innerText.includes('bad karma slowed reverb')
+          && !document.body.innerText.includes('silver springs live'),
+        { timeout: 5000 },
+      )
+      console.log('ok         the "Original song" filter narrows to original-song rows')
+
+      // Deleting an original-song mapping rejects it and removes it from the Original song filter.
+      await page.getByRole('listitem').filter({ hasText: 'bad karma slowed reverb' })
+        .getByRole('button', { name: 'Delete', exact: true }).click()
+      await page.waitForFunction(
+        () => !document.body.innerText.includes('bad karma slowed reverb'),
+        { timeout: 5000 },
+      )
+      console.log('ok         deleting an original-song mapping removes it from the list')
 
       await page.getByRole('radio', { name: 'No match' }).click()
       await page.waitForFunction(

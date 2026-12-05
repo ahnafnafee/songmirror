@@ -360,6 +360,9 @@ export interface SyncJob {
   /** When true, removals over max_removals drain in capped batches across passes
    * instead of being held back. Default false (held back for safety). */
   apply_large_removals: boolean
+  /** When true, unmatched uploads/edits/covers fall back to the plain original
+   * song by the same artist on mirrors/destinations. Default false. */
+  match_originals?: boolean
   download: boolean
   /** Ordered constituent sources and one destination for merge mode. Empty/null
    * on legacy one-way, authority-group, and N-way jobs. */
@@ -769,6 +772,8 @@ export interface ResolveCacheProvider {
   /** "Searched, found nothing" entries. Sticky until removed, so a track that
    * missed once never gets searched again. */
   unmatched: number
+  /** Unmatched uploads mapped to the plain original song by the same artist. */
+  original: number
 }
 
 /** One cached `name|artist -> catalog id` mapping. */
@@ -780,6 +785,8 @@ export interface ResolveCacheEntry {
   /** Empty for an unmatched entry. */
   target_id: string
   manual: boolean
+  /** True when matched via opt-in original-song fallback. */
+  original: boolean
   /** Empty when there is no id to link to. */
   url: string
 }
@@ -790,7 +797,7 @@ export interface ResolveCachePage {
   entries: ResolveCacheEntry[]
 }
 
-export type ResolveCacheKind = 'all' | 'manual' | 'unmatched'
+export type ResolveCacheKind = 'all' | 'manual' | 'unmatched' | 'original'
 
 export interface ClearUnmatchedResponse {
   removed: number

@@ -1414,5 +1414,12 @@
   "Unread updates": "Unread updates",
   "Account setup": "Account setup",
   "New services": "New services",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.",
+  "About original-song mappings": "About original-song mappings",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.",
+  "Match the original song when this exact version is missing": "Match the original song when this exact version is missing",
+  "Matched to the original song because this exact version is not on this service": "Matched to the original song because this exact version is not on this service",
+  "Missing versions use the original song": "Missing versions use the original song",
+  "Original song": "Original song",
+  "Original.": "Original."
 }

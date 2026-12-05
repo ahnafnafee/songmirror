@@ -1414,5 +1414,12 @@
   "Unread updates": "Cập nhật chưa đọc",
   "Account setup": "Thiết lập tài khoản",
   "New services": "Dịch vụ mới",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Tìm dịch vụ trong mục Tài khoản rồi chọn để mở phần thiết lập. Bảng điều khiển hiển thị các tài khoản bạn đã thêm."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "Tìm dịch vụ trong mục Tài khoản rồi chọn để mở phần thiết lập. Bảng điều khiển hiển thị các tài khoản bạn đã thêm.",
+  "About original-song mappings": "Giới thiệu về ánh xạ bài hát gốc",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "Đối với các bản do người hâm mộ tải lên, bản chỉnh tốc độ chậm hoặc nhanh và bản cover không có trên dịch vụ này, hãy thêm bài hát gốc của cùng nghệ sĩ để thay thế. Chỉ sử dụng đúng tiêu đề chính xác và cùng nghệ sĩ; khi không chắc chắn, bài hát sẽ vẫn ở trạng thái thiếu.",
+  "Match the original song when this exact version is missing": "Khớp với bài hát gốc khi thiếu phiên bản chính xác này",
+  "Matched to the original song because this exact version is not on this service": "Đã khớp với bài hát gốc vì phiên bản chính xác này không có trên dịch vụ này",
+  "Missing versions use the original song": "Các phiên bản bị thiếu sẽ dùng bài hát gốc",
+  "Original song": "Bài hát gốc",
+  "Original.": "Gốc."
 }

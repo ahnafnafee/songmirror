@@ -1542,5 +1542,12 @@
   "Unread updates": "تحديثات غير مقروءة",
   "Account setup": "إعداد الحسابات",
   "New services": "خدمات جديدة",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "ابحث عن خدمة في الحسابات واخترها لفتح إعدادها. تعرض لوحة المعلومات الحسابات التي أضفتها."
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "ابحث عن خدمة في الحسابات واخترها لفتح إعدادها. تعرض لوحة المعلومات الحسابات التي أضفتها.",
+  "About original-song mappings": "حول تعيينات الأغنية الأصلية",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "للمقاطع التي رفعها المعجبون والنسخ المبطّأة أو المسرّعة والأغاني المعاد أداؤها غير المتوفرة على هذه الخدمة، أضف الأغنية الأصلية للفنان نفسه بدلًا منها. لا تُستخدم إلا العناوين المطابقة تمامًا والفنان نفسه؛ وعند عدم التأكد، تبقى الأغنية مفقودة.",
+  "Match the original song when this exact version is missing": "مطابقة الأغنية الأصلية عند عدم توفر هذه النسخة تحديدًا",
+  "Matched to the original song because this exact version is not on this service": "تمت مطابقتها مع الأغنية الأصلية لأن هذه النسخة تحديدًا غير متوفرة على هذه الخدمة",
+  "Missing versions use the original song": "تستخدم النسخ المفقودة الأغنية الأصلية",
+  "Original song": "الأغنية الأصلية",
+  "Original.": "الأصل."
 }

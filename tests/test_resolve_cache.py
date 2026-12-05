@@ -284,7 +284,7 @@ def test_providers_lists_only_services_with_a_cache_on_disk(tmp_path, monkeypatc
     rows = {row["id"]: row for row in store.providers()}
     assert set(rows) == {"deezer"}    # the other seven have no file
     assert rows["deezer"] == {
-        "id": "deezer", "name": "Deezer", "total": 4, "manual": 1, "unmatched": 2,
+        "id": "deezer", "name": "Deezer", "total": 4, "manual": 1, "unmatched": 2, "original": 0,
     }
 
 
@@ -293,7 +293,7 @@ def test_entries_splits_the_key_and_links_the_resolved_id(tmp_path, monkeypatch)
     row = store.entries("deezer")["entries"][0]
     assert row == {
         "key": "midnight|aurora", "name": "midnight", "artist": "aurora",
-        "target_id": "111", "manual": False,
+        "target_id": "111", "manual": False, "original": False,
         "url": "https://www.deezer.com/track/111",
     }
 
@@ -692,4 +692,134 @@ def test_original_lookup_retries_after_30_days(tmp_path):
 
     assert original_lookup(cache, "missing|artist", day0 + datetime.timedelta(days=29)) == ("fresh-miss", None)
     assert original_lookup(cache, "missing|artist", day0 + datetime.timedelta(days=30)) == ("search", None)
+
+
+def _store_with_originals(tmp_path, monkeypatch):
+    import datetime
+
+    from songmirror.engine.resolve_cache import reject_original, remember_original
+
+    rows = {
+        "midnight|aurora": "111",
+        "sunrise|beacon": "222",
+        "bad karma slowed|fanchannel": None,
+        "missing edit|unknown": None,
+        "rejected edit|artist": None,
+        "plain miss|delta": None,
+    }
+    store, path = _store(tmp_path, monkeypatch, rows, manual=["sunrise|beacon"])
+    cache = load_cache(path)
+    today = datetime.date(2026, 12, 5)
+    remember_original(cache, "bad karma slowed|fanchannel", "777", today)
+    remember_original(cache, "missing edit|unknown", None, today)
+    reject_original(cache, "rejected edit|artist", today)
+    save_cache(path, cache)
+    app = create_app(settings=SettingsStore(dir=tmp_path), resolve_cache=store)
+    return store, TestClient(app), path
+
+
+def test_original_rows_listed_and_filtered(tmp_path, monkeypatch):
+    _store_obj, client, _path = _store_with_originals(tmp_path, monkeypatch)
+    with client:
+        orig_page = client.get("/api/resolve-cache/deezer", params={"kind": "original"}).json()
+        unmatched_page = client.get("/api/resolve-cache/deezer", params={"kind": "unmatched"}).json()
+        all_page = client.get("/api/resolve-cache/deezer", params={"kind": "all"}).json()
+
+    assert orig_page["total"] == 1
+    assert orig_page["entries"] == [
+        {
+            "key": "bad karma slowed|fanchannel",
+            "name": "bad karma slowed",
+            "artist": "fanchannel",
+            "target_id": "777",
+            "manual": False,
+            "original": True,
+            "url": "https://www.deezer.com/track/777",
+        }
+    ]
+    # Original hit is NOT counted as unmatched; misses and rejections stay unmatched
+    assert {row["key"] for row in unmatched_page["entries"]} == {
+        "missing edit|unknown",
+        "rejected edit|artist",
+        "plain miss|delta",
+    }
+    assert all(row["original"] is False for row in unmatched_page["entries"])
+    by_key = {row["key"]: row for row in all_page["entries"]}
+    assert by_key["bad karma slowed|fanchannel"]["original"] is True
+    assert by_key["bad karma slowed|fanchannel"]["target_id"] == "777"
+    assert by_key["midnight|aurora"]["original"] is False
+
+
+def test_delete_original_rejects_it(tmp_path, monkeypatch):
+    import datetime
+
+    from songmirror.engine.resolve_cache import original_lookup
+
+    _store_obj, client, path = _store_with_originals(tmp_path, monkeypatch)
+    with client:
+        res = client.request(
+            "DELETE",
+            "/api/resolve-cache/deezer",
+            json={"key": "bad karma slowed|fanchannel"},
+        )
+        assert res.status_code == 200
+        assert res.json() == {"ok": True}
+        orig_page = client.get("/api/resolve-cache/deezer", params={"kind": "original"}).json()
+
+    assert orig_page["total"] == 0
+    cache = load_cache(path)
+    assert original_lookup(cache, "bad karma slowed|fanchannel", datetime.date(2026, 12, 5)) == ("rejected", None)
+
+
+def test_put_over_original_makes_it_manual(tmp_path, monkeypatch):
+    _store_obj, client, path = _store_with_originals(tmp_path, monkeypatch)
+    with client:
+        res = client.put(
+            "/api/resolve-cache/deezer",
+            json={"key": "bad karma slowed|fanchannel", "target_id": "88888"},
+        )
+        assert res.status_code == 200
+        row = res.json()
+        assert row["target_id"] == "88888"
+        assert row["manual"] is True
+        assert row["original"] is False
+        orig_page = client.get("/api/resolve-cache/deezer", params={"kind": "original"}).json()
+
+    assert orig_page["total"] == 0
+    cache = load_cache(path)
+    assert cache["search"]["bad karma slowed|fanchannel"] == "88888"
+    assert "bad karma slowed|fanchannel" in cache["manual"]
+    assert "bad karma slowed|fanchannel" not in cache["original"]
+
+
+def test_clear_unmatched_drops_original_misses_keeps_rejections(tmp_path, monkeypatch):
+    _store_obj, client, path = _store_with_originals(tmp_path, monkeypatch)
+    with client:
+        res = client.post("/api/resolve-cache/deezer/clear-unmatched")
+        assert res.status_code == 200
+
+    cache = load_cache(path)
+    # Non-rejected original miss was dropped; hit and rejection remain
+    assert "missing edit|unknown" not in cache["original"]
+    assert cache["original"]["bad karma slowed|fanchannel"]["id"] == "777"
+    assert cache["original"]["rejected edit|artist"]["rejected"] is True
+    # Normal unmatched search keys were dropped too
+    assert "plain miss|delta" not in cache["search"]
+
+
+def test_provider_counts_include_originals(tmp_path, monkeypatch):
+    _store_obj, client, _path = _store_with_originals(tmp_path, monkeypatch)
+    with client:
+        providers = client.get("/api/resolve-cache").json()
+
+    assert providers == [
+        {
+            "id": "deezer",
+            "name": "Deezer",
+            "total": 6,
+            "manual": 1,
+            "unmatched": 3,
+            "original": 1,
+        }
+    ]
 

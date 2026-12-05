@@ -80,6 +80,27 @@ export function MappingRow({ provider, entry, onChanged }: MappingRowProps) {
               </button>
             </Tooltip>
           )}
+          {!entry.manual && entry.original && (
+            <Tooltip
+              content={
+                <>
+                  <span className="font-semibold text-text">{t("Original.")}</span>{' '}
+                  {t('Matched to the original song because this exact version is not on this service')}
+                </>
+              }
+            >
+              <button
+                type="button"
+                aria-label={t("About original-song mappings")}
+                className="inline-flex h-11 shrink-0 cursor-help items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-6"
+              >
+                <span className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full bg-accent-soft px-2.5 text-xs font-semibold text-accent">
+                  {t("Original")}
+                  <LuCircleHelp className="size-3" aria-hidden="true" />
+                </span>
+              </button>
+            </Tooltip>
+          )}
           {entry.target_id ? (
             <>
               {/* A fixed box, not max-width: with the column end-aligned and

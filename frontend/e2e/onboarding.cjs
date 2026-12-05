@@ -71,10 +71,10 @@ async function main() {
             playlists: '', interval: '24h', max_adds: 100, max_removals: 0, download: false,
           }])
           if (pathname === '/api/resolve-cache') return send([{
-            id: ACCOUNT.id, provider: 'ytmusic', name: ACCOUNT.name, total: 1, manual: 0, unmatched: 0,
+            id: ACCOUNT.id, provider: 'ytmusic', name: ACCOUNT.name, total: 1, manual: 0, unmatched: 0, original: 0,
           }])
           if (pathname.startsWith('/api/resolve-cache/')) return send({ total: 1, entries: [{
-            key: 'song|artist', name: 'Song', artist: 'Artist', target_id: 'video1', manual: false, url: 'https://music.youtube.com/watch?v=video1',
+            key: 'song|artist', name: 'Song', artist: 'Artist', target_id: 'video1', manual: false, original: false, url: 'https://music.youtube.com/watch?v=video1',
           }] })
           if (pathname === '/api/playlist-backups') return send([{
             account_id: ACCOUNT.id, provider: 'ytmusic', provider_name: 'YouTube Music', account_name: ACCOUNT.name,

@@ -1414,5 +1414,12 @@
   "Unread updates": "未读更新",
   "Account setup": "账户设置",
   "New services": "新增服务",
-  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "在账户页面搜索服务，选中后即可打开设置。仪表板会显示您已添加的账户。"
+  "Search for a service in Accounts and select it to open its setup. The dashboard shows the accounts you've added.": "在账户页面搜索服务，选中后即可打开设置。仪表板会显示您已添加的账户。",
+  "About original-song mappings": "关于原曲映射",
+  "For fan uploads, slowed or sped-up edits and covers that this service doesn't have, add the original song by the same artist instead. Only exact titles and the same artist are used; when unsure, the song stays missing.": "对于此服务没有的粉丝上传、减速或加速版本以及翻唱，改用同一艺人的原曲。仅在标题完全一致且艺人相同时使用；如果不确定，歌曲将保持缺失状态。",
+  "Match the original song when this exact version is missing": "缺少此确切版本时匹配原曲",
+  "Matched to the original song because this exact version is not on this service": "由于此服务上没有此确切版本，已匹配到原曲",
+  "Missing versions use the original song": "缺失版本使用原曲",
+  "Original song": "原曲",
+  "Original.": "原曲。"
 }
