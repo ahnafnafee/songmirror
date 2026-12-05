@@ -101,12 +101,10 @@ class JellyfinTarget(MirrorTarget):
                 continue
             try:
                 playlists.append(self._playlist(item))
-            except api.JellyfinError as exc:
-                # Skip a playlist deleted after the listing. A 404 for one that
-                # still exists means a wrong URL or user, so it still fails.
-                if exc.status_code != 404 or self._get(
-                    "/Items", ids=str(item["Id"]), includeItemTypes="Playlist",
-                ).get("Items"):
+            except api.JellyfinError:
+                # Skip a playlist deleted after the listing. A probe error for
+                # one that still exists (wrong URL or user, server fault) fails.
+                if self._get("/Items", ids=str(item["Id"]), includeItemTypes="Playlist").get("Items"):
                     raise
         return playlists
 

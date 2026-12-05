@@ -395,14 +395,15 @@ def test_permission_probe_errors_stop_instead_of_becoming_read_only(monkeypatch,
     assert server.writes == []
 
 
-def test_a_playlist_deleted_during_browse_is_skipped_but_a_missing_endpoint_still_fails(monkeypatch):
+@pytest.mark.parametrize("status", [400, 404])
+def test_a_playlist_deleted_during_browse_is_skipped_but_a_missing_endpoint_still_fails(monkeypatch, status):
     server = FakeJellyfin([], {"gone": {"Name": "Old", "children": []}, "kept": {"Name": "Mix", "children": []}})
     real = server.handle
 
     def delete_during_probe(method, url, **kwargs):
         if method == "post" and "/Playlists/gone/" in url:
             server.playlists.pop("gone", None)
-            return response(url, status=404)
+            return response(url, status=status)
         return real(method, url, **kwargs)
 
     server.handle = delete_during_probe
