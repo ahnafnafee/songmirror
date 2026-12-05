@@ -1,5 +1,6 @@
 """Read through sibling catalog caches and merge only profile-local edits."""
 
+import datetime
 import json
 import math
 import os
@@ -13,8 +14,73 @@ from .track_references import normalize_track_reference
 
 
 MATCHING_CACHE_VERSION = 5
+ORIGINAL_RETRY_DAYS = 30
 _LOCK = threading.RLock()
 _MISSING = object()
+
+
+def _to_date(today=None):
+    if today is None:
+        return datetime.date.today()
+    if isinstance(today, datetime.datetime):
+        return today.date()
+    if isinstance(today, datetime.date):
+        return today
+    return datetime.date.fromisoformat(str(today))
+
+
+def _iso_date(today=None):
+    return _to_date(today).isoformat()
+
+
+def _parse_date(value):
+    if not value:
+        return None
+    try:
+        return datetime.date.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+def original_lookup(cache, key, today=None):
+    """Return ``(state, target_id)`` for an original-song fallback cache key.
+
+    ``state`` is one of ``"hit"``, ``"rejected"``, ``"fresh-miss"``, or ``"search"``.
+    """
+    entry = (cache.get("original") or {}).get(key)
+    if not isinstance(entry, dict):
+        return "search", None
+    if entry.get("rejected"):
+        return "rejected", None
+    target_id = entry.get("id")
+    if target_id:
+        return "hit", str(target_id)
+    checked = _parse_date(entry.get("checked"))
+    if checked is not None and (_to_date(today) - checked).days < ORIGINAL_RETRY_DAYS:
+        return "fresh-miss", None
+    return "search", None
+
+
+def remember_original(cache, key, target_id, today=None):
+    """Store an original-song hit or miss and mark the cache dirty."""
+    original = cache.setdefault("original", {})
+    original[key] = {
+        "id": str(target_id) if target_id else None,
+        "checked": _iso_date(today),
+        "rejected": False,
+    }
+    cache["dirty"] = True
+
+
+def reject_original(cache, key, today=None):
+    """Permanently reject original-song fallback for ``key`` on this account."""
+    original = cache.setdefault("original", {})
+    original[key] = {
+        "id": None,
+        "checked": _iso_date(today),
+        "rejected": True,
+    }
+    cache["dirty"] = True
 
 
 def _read(path):
@@ -28,19 +94,32 @@ def _read(path):
     manual = set(data.get("manual") or [])
     migrate = bool(data) and data.get("matching_version") != MATCHING_CACHE_VERSION
     search = data.get("search", {})
+    original = data.get("original", {})
     if not isinstance(search, dict) or not isinstance(data.get("isrc", {}), dict):
         raise ValueError("Resolution cache search and ISRC data must be objects")
+    if not isinstance(original, dict):
+        raise ValueError("Resolution cache original data must be an object")
+    if migrate:
+        original = {
+            key: entry
+            for key, entry in original.items()
+            if isinstance(entry, dict) and entry.get("rejected") is True
+        }
     return {
         "isrc": {} if migrate else data.get("isrc", {}),
         "search": {key: value for key, value in search.items() if key in manual} if migrate else search,
         "manual": manual,
         "shared_exclusions": set(data.get("shared_exclusions") or []),
+        "original": original,
         "dirty": migrate,
     }
 
 
 def _snapshot(cache):
-    return deepcopy({key: cache[key] for key in ("isrc", "search", "manual", "shared_exclusions")})
+    return deepcopy(
+        {key: cache.get(key, {} if key == "original" else set())
+         for key in ("isrc", "search", "manual", "shared_exclusions", "original")}
+    )
 
 
 def _catalog_id(provider, value):
@@ -185,7 +264,10 @@ def save_cache(cache_file, cache, *, manual_keys=()):
     path = Path(cache_file)
     path.parent.mkdir(parents=True, exist_ok=True)
     manual_keys = set(manual_keys)
-    baseline = cache.get("_baseline", {"search": {}, "isrc": {}, "manual": set(), "shared_exclusions": set()})
+    baseline = cache.get(
+        "_baseline",
+        {"search": {}, "isrc": {}, "manual": set(), "shared_exclusions": set(), "original": {}},
+    )
     local_baseline = cache.get("_local_baseline", baseline)
     with _writer_lock(path):
         merged = _read(path)
@@ -223,6 +305,33 @@ def save_cache(cache_file, cache, *, manual_keys=()):
         merged["shared_exclusions"] |= after_excluded - before_excluded
         merged["shared_exclusions"] -= before_excluded - after_excluded
 
+        before_original = baseline.get("original", {})
+        local_before_original = local_baseline.get("original", {})
+        after_original = cache.get("original", {})
+        for key in before_original.keys() | after_original.keys():
+            before = before_original.get(key, _MISSING)
+            after = after_original.get(key, _MISSING)
+            if after == before:
+                continue
+            current = merged["original"].get(key, _MISSING)
+            if after is _MISSING:
+                if current == local_before_original.get(key, _MISSING):
+                    merged["original"].pop(key, None)
+            elif current is _MISSING:
+                merged["original"][key] = after
+            else:
+                after_rej = bool(isinstance(after, dict) and after.get("rejected"))
+                curr_rej = bool(isinstance(current, dict) and current.get("rejected"))
+                if after_rej and not curr_rej:
+                    merged["original"][key] = after
+                elif curr_rej and not after_rej:
+                    continue
+                else:
+                    after_checked = str(after.get("checked") or "") if isinstance(after, dict) else ""
+                    curr_checked = str(current.get("checked") or "") if isinstance(current, dict) else ""
+                    if after_checked >= curr_checked:
+                        merged["original"][key] = after
+
         payload = {
             "matching_version": MATCHING_CACHE_VERSION,
             "isrc": merged["isrc"], "search": merged["search"],
@@ -230,6 +339,8 @@ def save_cache(cache_file, cache, *, manual_keys=()):
         }
         if merged["shared_exclusions"]:
             payload["shared_exclusions"] = sorted(merged["shared_exclusions"])
+        if merged["original"]:
+            payload["original"] = merged["original"]
         temporary = None
         try:
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,

@@ -521,3 +521,175 @@ def test_api_rejects_a_bad_id_with_the_providers_own_message(tmp_path, monkeypat
         )
     assert response.status_code == 422
     assert "Deezer" in response.json()["detail"]
+
+
+# -- original-song fallback section ------------------------------------------
+def test_original_section_round_trips(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import (
+        original_lookup,
+        reject_original,
+        remember_original,
+    )
+
+    path = tmp_path / "cache.json"
+    cache = load_cache(path)
+    today = datetime.date(2026, 12, 5)
+    remember_original(cache, "bad karma slowed|axel thesleff", "1001", today)
+    remember_original(cache, "missing edit|unknown", None, today)
+    reject_original(cache, "rejected edit|artist", today)
+    assert cache["dirty"] is True
+    save_cache(path, cache)
+
+    reloaded = load_cache(path)
+    assert reloaded["dirty"] is False
+    assert original_lookup(reloaded, "bad karma slowed|axel thesleff", today) == ("hit", "1001")
+    assert original_lookup(reloaded, "missing edit|unknown", today) == ("fresh-miss", None)
+    assert original_lookup(reloaded, "rejected edit|artist", today) == ("rejected", None)
+    assert original_lookup(reloaded, "unseen|artist", today) == ("search", None)
+
+
+def test_legacy_file_loads_empty_original_section(tmp_path):
+    path = tmp_path / "cache.json"
+    path.write_text(
+        json.dumps(
+            {
+                "matching_version": MATCHING_CACHE_VERSION,
+                "isrc": {},
+                "search": {"song|artist": "123"},
+                "manual": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    cache = load_cache(path)
+    assert cache["original"] == {}
+    assert cache["dirty"] is False
+
+
+def test_original_entries_merge_under_concurrent_save(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import remember_original
+
+    path = tmp_path / "cache.json"
+    save_cache(
+        path,
+        {
+            "isrc": {},
+            "search": {},
+            "manual": set(),
+            "original": {
+                "existing|artist": {"id": "10", "checked": "2026-12-01", "rejected": False},
+            },
+            "dirty": True,
+        },
+    )
+
+    worker_a = load_cache(path)
+    worker_b = load_cache(path)
+
+    remember_original(worker_a, "song a|artist", "11", datetime.date(2026, 12, 5))
+    remember_original(worker_a, "shared|artist", "older", datetime.date(2026, 12, 2))
+    remember_original(worker_b, "song b|artist", "22", datetime.date(2026, 12, 5))
+    remember_original(worker_b, "shared|artist", "newer", datetime.date(2026, 12, 4))
+
+    save_cache(path, worker_b)
+    save_cache(path, worker_a)
+
+    merged = load_cache(path)["original"]
+    assert merged["existing|artist"]["id"] == "10"
+    assert merged["song a|artist"]["id"] == "11"
+    assert merged["song b|artist"]["id"] == "22"
+    assert merged["shared|artist"] == {"id": "newer", "checked": "2026-12-04", "rejected": False}
+
+
+def test_rejection_wins_merge(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import reject_original, remember_original
+
+    path = tmp_path / "cache.json"
+    # Case 1: disk already has rejection; stale worker saves a newer non-rejected hit.
+    writer1 = load_cache(path)
+    writer2 = load_cache(path)
+    reject_original(writer1, "track|artist", datetime.date(2026, 12, 1))
+    save_cache(path, writer1)
+
+    remember_original(writer2, "track|artist", "999", datetime.date(2026, 12, 5))
+    save_cache(path, writer2)
+    assert load_cache(path)["original"]["track|artist"]["rejected"] is True
+
+    # Case 2: disk has a newer hit; concurrent worker saves a rejection.
+    writer3 = load_cache(path)
+    writer4 = load_cache(path)
+    remember_original(writer3, "track2|artist", "888", datetime.date(2026, 12, 6))
+    save_cache(path, writer3)
+
+    reject_original(writer4, "track2|artist", datetime.date(2026, 12, 5))
+    save_cache(path, writer4)
+    assert load_cache(path)["original"]["track2|artist"]["rejected"] is True
+
+
+def test_version_bump_drops_originals_keeps_rejections(tmp_path):
+    path = tmp_path / "cache.json"
+    path.write_text(
+        json.dumps(
+            {
+                "matching_version": MATCHING_CACHE_VERSION - 1,
+                "isrc": {},
+                "search": {},
+                "manual": [],
+                "original": {
+                    "hit|artist": {"id": "111", "checked": "2026-12-01", "rejected": False},
+                    "miss|artist": {"id": None, "checked": "2026-12-01", "rejected": False},
+                    "rej|artist": {"id": None, "checked": "2026-12-01", "rejected": True},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    cache = load_cache(path)
+    assert cache["dirty"] is True
+    assert cache["original"] == {
+        "rej|artist": {"id": None, "checked": "2026-12-01", "rejected": True},
+    }
+
+
+def test_originals_are_not_inherited_from_siblings(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import original_lookup, remember_original
+
+    donor = tmp_path / "donor.json"
+    donor_cache = load_cache(donor)
+    donor_cache["search"]["normal|artist"] = "111"
+    remember_original(donor_cache, "slowed|artist", "222", datetime.date(2026, 12, 5))
+    donor_cache["dirty"] = True
+    save_cache(donor, donor_cache)
+
+    target = tmp_path / "target.json"
+    loaded = load_cache(target, fallbacks=(donor,), provider="deezer")
+    assert loaded["search"].get("normal|artist") == "111"
+    assert loaded["original"] == {}
+    assert original_lookup(loaded, "slowed|artist", datetime.date(2026, 12, 5)) == ("search", None)
+
+
+def test_original_lookup_retries_after_30_days(tmp_path):
+    import datetime
+
+    from songmirror.engine.resolve_cache import (
+        ORIGINAL_RETRY_DAYS,
+        original_lookup,
+        remember_original,
+    )
+
+    assert ORIGINAL_RETRY_DAYS == 30
+    cache = load_cache(tmp_path / "cache.json")
+    day0 = datetime.date(2026, 11, 1)
+    remember_original(cache, "missing|artist", None, day0)
+
+    assert original_lookup(cache, "missing|artist", day0 + datetime.timedelta(days=29)) == ("fresh-miss", None)
+    assert original_lookup(cache, "missing|artist", day0 + datetime.timedelta(days=30)) == ("search", None)
+
