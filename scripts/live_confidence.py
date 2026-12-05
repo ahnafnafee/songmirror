@@ -12,6 +12,7 @@ connected provider the real engine then runs:
   one-way   seed clone -> provider mirror: bootstrap, steady state, a deletion
             the source still offers, a simulated delisting, saved-answer reuse
   catalog   the provider's own catalog check against every song it holds
+  pairing   a one-way pairing picks its source by ID past a same-name playlist
   n-way     provider <-> seed provider: a deletion on each side, final stability
   merge     two providers as merge sources into a seed-provider destination
 
@@ -425,6 +426,11 @@ def provider_worker(args, rec):
                if _catalog_offers(peer, _normalize(t, seed.source), own) is not True]
         rec.check("catalog: it offers them when asked with the seed provider's metadata", not bad, bad)
 
+        try:
+            pairing_checks(seed, peer, songs, name, created, writes, scratch, rec)
+        except Exception as exc:
+            rec.check("pairing: the stage finished without an exception", False, repr(exc))
+
         nway_pl = seed.create({"name": name})
         created.append((seed, nway_pl))
         record_writes(seed, seed_writes)
@@ -480,6 +486,88 @@ def provider_worker(args, rec):
         if seed_playlist is not None:
             rec.check("the seed playlist is unchanged",
                       [seed.track_id(t) for t in seed.playlist_tracks(seed_playlist)] == original)
+
+
+def pairing_checks(seed, peer, songs, name, created, writes, scratch, rec):
+    """A one-way pairing selects its source playlist by ID through the job's own
+    selection, even when a same-name playlist shadows it or it was renamed, and
+    the engine writes only to the paired mirror."""
+    from songmirror.engine import archive, runner
+    from songmirror.engine.config import parse_args
+    from songmirror.engine.matching import catalog_name as key
+    from songmirror.services.playlists import LinkStore, PlaylistLink
+
+    label = f"{name} pair"
+    label_key = label.casefold()
+    first, second = seed.create({"name": label}), seed.create({"name": label})
+    created += [(seed, first), (seed, second)]
+    shadow = None
+    for _attempt in range(5):  # a new playlist can take a moment to list
+        shadow = seed.list_playlists().get(label_key)
+        if shadow is not None:
+            break
+        time.sleep(2)
+    ids = {str(seed.playlist_id(first)), str(seed.playlist_id(second))}
+    if not rec.check("pairing: the name directory keeps one of the two same-name playlists",
+                     shadow is not None and str(seed.playlist_id(shadow)) in ids, shadow):
+        return
+    paired = second if str(seed.playlist_id(shadow)) == str(seed.playlist_id(first)) else first
+    paired_songs, decoy_songs = songs[:4], songs[4:6]
+    seed.add(paired, [seed.track_id(t) for t in paired_songs])
+    if decoy_songs:
+        seed.add(shadow, [seed.track_id(t) for t in decoy_songs])
+    renamed = seed.create({"name": f"{name} pair renamed"})
+    created.append((seed, renamed))
+    mirror = peer.create({"name": f"{name} pair mirror"})
+    created.append((peer, mirror))
+
+    store = LinkStore(dir=scratch / "pairing")
+    store.upsert(PlaylistLink(name=label, direction="oneway", source=seed.source, members={
+        seed.source: str(seed.playlist_id(paired)), peer.source: str(peer.playlist_id(mirror)),
+    }))
+    opts = parse_args([])
+    opts.execute, opts.max_removals, opts.max_adds = True, 25, 200
+    opts.apply_large_removals, opts.liked_tracks, opts.playlists = False, False, label
+    providers = {seed.source, peer.source}
+
+    def select(links, job_filter):
+        directory = seed.list_playlists()
+        wanted = {job_filter.casefold()}
+        named = [directory[n] for n in sorted(directory) if n in wanted]
+        selected, _matched = runner._select_one_way_pairings(seed, directory, named, wanted, links, providers)
+        return selected
+
+    selected = select(store.list(), label)
+    rec.check("pairing: the job selects the paired playlist, not the same-name one",
+              [str(seed.playlist_id(p)) for p in selected] == [str(seed.playlist_id(paired))],
+              [seed.playlist_name(p) for p in selected])
+    conn = archive.connect(str(scratch / f"{peer.source}-pairing.db"))
+
+    def run():
+        before = len(writes)
+        stats = runner.run_target(peer, selected, lambda playlist: source_tracks(seed, playlist), conn, opts,
+                                  links=store.list(), source=seed, link_store=store)
+        return stats, {key(t.get("name") or "") for t in peer.playlist_tracks(mirror)}, writes[before:]
+
+    stats, mirrored, _ = run()
+    expected = {key(t["name"]) for t in paired_songs}
+    decoy = {key(t["name"]) for t in decoy_songs} - expected
+    rec.check("pairing: the paired mirror gets the paired songs and none of the same-name playlist's",
+              not stats["failed"] and not stats["created"] and mirrored & expected and not mirrored & decoy,
+              {"mirrored": sorted(mirrored), "failures": stats["failures"], "created": stats["created"]})
+    rec.check("pairing: no playlist is created under the pairing name",
+              not any(key(peer.playlist_name(p) or "") == key(label) for p in list_playlists(peer)))
+    _, again, new = run()
+    rec.check("pairing: a steady-state pass writes nothing", not new and again == mirrored, new)
+
+    renamed_store = LinkStore(dir=scratch / "pairing-renamed")
+    renamed_store.upsert(PlaylistLink(name=f"{name} pair before rename", direction="oneway", source=seed.source,
+                                      members={seed.source: str(seed.playlist_id(renamed)),
+                                               peer.source: str(peer.playlist_id(mirror))}))
+    selected = select(renamed_store.list(), f"{name} pair before rename")
+    rec.check("pairing: a filter on the pairing name still selects the renamed source playlist",
+              [str(seed.playlist_id(p)) for p in selected] == [str(seed.playlist_id(renamed))],
+              [seed.playlist_name(p) for p in selected])
 
 
 def _remove_quietly(target, playlist, song, log):
@@ -625,7 +713,7 @@ def sweep_worker(args, rec):
 # --------------------------------------------------------------------------- #
 
 def _get(url):
-    with urllib.request.urlopen(url, timeout=5) as response:
+    with urllib.request.urlopen(url, timeout=60) as response:
         return json.load(response)
 
 

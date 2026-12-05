@@ -2121,6 +2121,118 @@ def test_nway_pairs_exact_ids_even_when_order_account_has_no_selected_playlist(
     assert right.added == ["B"]
 
 
+class _OneWayPairingPeer:
+    cache_file = None
+
+    def __init__(self, source, playlists):
+        self.source = self.tag = source
+        self.name = source.title()
+        self.playlists = playlists
+        self.created = []
+
+    def browse_playlists(self):
+        return list(self.playlists)
+
+    def list_playlists(self):
+        directory = {}
+        for playlist in self.playlists:
+            directory.setdefault(playlist["name"].strip().casefold(), playlist)
+        return directory
+
+    def playlist_id(self, playlist):
+        return playlist["id"]
+
+    def playlist_name(self, playlist):
+        return playlist["name"]
+
+    def playlist_description(self, playlist):
+        return ""
+
+    def playlist_tracks(self, playlist):
+        return []
+
+    def track_id(self, track):
+        return track["id"]
+
+    def playlist_count(self, playlist):
+        return None
+
+    def is_editable(self, playlist):
+        return True
+
+    def create(self, playlist):
+        made = {"id": f"{self.source}-created-{len(self.created)}", "name": playlist["name"]}
+        self.created.append(made)
+        self.playlists.append(made)
+        return made
+
+
+def _run_one_way_pairing(monkeypatch, tmp_path, source_playlists, target_playlists, *,
+                         playlists="", providers="tidal,apple"):
+    from songmirror.services.playlists import LinkStore, PlaylistLink
+
+    source = _OneWayPairingPeer("tidal", source_playlists)
+    target = _OneWayPairingPeer("apple", target_playlists)
+    store = LinkStore(dir=tmp_path)
+    store.upsert(PlaylistLink(
+        name="Road Trip", direction="oneway", source="tidal",
+        members={"tidal": "tidal-paired", "apple": "apple-paired"},
+    ))
+    mirrored = []
+
+    def record(target, source_tracks, source_playlist, target_playlist, *args, **kwargs):
+        mirrored.append((source_playlist["id"], target_playlist["id"]))
+        return {"clean": True, "target_count": 0}
+
+    monkeypatch.setattr(runner, "_playlist_link_store", lambda opts=None: store)
+    monkeypatch.setattr(runner, "load_dotenv", lambda *args, **kwargs: None)
+    monkeypatch.setattr(runner, "build_one", lambda *args, **kwargs: source)
+    monkeypatch.setattr(runner, "build_targets", lambda *args, **kwargs: [target])
+    monkeypatch.setattr(runner, "load_target_cache", lambda target: {})
+    monkeypatch.setattr(runner, "save_cache", lambda path, cache: None)
+    monkeypatch.setattr(runner, "mirror_pair", record)
+    opts = _opts(sync_mode="oneway", sync_source="tidal", providers=providers, playlists=playlists,
+                 execute=True, song_cache_file=str(tmp_path / "songs.db"))
+    runner.run_pass(opts)
+    return mirrored, target
+
+
+def test_one_way_pairing_selects_its_source_playlist_over_a_same_name_playlist(monkeypatch, tmp_path):
+    mirrored, target = _run_one_way_pairing(
+        monkeypatch, tmp_path,
+        [{"id": "tidal-decoy", "name": "Road Trip"}, {"id": "tidal-paired", "name": "Road Trip"}],
+        [{"id": "apple-paired", "name": "Roadtrip (Apple)"}],
+    )
+
+    assert mirrored == [("tidal-paired", "apple-paired")]
+    assert target.created == []
+
+
+@pytest.mark.parametrize("job_filter", ["Road Trip", "Roadtrip 2"], ids=["pairing-name", "current-name"])
+def test_one_way_pairing_survives_a_renamed_source_in_a_filtered_job(monkeypatch, tmp_path, job_filter):
+    mirrored, target = _run_one_way_pairing(
+        monkeypatch, tmp_path,
+        [{"id": "tidal-paired", "name": "Roadtrip 2"}, {"id": "tidal-other", "name": "Drive"}],
+        [{"id": "apple-paired", "name": "Road Trip"}],
+        playlists=job_filter,
+    )
+
+    assert mirrored == [("tidal-paired", "apple-paired")]
+    assert target.created == []
+
+
+def test_one_way_job_ignores_pairings_for_destinations_it_does_not_sync(monkeypatch, tmp_path):
+    mirrored, target = _run_one_way_pairing(
+        monkeypatch, tmp_path,
+        [{"id": "tidal-paired", "name": "Roadtrip 2"}],
+        [{"id": "apple-paired", "name": "Road Trip"}],
+        playlists="Road Trip", providers="tidal,deezer",
+    )
+
+    assert mirrored == []
+    assert target.created == []
+
+
 def test_nway_uses_a_playlist_capable_order_account_for_mixed_jobs():
     opts = _opts(sync_mode="nway", sync_source="lastfm", providers="lastfm,tidal", liked_tracks=True)
     assert runner.nway_order_candidates(opts) == ("tidal",)
