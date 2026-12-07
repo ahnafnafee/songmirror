@@ -11,6 +11,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -382,6 +383,8 @@ def test_shared_recovers_a_reserved_audio_file_only_if_its_contents_match(
 ):
     base, shared = mirror
     pl = playlist("Interrupted", [track("a", "Song")])
+    clock = [50_000.0]
+    monkeypatch.setattr(shared_downloads, "time_now", lambda: clock[0])
     publish = shared_downloads._publish_new
 
     def interrupted(source_path, destination):
@@ -397,6 +400,8 @@ def test_shared_recovers_a_reserved_audio_file_only_if_its_contents_match(
         patch.setattr(shared_downloads, "_publish_new", interrupted)
         downloads.run(source(), [pl], base)
 
+    if not same_audio:
+        clock[0] += 300
     downloads.run(source(), [pl], base)
     m3u = shared / "Interrupted.m3u8"
     assert titles(m3u) == ["Song"]
@@ -408,6 +413,8 @@ def test_shared_recovers_a_reserved_audio_file_only_if_its_contents_match(
 def test_failed_stage_copy_does_not_leave_an_unverified_reservation(mirror, acquisitions, monkeypatch):
     base, shared = mirror
     pl = playlist("First", [track("id", "Song")])
+    clock = [50_000.0]
+    monkeypatch.setattr(shared_downloads, "time_now", lambda: clock[0])
 
     def failed_copy(*args):
         raise OSError("staging write interrupted")
@@ -417,8 +424,35 @@ def test_failed_stage_copy_does_not_leave_an_unverified_reservation(mirror, acqu
         downloads.run(source(), [pl, playlist("Second", [])], base)
     state = json.loads((shared / downloads.SHARED_STATE).read_text(encoding="utf-8"))
     assert not state["tracks"] and not state["files"]
+    clock[0] += 300
     downloads.run(source(), [pl], base)
     assert titles(shared / "First.m3u8") == ["Song"]
+
+
+def test_placement_failure_persists_backoff_without_redownloading(mirror, acquisitions, monkeypatch):
+    base, shared = mirror
+    clock = [50_000.0]
+    monkeypatch.setattr(shared_downloads, "time_now", lambda: clock[0])
+    pl = playlist("Retry", [track("a", "Song")])
+    publish = shared_downloads._publish_new
+
+    def disk_full(staged, destination):
+        if destination.suffix == ".flac":
+            raise OSError(errno.ENOSPC, "No space left on device")
+        publish(staged, destination)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(shared_downloads, "_publish_new", disk_full)
+        downloads.run(source(), [pl], base)
+    assert entries(shared / "Retry.m3u8") == []
+    downloads.run(source(), [pl], base)
+    clock[0] += 299
+    downloads.run(source(), [pl], base)
+    assert acquisitions == ["Song"]
+    clock[0] += 1
+    downloads.run(source(), [pl], base)
+    assert titles(shared / "Retry.m3u8") == ["Song"]
+    assert acquisitions == ["Song", "Song"]
 
 
 def test_failed_download_isolated_from_additions_and_removals(mirror, acquisitions, monkeypatch):
@@ -491,32 +525,110 @@ def test_unresolved_tracks_back_off_and_eventually_retry(mirror, monkeypatch, st
     assert len(calls) == 11
 
 
-def test_new_local_audio_is_available_between_runs_during_backoff(mirror, tmp_path, monkeypatch):
+def test_local_index_stays_idle_until_retry_and_discovers_new_audio(mirror, tmp_path, monkeypatch):
     base, shared = mirror
     local = tmp_path / "local"
     local.mkdir()
     monkeypatch.setenv("LOCAL_LIBRARY_DIR", str(local))
+    clock = [50_000.0]
+    monkeypatch.setattr(shared_downloads, "time_now", lambda: clock[0])
     calls = []
+    scans = []
+    index = local_library.index
+
+    def scan(*args, **kwargs):
+        scans.append(1)
+        return index(*args, **kwargs)
 
     def missing(*args):
         calls.append(args[0])
         return 0, 0, 0
 
     monkeypatch.setattr(downloads, "_stream_spotdl", missing)
+    monkeypatch.setattr(local_library, "index", scan)
     pl = playlist("Fresh", [track("id", "Song")])
     downloads.run(source(), [pl], base)
     original = audio(local / "one.flac", "Song")
     original.chmod(0o600)
+    clock[0] += 299
+    downloads.run(source(), [pl], base)
+    assert not entries(shared / "Fresh.m3u8")
+    assert len(scans) == 1
+    clock[0] += 1
     mask = os.umask(0o022)
     try:
         downloads.run(source(), [pl], base)
     finally:
         os.umask(mask)
     path, = entries(shared / "Fresh.m3u8")
-    assert path.read_bytes() == original.read_bytes() and len(calls) == 1
+    assert path.read_bytes() == original.read_bytes() and len(calls) == 1 and len(scans) == 2
     if os.name != "nt":
         assert stat.S_IMODE(path.stat().st_mode) == 0o644
         assert stat.S_IMODE(original.stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize("change", ["none", "replace", "link"])
+def test_restart_cleans_only_identified_staging_files(mirror, acquisitions, tmp_path, change):
+    base, shared = mirror
+    cli = """
+import os
+import sys
+
+from test_shared_downloads import audio, downloads, playlist, shared_downloads, source, track
+
+def download(command, folder, timeout):
+    audio(folder / "song.flac", "Song")
+    return 1, 0, 0
+
+publish = shared_downloads._publish_new
+def crash(staged, destination):
+    if destination.suffix == ".flac":
+        os._exit(9)
+    publish(staged, destination)
+
+downloads._spotdl_cmd = lambda: ["spotdl"]
+downloads.ffmpeg_available = lambda: True
+downloads._stream_spotdl = download
+shared_downloads._publish_new = crash
+downloads.run(source(), [playlist("Crash", [track("a", "Song")])], sys.argv[1])
+"""
+    result = subprocess.run([sys.executable, "-c", cli, str(base)], check=False, timeout=15,
+                            env={**os.environ, "PYTHONPATH": os.pathsep.join(
+                                (str(Path.cwd()), str(Path(__file__).resolve().parent)))})
+    assert result.returncode == 9
+    staged, = (shared / "Audio").glob("*/*/.songmirror-write-*")
+    assert staged.stat().st_size > 0
+    unrelated = shared / (".songmirror-write-" + "a" * 24)
+    unrelated.write_text("unrelated", encoding="utf-8")
+    legacy_work = shared / ".work" / "unrelated"
+    legacy_work.parent.mkdir()
+    legacy_work.write_text("keep this too", encoding="utf-8")
+    if change == "replace":
+        replacement = tmp_path / "replacement"
+        replacement.write_text("external replacement", encoding="utf-8")
+        replacement.replace(staged)
+    elif change == "link":
+        album = staged.parent
+        outside = tmp_path / "external-album"
+        album.rename(outside)
+        album.symlink_to(outside, target_is_directory=True)
+
+    if change == "none":
+        with file_lock(shared / downloads.SHARED_STATE):
+            downloads.run(source(), [playlist("Empty", [])], base, should_continue=lambda: "stop")
+        assert staged.exists()
+    downloads.run(source(), [playlist("Empty", [])], base)
+    assert unrelated.read_text(encoding="utf-8") == "unrelated"
+    assert legacy_work.read_text(encoding="utf-8") == "keep this too"
+    assert not list(shared.glob(".songmirror-work-*"))
+    if change == "none":
+        assert not staged.exists()
+        downloads.run(source(), [playlist("Crash", [track("a", "Song")])], base)
+        assert titles(shared / "Crash.m3u8") == ["Song"]
+    elif change == "replace":
+        assert staged.read_text(encoding="utf-8") == "external replacement"
+    else:
+        assert (outside / staged.name).is_file()
 
 
 @pytest.mark.parametrize("mode", [errno.EPERM, errno.EOPNOTSUPP])

@@ -10,7 +10,7 @@ import shutil
 import stat
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path, PurePosixPath
 from secrets import token_hex
 from time import monotonic, time as time_now
@@ -24,6 +24,8 @@ from .resolve_cache import file_lock
 
 RETRY_FIRST_S = 300
 RETRY_MAX_S = 6 * 3600
+STAGE_NAME = re.compile(r"\.songmirror-(write|work)-[0-9a-f]{24}")
+STAGE_OWNER = "songmirror-shared-stage-v1"
 
 
 def _path(root, relative, *, directory=False):
@@ -72,20 +74,103 @@ def _publish_new(staged, path):
     raise OSError(errno.EOPNOTSUPP, "Shared storage needs hard links or exclusive rename", str(path))
 
 
+def _open_no_links(name, flags, *, dir_fd=None):
+    return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0), dir_fd=dir_fd)
+
+
 @contextmanager
-def _staged_file(path, mode, **kwargs):
+def _stage_parent(root, path):
+    if os.unlink not in os.supports_dir_fd or not hasattr(os, "O_NOFOLLOW"):
+        yield path, None
+        return
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(root, flags)
+    try:
+        for part in path.parent.relative_to(root).parts:
+            child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        yield path.name, fd
+    finally:
+        os.close(fd)
+
+
+def _discard_stage(root, marker):
+    match = STAGE_NAME.fullmatch(marker.name.removesuffix(".owner"))
+    if not marker.name.endswith(".owner") or not match:
+        return
+    try:
+        with _stage_parent(root, _path(root, marker.name)) as (name, fd):
+            with open(name, encoding="utf-8", opener=lambda n, f: _open_no_links(n, f, dir_fd=fd)) as stream:
+                marker_attrs = os.fstat(stream.fileno())
+                if not stat.S_ISREG(marker_attrs.st_mode):
+                    return
+                tag, relative, device, inode = json.loads(stream.read(4096))
+        if tag != STAGE_OWNER or type(device) is not int or type(inode) is not int or inode < 0:
+            return
+        parts = PurePosixPath(relative).parts
+        directory = match[1] == "work"
+        if (not parts or parts[-1] != match[0]
+                or len(parts) != 1 and (directory or len(parts) != 4 or parts[0] != "Audio")):
+            return
+        path = _path(root, relative, directory=directory)
+        with _stage_parent(root, path) as (name, fd):
+            try:
+                attrs = os.lstat(name, dir_fd=fd)
+            except FileNotFoundError:
+                pass  # exclusive rename may have consumed the stage
+            else:
+                expected = stat.S_ISDIR if directory else stat.S_ISREG
+                if not inode or not expected(attrs.st_mode) or (attrs.st_dev, attrs.st_ino) != (device, inode):
+                    return
+                if directory:
+                    shutil.rmtree(name, dir_fd=fd)
+                else:
+                    os.unlink(name, dir_fd=fd)
+        with _stage_parent(root, marker) as (name, fd):
+            attrs = os.lstat(name, dir_fd=fd)
+            if attrs.st_ino and os.path.samestat(attrs, marker_attrs):
+                os.unlink(name, dir_fd=fd)
+    except (OSError, ValueError, TypeError):
+        # A changed path or an unreadable marker is insufficient ownership evidence.
+        return
+
+
+@contextmanager
+def _owned_stage(root, stage, attrs):
+    marker = root / (stage.name + ".owner")
+    with marker.open("x", encoding="utf-8") as stream:
+        json.dump([STAGE_OWNER, stage.relative_to(root).as_posix(), attrs.st_dev, attrs.st_ino], stream)
+        stream.flush()
+        os.fsync(stream.fileno())
+    try:
+        yield
+    finally:
+        _discard_stage(root, marker)
+
+
+@contextmanager
+def _work_directory(root):
+    work = root / f".songmirror-work-{token_hex(12)}"
+    work.mkdir(mode=0o700)
+    with _owned_stage(root, work, work.lstat()):
+        yield work
+
+
+@contextmanager
+def _staged_file(path, mode, *, root, **kwargs):
     temp = path.parent / f".songmirror-write-{token_hex(12)}"
     # Inherit the destination's group and ACL, with ordinary read permissions subject to umask.
-    stream = open(temp, mode, opener=lambda name, flags: os.open(name, flags, 0o644), **kwargs)
-    try:
-        yield temp, stream
-    finally:
-        stream.close()
-        temp.unlink(missing_ok=True)
+    with open(temp, mode, opener=lambda name, flags: os.open(name, flags, 0o644), **kwargs) as stream:
+        with _owned_stage(root, temp, os.fstat(stream.fileno())):
+            try:
+                yield temp, stream
+            finally:
+                stream.close()
 
 
-def _atomic_text(path, text, previous):
-    with _staged_file(path, "x", encoding="utf-8", newline="\n") as (temp, stream):
+def _atomic_text(root, path, text, previous):
+    with _staged_file(path, "x", root=root, encoding="utf-8", newline="\n") as (temp, stream):
         with stream:
             stream.write(text)
             stream.flush()
@@ -105,7 +190,7 @@ def _setup_metadata(path):
         return path.is_dir()
     return path.is_file() and (
         path.name in {".DS_Store", "Thumbs.db", "desktop.ini"}
-        or re.fullmatch(r"\.songmirror-write-[0-9a-f]{24}", path.name) is not None
+        or re.fullmatch(r"\.songmirror-write-[0-9a-f]{24}(?:\.owner)?", path.name) is not None
     )
 
 
@@ -171,7 +256,7 @@ class SharedLibrary:
 
     def save(self):
         content = json.dumps(self.state, ensure_ascii=False)
-        _atomic_text(_path(self.root, self.state_path.name), content, self.previous_state)
+        _atomic_text(self.root, _path(self.root, self.state_path.name), content, self.previous_state)
         self.previous_state = content
         self.dirty = False
 
@@ -283,10 +368,8 @@ class SharedLibrary:
         destination = _audio_path(self.root, relative)
         destination.parent.mkdir(parents=True, exist_ok=True)
 
-        def open_audio(name, flags):
-            return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
-
-        with open(audio, "rb", opener=open_audio) as original, _staged_file(destination, "xb") as (temp, stream):
+        with (open(audio, "rb", opener=_open_no_links) as original,
+              _staged_file(destination, "xb", root=self.root) as (temp, stream)):
             original_stat = os.fstat(original.fileno())
             if not stat.S_ISREG(original_stat.st_mode):
                 raise ValueError("Shared audio must be a regular file")
@@ -383,22 +466,22 @@ def _mirror_playlist(library, source, playlist, work, *, refresh, should_continu
             library.remember(identity, recording, relative)
             if unavailable:
                 recording = library.state["files"][relative]
-        elif deadline is not None and not unavailable and monotonic() < deadline:
-            attempted = False
-            acquired = None
+        elif (deadline is not None and not unavailable and library.retry_due(identity) and monotonic() < deadline):
+            failed = False
             try:
                 acquired = library.local_audio(recording)
                 if acquired:
                     relative = library.place(identity, recording, *acquired, track)
-                elif library.retry_due(identity) and (timeout := deadline - monotonic()) > 0:
-                    attempted = True
+                elif (timeout := deadline - monotonic()) > 0:
                     with tempfile.TemporaryDirectory(dir=work) as directory:
                         acquired = _acquire(source, track, recording, Path(directory), timeout)
                         if acquired:
                             relative = library.place(identity, recording, *acquired, track)
+                    failed = relative is None
             except Exception as exc:
                 log_warn(f"'{name}', track {track['id']}: {exc!r}", tag="local")
-            if attempted and not acquired:
+                failed = True
+            if failed:
                 library.back_off(identity)
         resolved.append(({**track, **recording}, relative))
 
@@ -413,7 +496,7 @@ def _mirror_playlist(library, source, playlist, work, *, refresh, should_continu
     content = "\n".join(lines) + "\n"
     if previous == content:
         return
-    _atomic_text(path, content, previous)
+    _atomic_text(library.root, path, content, previous)
     log_summary(f"{name}: {sum(rel is not None for _, rel in resolved)} shared tracks", tag="local")
 
 
@@ -431,22 +514,18 @@ def run(source, playlists, download_dir, *, refresh=False, should_continue=None)
             return
         value = os.getenv("LOCAL_LIBRARY_DIR", "").strip()
         library = SharedLibrary(root, Path(value).resolve() if value else None)
-        work = _path(root, ".work", directory=True)
-        if not refresh:
-            if work.exists():
-                shutil.rmtree(work)
-            work.mkdir(mode=0o700)
-        try:
-            for playlist in playlists:
-                if should_continue and should_continue() != "run":
-                    break
-                try:
-                    _mirror_playlist(library, source, playlist, work,
-                                     refresh=refresh, should_continue=should_continue)
-                except Exception as exc:
-                    log_warn(f"'{playlist.get('name', '')}': {exc!r}", tag="local")
-        finally:
-            if not refresh:
-                shutil.rmtree(work)
-            if library.dirty:
-                library.save()
+        for marker in root.glob(".songmirror-*.owner"):
+            _discard_stage(root, marker)
+        with nullcontext() if refresh else _work_directory(root) as work:
+            try:
+                for playlist in playlists:
+                    if should_continue and should_continue() != "run":
+                        break
+                    try:
+                        _mirror_playlist(library, source, playlist, work,
+                                         refresh=refresh, should_continue=should_continue)
+                    except Exception as exc:
+                        log_warn(f"'{playlist.get('name', '')}': {exc!r}", tag="local")
+            finally:
+                if library.dirty:
+                    library.save()
