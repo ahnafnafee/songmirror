@@ -19,7 +19,7 @@ def enabled():
     return os.getenv("SPOTIFY_WEB_FALLBACK", "on").lower() not in ("0", "off", "false")
 
 
-def playlist_tracks(playlist_id):
+def playlist_tracks(playlist_id, *, strict=False):
     """[{id,isrc,name,artists,album,duration_ms,added_at}] for a public playlist,
     read via the web player — the same dict shape spotify.playlist_tracks yields.
 
@@ -44,6 +44,8 @@ def playlist_tracks(playlist_id):
     # count toward the total but aren't returned (and were never synced, so they
     # can't cause a wrong removal). A LARGE shortfall means pagination didn't
     # finish, which is unsafe for the sync's removal logic — reject it.
+    if strict and (type(total) is not int or len(items) != total):
+        raise RuntimeError("Spotify web read did not return the full playlist")
     if total and len(items) < total * 0.9:
         raise RuntimeError(f"incomplete web read: {len(items)} of {total} tracks")
 
@@ -52,6 +54,8 @@ def playlist_tracks(playlist_id):
         t = getattr(pt, "track", None)
         tid = getattr(t, "id", None) if t is not None else None
         if not tid:
+            if strict:
+                raise RuntimeError("Spotify web read returned an unidentified entry")
             continue  # local file / unavailable / ghost entry — excluded like the official read
         artists = [a.name for a in (getattr(t, "artists", ()) or ()) if getattr(a, "name", "")]
         added = getattr(pt, "added_at", None)

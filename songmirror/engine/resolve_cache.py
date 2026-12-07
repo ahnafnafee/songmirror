@@ -260,9 +260,12 @@ def load_target_cache(target):
 
 
 @contextmanager
-def _writer_lock(path):
-    """Serialize the read/merge/replace across threads and CLI/server processes."""
-    with _LOCK, open(str(path) + ".lock", "a+b") as lock:
+def file_lock(path):
+    """Serialize writers to a file across threads and CLI/server processes."""
+    def open_lock(name, flags):
+        return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0), 0o600)
+
+    with open(str(path) + ".lock", "a+b", opener=open_lock) as lock:
         if os.name == "nt":
             import msvcrt
 
@@ -312,7 +315,7 @@ def save_cache(cache_file, cache, *, manual_keys=()):
         {"search": {}, "isrc": {}, "manual": set(), "shared_exclusions": set(), "original": {}},
     )
     local_baseline = cache.get("_local_baseline", baseline)
-    with _writer_lock(path):
+    with _LOCK, file_lock(path):
         merged = _read(path)
         for key in baseline["search"].keys() | cache["search"].keys():
             before = _search_state(baseline, key)

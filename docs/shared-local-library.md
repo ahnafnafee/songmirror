@@ -1,0 +1,10 @@
+# Shared local music library
+
+Set `LOCAL_MIRROR_LAYOUT=shared` in the startup environment or local `.env`. Start with a fresh download directory and enable local downloads on the sync jobs whose playlists you want to mirror.
+
+Add `<DOWNLOAD_DIR>/SongMirror Shared Library` as a Jellyfin **Music** library path. It contains one `Audio/` tree and an `.m3u8` file for each mirrored playlist. Playlist entries use relative paths, so Jellyfin and SongMirror can mount the same files at different paths.
+
+- The mirror reuses audio when a catalog track ID or compatible ISRC identifies the same recording. Ambiguous recordings may occupy separate files. It copies from `LOCAL_LIBRARY_DIR` first, then uses the existing spotDL fallback for eligible misses. Use only local files and download sources you are authorized to copy. Initial fills through spotDL can take longer because shared mode verifies one download at a time.
+- Playlist updates remove references and keep all shared audio, including files with no remaining playlist references. Unreferenced files still use disk space and can appear in Jellyfin's music library. Deleting a source playlist or disabling its job keeps its last M3U8. SongMirror owns the shared output tree and uses its state file to keep M3U8 filenames and audio paths stable across runs.
+- Each M3U8 preserves date-added order and honors `LOCAL_MIRROR_ORDER=oldest`. Tracks without reliable dates follow dated tracks in source order. Shared audio retains its tags and file timestamps, so Jellyfin's Date Modified sort cannot represent a playlist's added dates. `--refresh-local` rebuilds M3U8 entries from available shared files without downloading or retagging.
+- The default layout is one folder per playlist. Existing copies are kept when you opt in. For an existing Jellyfin setup, index the shared output tree separately from any legacy copies. Use a writable filesystem that supports file locking and hard links within the output tree. Shared mode uses links to publish completed staging files and copies audio from the original local library.

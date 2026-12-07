@@ -24,6 +24,8 @@ Additions are appended in source order, one request per track. Removals use the 
 
 Playlists that Jellyfin reads from a playlist file, such as the download mirror's `.m3u8` files, are read-only to SongMirror. Jellyfin rewrites such a file on every change, and the download mirror regenerates its files on every pass. A sync whose playlist name matches only a file-backed playlist skips it with a warning. To sync that playlist into Jellyfin, rename one of the two, or use only the download mirror for it.
 
+To reuse the same downloaded audio across multiple file-backed playlists, enable the [shared local music library](shared-local-library.md).
+
 Open a Jellyfin playlist to inspect its tracks in SongMirror. The inspector reads metadata and ordered audio children through `/Items`, using the same server, API key, and optional User ID as the playlist browser. Tracks load progressively, and **Refresh** reads them again. Playlist edits and exports remain unavailable for Jellyfin; use **Open in Jellyfin** to manage the playlist on the server.
 
 Compatibility is covered by protocol-level regression tests for the 10.8/10.11 and 12.0/12.1 authentication behavior, including legacy authentication disabled, plus the actual SongMirror connection and playlist API routes. These tests use mocked Jellyfin responses rather than live server installations. Playlist sync tests model 10.8 occurrence IDs, 10.11 and 12.x item-wide deletion, user edit permissions, incomplete entry IDs, failed restoration requests, and acknowledged deletions that did not change the playlist. The initial playlist adapter was checked against a live Jellyfin 12.2.0 server with a temporary playlist on 2026-11-07; the subsequent safety fixes were verified through these protocol tests.
