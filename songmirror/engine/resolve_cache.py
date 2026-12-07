@@ -1,6 +1,7 @@
 """Read through sibling catalog caches and merge only profile-local edits."""
 
 import datetime
+import errno
 import json
 import math
 import os
@@ -9,6 +10,7 @@ import threading
 from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
+from time import sleep
 
 from .track_references import normalize_track_reference
 
@@ -260,7 +262,7 @@ def load_target_cache(target):
 
 
 @contextmanager
-def file_lock(path):
+def file_lock(path, *, should_continue=None):
     """Serialize writers to a file across threads and CLI/server processes."""
     def open_lock(name, flags):
         return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0), 0o600)
@@ -274,13 +276,30 @@ def file_lock(path):
                 lock.write(b"\0")
                 lock.flush()
             lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            def acquire():
+                lock.seek(0)
+                mode = msvcrt.LK_NBLCK if should_continue is not None else msvcrt.LK_LOCK
+                msvcrt.locking(lock.fileno(), mode, 1)
         else:
             import fcntl
 
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            def acquire():
+                flags = fcntl.LOCK_EX | (fcntl.LOCK_NB if should_continue is not None else 0)
+                fcntl.flock(lock.fileno(), flags)
+
+        while True:
+            if should_continue is not None and should_continue() != "run":
+                yield False
+                return
+            try:
+                acquire()
+                break
+            except OSError as exc:
+                if should_continue is None or exc.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
+                sleep(0.1)
         try:
-            yield
+            yield True
         finally:
             if os.name == "nt":
                 lock.seek(0)

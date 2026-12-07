@@ -726,10 +726,15 @@ def _isrc_singles(ids):
 def _normalized_content_tracks(items, *, strict=False):
     out = []
     for it in items:
-        t = (it.get("itemV2") or {}).get("data") or {}
+        item = it.get("itemV2")
+        if strict and ("itemV2" in it and item is None
+                       or isinstance(item, dict) and "data" in item and item["data"] is None):
+            continue  # explicit tombstone, counted in the raw page
+        t = (item or {}).get("data") or {}
         uri = t.get("uri") or ""
         if not uri.startswith("spotify:track:"):
-            if strict and not uri.startswith(("spotify:local:", "spotify:episode:")):
+            if (strict and not uri.startswith(("spotify:local:", "spotify:episode:"))
+                    and t.get("__typename") not in {"NotFound", "LocalTrack", "Episode"}):
                 raise RuntimeError("Spotify playlist read returned an unidentified entry")
             continue  # local file / episode / unavailable — excluded like the official read
         artists = [(a.get("profile") or {}).get("name", "") for a in ((t.get("artists") or {}).get("items") or [])]

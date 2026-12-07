@@ -1,19 +1,23 @@
 """Shared mirror behavior at the same filesystem entry points used by sync."""
 
 import base64
+import errno
 import json
 import os
+import stat
 import subprocess
 import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
 from mutagen.flac import FLAC
 
-from songmirror.engine import downloads, local_library
+from songmirror.engine import downloads, local_library, shared_downloads
+from songmirror.engine.resolve_cache import file_lock
 
 
 # 20 ms of silence with no tags. Tests use real FLAC parsing and copying.
@@ -208,6 +212,13 @@ def test_spotify_premature_end_keeps_last_playlist(mirror, tmp_path, monkeypatch
     downloads.run(sp, [pl], base)
     m3u = shared / "Spotify.m3u8"
     assert titles(m3u) == ["Song"]
+    page.update(items=[{"track": None}, {"item": None}, item,
+                       {"track": {"type": "track", "id": None, "is_local": True}},
+                       {"track": {"type": "episode"}},
+                       {"track": {"type": "track", "id": None, "is_playable": False}}],
+                total=6)
+    downloads.run(sp, [{**pl, "id": "mixed", "name": "Mixed"}], base)
+    assert titles(shared / "Mixed.m3u8") == ["Song"]
     page.update(items=[], total=1)
     downloads.refresh(sp, [pl], base)
     assert titles(m3u) == ["Song"]
@@ -252,6 +263,61 @@ def test_cookie_mirror_rejects_an_unidentified_entry(mirror, tmp_path, monkeypat
     page["items"] = [{"itemV2": {"data": {}}}]
     downloads.run(None, [pl], base)
     assert titles(m3u) == ["Song"]
+
+
+def test_shared_playlist_skips_unavailable_rows_but_keeps_a_valid_reference(mirror, acquisitions):
+    base, shared = mirror
+    known = track("known", "Known (Live)")
+    downloads.run(source(), [playlist("Grey", [known])], base)
+    pl = playlist("Grey", [
+        {"id": "known", "unavailable": True},
+        {"id": "hidden", "unavailable": True, "_metadata_incomplete": True},
+        {"id": None, "is_local": True},
+        track("a", "Song"),
+    ])
+    downloads.run(source(), [{**pl, "count": 4}], base)
+    assert titles(shared / "Grey.m3u8") == ["Known (Live)", "Song"]
+    assert acquisitions == ["Known (Live)", "Song"]
+
+
+def test_cookie_mirror_skips_typed_ghosts_and_hidden_tracks(mirror, tmp_path, monkeypatch):
+    from songmirror.engine import spotify_cookie
+
+    base, shared = mirror
+    original = audio(tmp_path / "local" / "one.flac", "Song")
+    monkeypatch.setenv("LOCAL_LIBRARY_DIR", str(original.parent))
+    items = [{"uri": "spotify:track:id", "name": "Song",
+              "artists": {"items": [{"profile": {"name": "Artist"}}]},
+              "trackDuration": {"totalMilliseconds": 20}},
+             {"uri": "spotify:track:hidden", "is_metadata_hidden": True},
+             {"uri": "spotify:local:this:that"}, {"__typename": "NotFound"}]
+    page = {"items": [{"itemV2": {"data": item}} for item in items] + [{"itemV2": None}],
+            "totalCount": len(items) + 1}
+    monkeypatch.setattr(spotify_cookie, "_pf", lambda *args: {"playlistV2": {"content": page}})
+    downloads.run(None, [playlist("Cookie", [])], base)
+    assert titles(shared / "Cookie.m3u8") == ["Song"]
+
+
+def test_web_fallback_skips_known_rows_but_rejects_unexplained_shortfall(monkeypatch):
+    import spotify_scraper
+
+    from songmirror.engine import spotify_web
+
+    rows = [
+        SimpleNamespace(track=None),
+        SimpleNamespace(track=SimpleNamespace(uri="spotify:local:a:b:c")),
+        SimpleNamespace(track=SimpleNamespace(id="normal", name="Song", playable=True)),
+        SimpleNamespace(track=SimpleNamespace(id="hidden", name="", playable=False)),
+    ]
+    page = SimpleNamespace(tracks=rows, total_tracks=len(rows))
+    monkeypatch.setattr(spotify_scraper, "SpotifyClient", lambda: SimpleNamespace(
+        get_playlist=lambda *args, **kwargs: page, close=lambda: None,
+    ))
+    normal, hidden = spotify_web.playlist_tracks("playlist", strict=True)
+    assert normal["id"] == "normal" and hidden["unavailable"] is True
+    rows.pop()
+    with pytest.raises(RuntimeError, match="full playlist"):
+        spotify_web.playlist_tracks("playlist", strict=True)
 
 
 @pytest.mark.parametrize(("artist", "name"), [
@@ -316,44 +382,234 @@ def test_shared_recovers_a_reserved_audio_file_only_if_its_contents_match(
 ):
     base, shared = mirror
     pl = playlist("Interrupted", [track("a", "Song")])
-    link = os.link
+    publish = shared_downloads._publish_new
 
     def interrupted(source_path, destination):
         if destination.suffix != ".flac":
-            return link(source_path, destination)
+            return publish(source_path, destination)
         if same_audio:
-            link(source_path, destination)
+            publish(source_path, destination)
         else:
             audio(destination, "Unrelated")
         raise OSError("stopped after a file appeared at the reserved path")
 
     with monkeypatch.context() as patch:
-        patch.setattr(os, "link", interrupted)
+        patch.setattr(shared_downloads, "_publish_new", interrupted)
         downloads.run(source(), [pl], base)
 
     downloads.run(source(), [pl], base)
     m3u = shared / "Interrupted.m3u8"
-    if same_audio:
-        assert titles(m3u) == ["Song"]
-    else:
-        assert not m3u.exists()
-        file, = shared.rglob("*.flac")
-        assert FLAC(file)["title"] == ["Unrelated"]
-    assert acquisitions == ["Song"]
+    assert titles(m3u) == ["Song"]
+    files = sorted(FLAC(path)["title"][0] for path in shared.rglob("*.flac"))
+    assert files == (["Song"] if same_audio else ["Song", "Unrelated"])
+    assert acquisitions == (["Song"] if same_audio else ["Song", "Song"])
 
 
-def test_failed_download_keeps_last_playlist_and_retries(mirror, acquisitions, monkeypatch):
+def test_failed_stage_copy_does_not_leave_an_unverified_reservation(mirror, acquisitions, monkeypatch):
     base, shared = mirror
-    pl = playlist("Retry", [track("old", "Old")])
+    pl = playlist("First", [track("id", "Song")])
+
+    def failed_copy(*args):
+        raise OSError("staging write interrupted")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(shared_downloads.shutil, "copyfileobj", failed_copy)
+        downloads.run(source(), [pl, playlist("Second", [])], base)
+    state = json.loads((shared / downloads.SHARED_STATE).read_text(encoding="utf-8"))
+    assert not state["tracks"] and not state["files"]
+    downloads.run(source(), [pl], base)
+    assert titles(shared / "First.m3u8") == ["Song"]
+
+
+def test_failed_download_isolated_from_additions_and_removals(mirror, acquisitions, monkeypatch):
+    base, shared = mirror
+    kept = track("kept", "Keep")
+    pl = playlist("Retry", [kept, track("old", "Old")])
     downloads.run(source(), [pl], base)
     m3u = shared / "Retry.m3u8"
-    new = {**pl, "tracks": [track("new", "New")]}
-    with monkeypatch.context() as patch:
-        patch.setattr(downloads, "_stream_spotdl", lambda *args: (0, 0, 1))
-        downloads.run(source(), [new], base)
-    assert titles(m3u) == ["Old"]
-    downloads.run(source(), [new], base)
-    assert titles(m3u) == ["New"]
+    download = downloads._stream_spotdl
+
+    def fail_one(command, work, timeout):
+        if command[2] == "Artist - Broken":
+            return 0, 0, 1
+        return download(command, work, timeout)
+
+    monkeypatch.setattr(downloads, "_stream_spotdl", fail_one)
+    downloads.run(source(), [{**pl, "tracks": [track("broken", "Broken"), kept, track("new", "New")]}], base)
+    assert titles(m3u) == ["Keep", "New"]
+
+
+def test_deadline_publishes_progress_and_keeps_existing_later_tracks(mirror, acquisitions, monkeypatch):
+    base, shared = mirror
+    kept = track("kept", "Keep")
+    pl = playlist("Deadline", [kept, track("old", "Old")])
+    downloads.run(source(), [pl], base)
+    clock = [100.0]
+    monkeypatch.setattr(shared_downloads, "monotonic", lambda: clock[0])
+    monkeypatch.setenv("LOCAL_MIRROR_TIMEOUT", "5")
+    download = downloads._stream_spotdl
+
+    def use_budget(*args):
+        result = download(*args)
+        clock[0] += 5
+        return result
+
+    monkeypatch.setattr(downloads, "_stream_spotdl", use_budget)
+    downloads.run(source(), [{**pl, "tracks": [track("new", "New"), track("later", "Later"), kept]}], base)
+    assert titles(shared / "Deadline.m3u8") == ["New", "Keep"]
+    assert acquisitions == ["Keep", "Old", "New"]
+
+
+@pytest.mark.parametrize("status", [0, 1])
+def test_unresolved_tracks_back_off_and_eventually_retry(mirror, monkeypatch, status):
+    base, shared = mirror
+    clock = [50_000.0]
+    monkeypatch.setattr(shared_downloads, "time_now", lambda: clock[0])
+    calls = []
+
+    def missing(command, work, timeout):
+        calls.append(command[2])
+        return 0, 0, status
+
+    monkeypatch.setattr(downloads, "_stream_spotdl", missing)
+    pl = playlist("Miss", [track("a", "Gone"), track("a", "Gone")])
+    for _ in range(3):
+        downloads.run(source(), [pl], base)
+    assert entries(shared / "Miss.m3u8") == []
+    assert calls == ["Artist - Gone"]
+    clock[0] += 24 * 60 * 60
+    downloads.run(source(), [pl], base)
+    assert calls == ["Artist - Gone", "Artist - Gone"]
+    for _ in range(8):
+        clock[0] += 24 * 60 * 60
+        downloads.run(source(), [pl], base)
+    clock[0] += 6 * 60 * 60 - 1
+    downloads.run(source(), [pl], base)
+    assert len(calls) == 10
+    clock[0] += 1
+    downloads.run(source(), [pl], base)
+    assert len(calls) == 11
+
+
+def test_new_local_audio_is_available_between_runs_during_backoff(mirror, tmp_path, monkeypatch):
+    base, shared = mirror
+    local = tmp_path / "local"
+    local.mkdir()
+    monkeypatch.setenv("LOCAL_LIBRARY_DIR", str(local))
+    calls = []
+
+    def missing(*args):
+        calls.append(args[0])
+        return 0, 0, 0
+
+    monkeypatch.setattr(downloads, "_stream_spotdl", missing)
+    pl = playlist("Fresh", [track("id", "Song")])
+    downloads.run(source(), [pl], base)
+    original = audio(local / "one.flac", "Song")
+    original.chmod(0o600)
+    mask = os.umask(0o022)
+    try:
+        downloads.run(source(), [pl], base)
+    finally:
+        os.umask(mask)
+    path, = entries(shared / "Fresh.m3u8")
+    assert path.read_bytes() == original.read_bytes() and len(calls) == 1
+    if os.name != "nt":
+        assert stat.S_IMODE(path.stat().st_mode) == 0o644
+        assert stat.S_IMODE(original.stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize("mode", [errno.EPERM, errno.EOPNOTSUPP])
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux NAS publication uses renameat2")
+def test_shared_creation_without_hard_links(mirror, acquisitions, monkeypatch, mode):
+    base, shared = mirror
+
+    def no_link(*args):
+        raise OSError(mode, "no hard links")
+
+    monkeypatch.setattr(os, "link", no_link)
+    downloads.run(source(), [playlist("Filled", [track("id", "Song")]), playlist("Empty", [])], base)
+    assert titles(shared / "Filled.m3u8") == ["Song"]
+    assert entries(shared / "Empty.m3u8") == []
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux NAS publication uses renameat2")
+def test_nas_publication_cannot_clobber_file_created_after_reservation(mirror, acquisitions, monkeypatch):
+    base, shared = mirror
+
+    def concurrent_file(staged, destination):
+        if destination.suffix == ".flac":
+            audio(destination, "External audio")
+        elif destination.suffix == ".m3u8":
+            destination.write_text("#EXTM3U\nexternal playlist\n", encoding="utf-8")
+        raise OSError(errno.EOPNOTSUPP, "no hard links")
+
+    monkeypatch.setattr(os, "link", concurrent_file)
+    downloads.run(source(), [playlist("Race", [track("id", "Song")])], base)
+    existing, = shared.rglob("*.flac")
+    assert FLAC(existing)["title"] == ["External audio"]
+    assert (shared / "Race.m3u8").read_text(encoding="utf-8") == "#EXTM3U\nexternal playlist\n"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux NAS publication uses renameat2")
+def test_unsupported_exclusive_publication_fails_closed(mirror, acquisitions, monkeypatch, capsys):
+    base, shared = mirror
+
+    def no_link(*args):
+        raise OSError(errno.EOPNOTSUPP, "no hard links")
+
+    def no_exclusive_rename(*args):
+        shared_downloads.ctypes.set_errno(errno.EINVAL)
+        return -1
+
+    monkeypatch.setattr(os, "link", no_link)
+    monkeypatch.setattr(shared_downloads.ctypes, "CDLL", lambda *args, **kwargs:
+                        SimpleNamespace(renameat2=no_exclusive_rename))
+    downloads.run(source(), [playlist("Empty", [])], base)
+    assert not (shared / "Empty.m3u8").exists()
+    assert not (shared / downloads.SHARED_STATE).is_file()
+    assert "exclusive rename" in capsys.readouterr().out
+
+
+def test_known_nas_metadata_does_not_prevent_setup(mirror, acquisitions):
+    base, shared = mirror
+    shared.mkdir(parents=True)
+    metadata = shared / "@eaDir"
+    metadata.mkdir()
+    trash = shared / ".DS_Store"
+    trash.write_bytes(b"metadata")
+    downloads.run(source(), [playlist("Music", [track("id", "Song")])], base)
+    assert titles(shared / "Music.m3u8") == ["Song"]
+    assert metadata.is_dir() and trash.read_bytes() == b"metadata"
+
+
+def test_nas_metadata_allowlist_does_not_adopt_symlinks(mirror, acquisitions, tmp_path):
+    base, shared = mirror
+    shared.mkdir(parents=True)
+    outside = tmp_path / "important"
+    outside.mkdir()
+    (shared / "@eaDir").symlink_to(outside, target_is_directory=True)
+    downloads.run(source(), [playlist("Music", [track("id", "Song")])], base)
+    assert acquisitions == [] and (shared / "@eaDir").is_symlink()
+    assert not (shared / downloads.SHARED_STATE).exists()
+
+
+def test_shared_wait_can_cancel_while_another_process_lock_is_held(mirror, acquisitions):
+    base, shared = mirror
+    shared.mkdir(parents=True)
+    waiting = threading.Event()
+    cancel = threading.Event()
+
+    def control():
+        waiting.set()
+        return "stop" if cancel.is_set() else "run"
+
+    with ThreadPoolExecutor(max_workers=1) as pool, file_lock(shared / downloads.SHARED_STATE):
+        run = pool.submit(downloads.run, source(), [playlist("Music", [track("id", "Song")])], base, control)
+        assert waiting.wait(2)
+        cancel.set()
+        run.result(timeout=2)
+    assert acquisitions == [] and not (shared / "Music.m3u8").exists()
 
 
 def test_shared_mode_refuses_unmanaged_root_and_symlinks(mirror, acquisitions, tmp_path):
@@ -411,7 +667,7 @@ def test_shared_mode_rejects_paths_that_escape_its_index(mirror, acquisitions, t
     assert m3u.read_bytes() == previous
 
 
-def test_shared_playlist_replacement_requires_songmirror_ownership(mirror, acquisitions):
+def test_shared_playlist_replacement_requires_songmirror_ownership(mirror, acquisitions, capsys):
     base, shared = mirror
     pl = playlist("Original", [track("id", "Song")])
     downloads.run(source(), [pl], base)
@@ -419,6 +675,33 @@ def test_shared_playlist_replacement_requires_songmirror_ownership(mirror, acqui
     m3u.write_text("#EXTM3U\nI added my own playlist here\n", encoding="utf-8")
     downloads.run(source(), [{**pl, "tracks": []}], base)
     assert m3u.read_text(encoding="utf-8") == "#EXTM3U\nI added my own playlist here\n"
+    warning = capsys.readouterr().out
+    assert "Original.m3u8" in warning and "move" in warning.lower() and "rerun" in warning.lower()
+    moved = m3u.with_name("My playlist.m3u8")
+    m3u.rename(moved)
+    downloads.run(source(), [pl], base)
+    assert titles(m3u) == ["Song"]
+    assert moved.read_text(encoding="utf-8") == "#EXTM3U\nI added my own playlist here\n"
+
+
+def test_playlist_change_during_staging_is_preserved(mirror, acquisitions, monkeypatch):
+    base, shared = mirror
+    pl = playlist("Original", [track("id", "Song")])
+    downloads.run(source(), [pl], base)
+    m3u = shared / "Original.m3u8"
+    stage = shared_downloads._staged_file
+    replacement = "#EXTM3U\nexternal edit\n"
+
+    @contextmanager
+    def edit_during_write(path, *args, **kwargs):
+        with stage(path, *args, **kwargs) as staged:
+            if path == m3u:
+                m3u.write_text(replacement, encoding="utf-8")
+            yield staged
+
+    monkeypatch.setattr(shared_downloads, "_staged_file", edit_during_write)
+    downloads.run(source(), [{**pl, "tracks": []}], base)
+    assert m3u.read_text(encoding="utf-8") == replacement
 
 
 def test_overlapping_cli_and_web_writers_share_the_result(mirror, acquisitions, monkeypatch, tmp_path):
@@ -442,9 +725,9 @@ from types import SimpleNamespace
 from songmirror.engine import downloads, shared_downloads
 
 file_lock = shared_downloads.file_lock
-def enter(path):
+def enter(path, **kwargs):
     Path(sys.argv[2]).touch()
-    return file_lock(path)
+    return file_lock(path, **kwargs)
 
 shared_downloads.file_lock = enter
 target = SimpleNamespace(

@@ -263,10 +263,28 @@ def playlist_item_track(item):
     return track
 
 
-def _playlist_item_tracks(items):
+def _playlist_item_tracks(items, *, strict=False):
     tracks = []
     for item in items:
+        if strict:
+            if not isinstance(item, dict) or not ("track" in item or "item" in item):
+                raise RuntimeError("Spotify playlist read returned an invalid entry")
+            raw = item.get("track") if isinstance(item.get("track"), dict) else item.get("item", item.get("track"))
+            if raw is None:
+                continue  # explicit ghost entry still counted by the pager
+            if not isinstance(raw, dict):
+                raise RuntimeError("Spotify playlist read returned an invalid track object")
         track = playlist_item_track(item)
+        unavailable = strict and track is not None and track.get("is_playable") is False
+        if unavailable:
+            if track.get("id"):
+                external = track.get("external_ids")
+                tracks.append({"id": track["id"], "unavailable": True, "name": track.get("name"),
+                               "isrc": external.get("isrc") if isinstance(external, dict) else None,
+                               "duration_ms": track.get("duration_ms"), "added_at": item.get("added_at") or ""})
+            continue
+        if strict and track is not None and not track.get("id"):
+            raise RuntimeError("Spotify playlist read returned an unidentified entry")
         if not track:
             continue
         artists = [a.get("name", "") for a in track.get("artists", []) if a.get("name")]
@@ -305,14 +323,7 @@ def _playlist_tracks_api(sp, playlist_id, *, strict=False):
             if (not isinstance(items, list) or page.get("total") != total or page.get("offset") != offset
                     or (not items and offset < total)):
                 raise RuntimeError("Spotify playlist read changed or was incomplete")
-            for item in items:
-                if not isinstance(item, dict):
-                    raise RuntimeError("Spotify playlist read returned an invalid entry")
-                raw = item.get("track") if isinstance(item.get("track"), dict) else item.get("item")
-                track = playlist_item_track(item)
-                if not isinstance(raw, dict) or (track is not None and not track.get("id")):
-                    raise RuntimeError("Spotify playlist read returned an unidentified entry")
-        tracks.extend(_playlist_item_tracks(items))
+        tracks.extend(_playlist_item_tracks(items, strict=strict))
         offset += len(items)
         if not page.get("next"):
             break
