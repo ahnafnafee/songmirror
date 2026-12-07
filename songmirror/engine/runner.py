@@ -1217,8 +1217,9 @@ def _mirror_source(source, sp):
     """
     from . import downloads
 
-    if target_provider(source) == "spotify":
-        return getattr(source, "_sp", sp)
+    if source is None or target_provider(source) == "spotify":
+        account_id = None if getattr(source, "is_default_account", False) else getattr(source, "account_id", None)
+        return downloads._SpotifySource(getattr(source, "_sp", sp), account_id)
     return downloads.TargetSource(source)
 
 
@@ -1241,11 +1242,11 @@ def _post_sync(opts, sp, selected, source_is_spotify=True, should_continue=None,
         try:
             from . import downloads
 
-            mirror = sp if source_is_spotify else _mirror_source(source, sp)
+            mirror = _mirror_source(source, sp)
             downloads.run(mirror, selected, opts.download_dir,
                           should_continue=should_continue)
         except Exception as e:
-            log_warn(f"local download mirror failed (playlist sync unaffected): {e!r}", tag="local")
+            log_warn(f"local download mirror failed ({type(e).__name__})", tag="local")
 
     # Push real playlist covers to Jellyfin (opt-in; no-op without JELLYFIN_*).
     if opts.execute:

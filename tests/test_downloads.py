@@ -1,5 +1,6 @@
 """Offline self-check for the local download mirror: `uv run python test_downloads.py`."""
 
+import json
 import os
 import tempfile
 import types
@@ -7,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from songmirror.engine import downloads as lm
+from songmirror.engine.targets.base import MirrorTarget
 
 
 class FakeSp:
@@ -135,7 +137,8 @@ def test_run_retries_track_after_spotdl_permission_error(monkeypatch, tmp_path):
 
     lm.run(source, [playlist], str(tmp_path))
     assert lm._load_json(state)["playlist"] == {
-        "snapshot": "snapshot", "files": {"song": "Artist/Album/Track.mp3"}, "unavailable": [],
+        "snapshot": "snapshot", "folder": str(tmp_path / "Mix"),
+        "files": {"song": "Artist/Album/Track.mp3"}, "unavailable": [],
     }
 
 
@@ -317,7 +320,7 @@ if __name__ == "__main__":
 # -- mirror sources ----------------------------------------------------------
 
 
-class _FakeTarget:
+class _FakeTarget(MirrorTarget):
     """Stand-in MirrorTarget with non-Spotify track ids."""
 
     source = "lastfm"
@@ -329,6 +332,12 @@ class _FakeTarget:
     def playlist_tracks(self, playlist):
         self.read_for.append(playlist.get("id"))
         return list(self._tracks)
+
+    def track_id(self, track):
+        return track.get("id")
+
+    def playlist_count(self, playlist):
+        return len(self._tracks)
 
 
 def test_as_source_accepts_a_bare_spotify_client_or_none():
@@ -395,3 +404,344 @@ def test_post_sync_without_a_source_target_skips_rather_than_crashing(monkeypatc
     runner._post_sync(opts, None, [{"id": "x"}], source_is_spotify=False, source=None)
 
     assert called == []
+
+
+def test_youtube_music_local_mirror_reads_native_playlist(monkeypatch, tmp_path, capsys):
+    from songmirror.engine.targets.ytmusic import YTMusicBrowserTarget
+
+    reads, queries = [], []
+
+    def get_playlist(playlist_id, *, limit):
+        reads.append(playlist_id)
+        return {"tracks": [
+            {"videoId": "video1", "title": "First Song", "artists": [{"name": "Example Artist"}],
+             "videoType": "MUSIC_VIDEO_TYPE_ATV", "duration_seconds": 120},
+        ]}
+
+    target = object.__new__(YTMusicBrowserTarget)
+    target._api = types.SimpleNamespace(get_playlist=get_playlist)
+    monkeypatch.setattr(lm, "_spotdl_cmd", lambda: ["mock-spotdl"])
+    monkeypatch.setattr(lm, "ffmpeg_available", lambda: True)
+    monkeypatch.setattr(lm, "_stream_spotdl", lambda cmd, *_: (queries.append(cmd[2]) or 0, 0, 0))
+    monkeypatch.setenv("DOWNLOAD_STATE_FILE", str(tmp_path / "state.json"))
+    monkeypatch.delenv("LOCAL_LIBRARY_DIR", raising=False)
+
+    lm.run(lm.TargetSource(target), [{"playlistId": "PL1", "title": "Road Trip"}], tmp_path / "downloads")
+
+    assert reads == ["PL1"]
+    assert queries == ["Example Artist - First Song"], capsys.readouterr().out
+    assert len(list((tmp_path / "downloads").rglob("*.m3u8"))) == 1
+
+
+def test_apple_music_mirror_uses_catalog_id_and_playlist_artwork(monkeypatch, tmp_path):
+    from songmirror.engine.targets.apple import AppleMusicTarget
+
+    target = object.__new__(AppleMusicTarget)
+    native = {"id": "p.apple", "attributes": {"name": "Apple Mix",
+              "artwork": {"url": "https://example.test/{w}x{h}.jpg"}}}
+    apple_track = {"id": "i.library", "attributes": {
+        "name": "Song", "artistName": "Artist", "albumName": "Album",
+        "durationInMillis": 123000, "isrc": "GB-SMU-26-29433",
+        "playParams": {"catalogId": "1234"},
+    }}
+    images, queries = [], []
+    target._tracks_url = lambda playlist: "/tracks" if playlist is native else None
+
+    def request(method, url, **kwargs):
+        assert url == "/tracks"
+        return types.SimpleNamespace(json=lambda: {"data": [apple_track]})
+
+    target._request = request
+    monkeypatch.setenv("DOWNLOAD_STATE_FILE", str(tmp_path / "state.json"))
+    monkeypatch.delenv("LOCAL_LIBRARY_DIR", raising=False)
+    monkeypatch.setattr(lm, "_spotdl_cmd", lambda: ["mock-spotdl"])
+    monkeypatch.setattr(lm, "ffmpeg_available", lambda: True)
+    monkeypatch.setattr(lm, "_stream_spotdl", lambda cmd, *_: (queries.append(cmd[2]) or 0, 0, 0))
+    monkeypatch.setattr(lm.media, "fetch_image", lambda url: images.append(url) or b"synthetic cover")
+    source = lm.TargetSource(target)
+
+    lm.run(source, [native], tmp_path / "downloads")
+
+    assert queries == ["Artist - Song"]
+    assert images == ["https://example.test/300x300.jpg"]
+    assert next((tmp_path / "downloads").rglob("*.m3u8")).name.startswith("Apple Mix")
+    assert source.read(native)[0]["id"] == "1234"
+    assert source.read(native)[0]["isrc"] == "GBSMU2629433"
+
+
+def test_removed_files_cannot_escape_the_playlist_folder(tmp_path):
+    folder = tmp_path / "playlist"
+    folder.mkdir()
+    outside = tmp_path / "other"
+    outside.mkdir()
+    audio = outside / "keep.mp3"
+    audio.write_bytes(b"synthetic audio")
+    (folder / "alias").symlink_to(outside, target_is_directory=True)
+
+    assert lm._delete_removed(folder, ["a", "b", "c"], {
+        "a": "../other/keep.mp3", "b": str(audio), "c": "alias/keep.mp3",
+    }) == 0
+    assert audio.read_bytes() == b"synthetic audio"
+
+
+def _synthetic_mp3(path, title, artist="Example Artist"):
+    from mutagen.easyid3 import EasyID3
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes((bytes.fromhex("fffb9064") + bytes(413)) * 4)
+    tags = EasyID3()
+    tags["title"] = [title]
+    tags["artist"] = [artist]
+    tags.save(path)
+
+
+def _mock_audio_downloads(monkeypatch, tmp_path):
+    queries = []
+    monkeypatch.setenv("DOWNLOAD_STATE_FILE", str(tmp_path / "state.json"))
+    monkeypatch.delenv("LOCAL_LIBRARY_DIR", raising=False)
+    monkeypatch.setattr(lm, "_spotdl_cmd", lambda: ["mock-spotdl"])
+    monkeypatch.setattr(lm, "ffmpeg_available", lambda: True)
+
+    def download(cmd, folder, timeout):
+        batch = cmd[2:cmd.index("--output")]
+        for query in batch:
+            artist, title = query.split(" - ", 1)
+            _synthetic_mp3(folder / f"{query}.mp3", title, artist)
+        queries.extend(batch)
+        return len(batch), 0, 0
+
+    monkeypatch.setattr(lm, "_stream_spotdl", download)
+    return queries
+
+
+def test_youtube_music_mirror_copies_library_tracks_and_reuses_state(monkeypatch, tmp_path):
+    from songmirror.engine.targets.ytmusic import YTMusicBrowserTarget
+
+    queries = _mock_audio_downloads(monkeypatch, tmp_path)
+    library = tmp_path / "library"
+    original = library / "original.mp3"
+    _synthetic_mp3(original, "Zebra")
+    original_bytes, original_mtime = original.read_bytes(), original.stat().st_mtime_ns
+    monkeypatch.setenv("LOCAL_LIBRARY_DIR", str(library))
+    monkeypatch.setenv("LOCAL_MIRROR_ORDER", "newest")
+    images = []
+    cover = "https://example.test/cover.jpg"
+    monkeypatch.setattr(lm.media, "fetch_image", lambda url: images.append(url) or b"synthetic cover")
+
+    def row(video_id, title, date):
+        return {"videoId": video_id, "title": title, "artists": [{"name": "Example Artist"}],
+                "videoType": "MUSIC_VIDEO_TYPE_ATV", "dateAdded": date}
+
+    rows = {
+        "PL1": [row("v1", "Zebra", "2025-01-01"), row("v2", "Alpha", "2026-01-01")],
+        "PL2": [row("v3", "Another", "")],
+    }
+    target = object.__new__(YTMusicBrowserTarget)
+    target._api = types.SimpleNamespace(get_playlist=lambda pid, *, limit: {"tracks": rows[pid]})
+    source = lm.TargetSource(target)
+    first = {"playlistId": "PL1", "title": "Road Trip", "thumbnails": [{"url": cover}]}
+    second = {"playlistId": "PL2", "title": "Road Trip"}
+    base = tmp_path / "downloads"
+    state = tmp_path / "state.json"
+
+    lm.run(source, [first, second], base)
+
+    before = lm._load_json(state)
+    entries = {json.loads(key)[-1]: value for key, value in before.items()}
+    assert set(entries) == {"PL1", "PL2"}
+    first_folder = Path(entries["PL1"]["folder"])
+    assert first_folder.name.startswith("Road Trip")
+    assert Path(entries["PL2"]["folder"]) != first_folder
+    assert queries == ["Example Artist - Alpha", "Example Artist - Another"]
+    assert original.read_bytes() == original_bytes
+    assert original.stat().st_mtime_ns == original_mtime
+    assert images == [cover]
+    assert set(entries["PL1"]["files"]) == {"v1", "v2"}
+    playlist_file = next(first_folder.glob("*.m3u8"))
+    audio_order = [entries["PL1"]["files"][video_id] for video_id in ("v1", "v2")]
+    assert [line for line in playlist_file.read_text().splitlines() if line.endswith(".mp3")] == audio_order
+
+    lm.run(source, [second, first], base)
+    assert lm._load_json(state) == before
+    assert queries == ["Example Artist - Alpha", "Example Artist - Another"]
+
+    rows["PL1"].reverse()
+    playlist_file.unlink()
+    lm.refresh(source, [first], base)
+    assert [line for line in playlist_file.read_text().splitlines() if line.endswith(".mp3")] == audio_order[::-1]
+    assert queries == ["Example Artist - Alpha", "Example Artist - Another"]
+    assert images == [cover]
+
+
+def test_mirror_isolates_accounts_providers_and_roots(monkeypatch, tmp_path):
+    queries = _mock_audio_downloads(monkeypatch, tmp_path)
+    native = {"id": "same", "name": "Same Mix"}
+    base = tmp_path / "downloads"
+
+    def source(provider, account, name):
+        target = _FakeTarget([{"id": "same-track", "name": name, "artist": "Artist"}])
+        target.source = provider
+        target.account_id = account
+        return lm.TargetSource(target)
+
+    for provider, account, name in [("lastfm", "first", "One"), ("lastfm", "second", "Two"),
+                                    ("subsonic", "first", "Three")]:
+        lm.run(source(provider, account, name), [native], base)
+    lm.run(source("lastfm", "first", "One"), [native], tmp_path / "other-downloads")
+    lm.run(source("lastfm", "first", "One"), [native], base)
+
+    values = lm._load_json(tmp_path / "state.json").values()
+    assert len({entry["folder"] for entry in values}) == 4
+    assert queries == ["Artist - One", "Artist - Two", "Artist - Three", "Artist - One"]
+
+
+def test_mirror_skips_missing_ids_and_never_removes_a_still_matched_file(monkeypatch, tmp_path):
+    queries = _mock_audio_downloads(monkeypatch, tmp_path)
+    target = _FakeTarget([{"id": 10, "name": "Song", "artist": "Artist"}])
+    source = lm.TargetSource(target)
+    native = {"id": "valid", "name": "Mix"}
+    base = tmp_path / "downloads"
+
+    lm.run(source, [{"id": "   ", "name": "Invalid Mix"}, native], base)
+    assert target.read_for == ["valid"]
+    audio = next(base.rglob("*.mp3"))
+    assert len(lm._load_json(tmp_path / "state.json")) == 1
+
+    target._tracks = [{"id": None, "name": "Other Song", "artist": "Artist"}]
+    lm.run(source, [native], base)
+    assert audio.exists()
+    assert queries == ["Artist - Song"]
+
+    target._tracks = [{"id": "replacement", "name": "Song", "artist": "Artist"}]
+    lm.run(source, [native], base)
+    assert audio.exists()
+    [entry] = lm._load_json(tmp_path / "state.json").values()
+    assert entry["files"] == {"replacement": "Artist - Song.mp3"}
+
+    target._tracks.clear()
+    lm.run(source, [native], base)
+    assert not audio.exists()
+
+
+def test_download_diagnostics_do_not_echo_provider_or_subprocess_output(monkeypatch, tmp_path, capsys):
+    class BrokenTarget(_FakeTarget):
+        def playlist_tracks(self, playlist):
+            raise RuntimeError("Authorization: Bearer SYNTHETIC_AUTH")
+
+    with monkeypatch.context() as mocked:
+        _mock_audio_downloads(mocked, tmp_path)
+        lm.run(lm.TargetSource(BrokenTarget([])), [{"id": "p", "name": "Mix"}], tmp_path / "downloads")
+    # Use the actual stream parser with a synthetic child process.
+    monkeypatch.setenv("LOCAL_MIRROR_VERBOSE", "1")
+    monkeypatch.setattr(lm.subprocess, "Popen", lambda *args, **kwargs: types.SimpleNamespace(
+        stdout=iter(["Cookie: SYNTHETIC_COOKIE\n",
+                     'Downloaded "SYNTHETIC_OUTPUT"\n',
+                     "Error: --client-secret SYNTHETIC_SECRET\n"]),
+        returncode=0, wait=lambda: None, poll=lambda: 0,
+    ))
+    assert lm._stream_spotdl(["mock-spotdl"], tmp_path, 5) == (1, 0, 0)
+    output = capsys.readouterr().out
+    assert "local download failed (RuntimeError)" in output
+    assert "spotDL reported an error" in output
+    assert "SYNTHETIC_" not in output
+
+
+def test_youtube_music_mirror_holds_removals_when_adapter_drops_rows(monkeypatch, tmp_path):
+    from songmirror.engine.targets.ytmusic import YTMusicBrowserTarget
+
+    queries = _mock_audio_downloads(monkeypatch, tmp_path)
+    rows = [
+        {"videoId": video_id, "title": title, "artists": [{"name": "Artist"}],
+         "videoType": "MUSIC_VIDEO_TYPE_ATV"}
+        for video_id, title in [("first", "First"), ("second", "Second")]
+    ]
+    data = {"tracks": rows, "trackCount": 2}
+    target = object.__new__(YTMusicBrowserTarget)
+    target._api = types.SimpleNamespace(get_playlist=lambda pid, *, limit: data)
+    source = lm.TargetSource(target)
+    playlist = {"playlistId": "valid", "title": "Mix"}
+    base = tmp_path / "downloads"
+
+    lm.run(source, [playlist], base)
+    second = next(base.rglob("Artist - Second.mp3"))
+    del rows[1]["videoId"]
+    lm.run(source, [playlist], base)
+    assert second.exists()
+    rows.pop()  # The detail count still proves the remaining row is incomplete.
+    lm.run(source, [playlist], base)
+    assert second.exists()
+    [entry] = lm._load_json(tmp_path / "state.json").values()
+    assert entry["files"] == {"first": "Artist - First.mp3", "second": "Artist - Second.mp3"}
+    assert queries == ["Artist - First", "Artist - Second"]
+
+    data["trackCount"] = 1
+    lm.run(source, [playlist], base)
+    assert not second.exists()
+
+    rows.clear()
+    data["trackCount"] = 0
+    lm.run(source, [playlist], base)
+    assert not list(base.rglob("*.mp3"))
+
+
+def test_youtube_data_api_mirror_rejects_rows_without_video_ids(monkeypatch, tmp_path):
+    from songmirror.engine.targets.ytmusic import YTMusicTarget
+
+    queries = _mock_audio_downloads(monkeypatch, tmp_path)
+    rows = [{"contentDetails": {"videoId": "valid"},
+             "snippet": {"title": "Song", "videoOwnerChannelTitle": "Artist"}}]
+    target = object.__new__(YTMusicTarget)
+    target._paged = lambda *args: iter(rows)
+    source = lm.TargetSource(target)
+    playlist = {"playlistId": "valid", "title": "Mix"}
+    base = tmp_path / "downloads"
+
+    lm.run(source, [playlist], base)
+    audio = next(base.rglob("*.mp3"))
+    rows[0]["contentDetails"].clear()
+    lm.run(source, [playlist], base)
+
+    assert audio.is_file()
+    assert queries == ["Artist - Song"]
+
+
+def test_mirror_retries_after_a_downloaded_file_is_deleted(monkeypatch, tmp_path):
+    queries = _mock_audio_downloads(monkeypatch, tmp_path)
+    source = lm.TargetSource(_FakeTarget([{"id": "track", "name": "Song", "artist": "Artist"}]))
+    playlist = {"id": "valid", "name": "Mix"}
+    base = tmp_path / "downloads"
+
+    lm.run(source, [playlist], base)
+    audio = next(base.rglob("*.mp3"))
+    audio.unlink()
+    lm.run(source, [playlist], base)
+
+    assert audio.is_file()
+    assert queries == ["Artist - Song", "Artist - Song"]
+
+
+def test_spotify_legacy_state_holds_unbound_removals_then_prunes_verified_files(monkeypatch, tmp_path):
+    state = tmp_path / "state.json"
+    monkeypatch.setenv("DOWNLOAD_STATE_FILE", str(state))
+    monkeypatch.delenv("LOCAL_LIBRARY_DIR", raising=False)
+    monkeypatch.setattr(lm, "_spotdl_cmd", lambda: ["mock-spotdl"])
+    monkeypatch.setattr(lm, "ffmpeg_available", lambda: True)
+
+    base = tmp_path / "downloads"
+    folder = base / "Mix"
+    old, current = folder / "Artist - Old.mp3", folder / "Artist - Current.mp3"
+    _synthetic_mp3(old, "Old", "Artist")
+    _synthetic_mp3(current, "Current", "Artist")
+    state.write_text(json.dumps({
+        "valid": {"snapshot": "one", "files": {"old": old.name, "current": current.name}},
+    }))
+    item = fake_item("Current", ["Artist"], None, "2026-01-01T00:00:00Z")
+    item["track"]["id"] = "current"
+    sp = FakeSp([item])
+    playlist = {"id": "valid", "name": "Mix", "snapshot_id": "two"}
+
+    lm.run(sp, [playlist], base)
+    assert old.is_file() and current.is_file()
+    sp._items.clear()
+    lm.run(sp, [{**playlist, "snapshot_id": "three"}], base)
+    assert old.is_file() and not current.exists()

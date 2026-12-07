@@ -160,6 +160,10 @@ class MirrorTarget:
         """Existing tracks as dicts with name/artist/duration_ms + an id."""
         raise NotImplementedError
 
+    def playlist_tracks_for_download(self, playlist):
+        """Return the track rows and, when available, the count from the same read."""
+        return self.playlist_tracks(playlist), None
+
     def playlist_tracks_for_import(self, playlist, limit):
         """Stop paged reads at the import budget instead of materializing a library."""
         count = self.playlist_count(playlist)
