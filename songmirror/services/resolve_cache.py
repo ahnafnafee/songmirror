@@ -127,15 +127,40 @@ def _isrc_hits(cache, original_hits):
 
     Those never write `search`, so only their quality record lists them. A
     cached search miss for the same key does not hide it: the ISRC path runs
-    first, so it is the match a sync actually uses.
+    first, so it is the match a sync actually uses. The same holds for an ISRC
+    record recorded after an older automatic search pick (not a manual one);
+    a reissue of that very pick is the search match's upgrade, not an ISRC hit.
     """
     search = cache.get("search") or {}
+    manual = cache.get("manual") or ()
+
+    def derived(key, record):
+        if not search.get(key):
+            return True
+        if key in manual:
+            return False
+        via = record.get("via")
+        return via == "isrc" or (
+            via == "reissue" and str(record.get("superseded_id")) != str(search[key]))
+
     return {
         key: str(record["id"])
         for key, record in (cache.get("quality") or {}).items()
         if isinstance(record, dict) and record.get("id")
-        and not search.get(key) and key not in original_hits
+        and key not in original_hits and derived(key, record)
     }
+
+
+def _row_target(cache, key, original_hits, isrc_hits):
+    """The id a row shows for a key: original, then ISRC hit, then the search pick.
+
+    One place decides it so the summary tally counts the tier of the row it shows.
+    """
+    if key in original_hits:
+        return original_hits[key]
+    if key in isrc_hits:
+        return isrc_hits[key]
+    return cache["search"].get(key)
 
 
 def _quality_tally(cache, matched):
@@ -260,9 +285,7 @@ class ResolveCacheStore:
                         | (_original_only_misses(cache) - isrc_hits.keys()))
             matched = [
                 (key, _effective_id(
-                    cache, key,
-                    search.get(key) or original_hits.get(key) or isrc_hits.get(key),
-                    original_hits))
+                    cache, key, _row_target(cache, key, original_hits, isrc_hits), original_hits))
                 for key in all_keys
             ]
             row = {
@@ -303,11 +326,10 @@ class ResolveCacheStore:
         rows = []
         for key in (cache["search"].keys() | original_hits.keys() | isrc_hits.keys()
                     | (_original_only_misses(cache) - isrc_hits.keys())):
-            search_id = cache["search"].get(key)
             manual = key in cache["manual"] and key in cache["search"]
             original = key in original_hits
             is_isrc = key in isrc_hits
-            target_id = original_hits[key] if original else isrc_hits[key] if is_isrc else search_id
+            target_id = _row_target(cache, key, original_hits, isrc_hits)
             target_id = _effective_id(cache, key, target_id, original_hits)
             resolved = _row_quality(cache, key, target_id, index) if target_id else None
             if kind == "manual" and not manual:
@@ -405,8 +427,16 @@ class ResolveCacheStore:
         self._guard()
         path, cache = self._load(provider_id)
         if key in _isrc_hits(cache, _original_hits(cache)):
-            del cache["quality"][key]
+            record = cache["quality"].pop(key)
             (cache.get("upgrade") or {}).pop(key, None)
+            base = record.get("base")
+            ids = {str(record[name]) for name in ("id", "superseded_id") if record.get(name)}
+            if isinstance(base, dict) and base.get("id"):
+                ids.add(str(base["id"]))
+            for code, candidates in list(cache["isrc"].items()):
+                if any(isinstance(item, dict) and str(item.get("id")) in ids for item in candidates or ()):
+                    del cache["isrc"][code]  # else the next sync rebuilds the row from it
+            cache["search"].pop(key, None)
             cache["dirty"] = True
             save_cache(path, cache)
             return {"ok": True}

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from songmirror.engine.runner import MATCHING_CACHE_VERSION
+from songmirror.engine.runner import MATCHING_CACHE_VERSION, load_cache, save_cache
 from songmirror.services.resolve_cache import KINDS, ResolveCacheStore
 from songmirror.services.settings import SettingsStore
 
@@ -271,3 +271,103 @@ def test_deleting_a_row_drops_its_upgrade_entry(tmp_path, monkeypatch):
         saved = json.load(handle)
     assert "a|b" not in saved.get("upgrade", {})
     assert "c|d" in saved.get("upgrade", {})
+
+
+# --- ISRC hits behind an older search pick, and deleting them ---
+
+def test_an_isrc_record_after_an_automatic_search_pick_is_the_row(tmp_path, monkeypatch):
+    store, _ = _store(tmp_path, monkeypatch, {"a|b": "112"},
+                      quality={"a|b": {**_ISRC_QUALITY, "via": "isrc"}})
+    row = _rows(store)["a|b"]
+    assert row["target_id"] == "111" and row["isrc"] is True
+    assert row["quality"]["tier"] == "hires"
+    assert _rows(store, kind="cd") == {}
+    assert store.providers()[0]["quality"] == {"hires": 1, "cd": 0, "unknown": 0}
+    assert store.providers()[0]["unmatched"] == 0
+
+
+def test_a_manual_search_id_beats_an_isrc_record(tmp_path, monkeypatch):
+    store, _ = _upgrade_store(tmp_path, monkeypatch, {}, {"a|b": {**_ISRC_QUALITY, "via": "isrc"}},
+                              search={"a|b": "999"}, manual=["a|b"])
+    row = _rows(store)["a|b"]
+    assert row["target_id"] == "999" and row["manual"] is True and "isrc" not in row
+
+
+def test_a_reissue_of_the_search_pick_is_not_an_isrc_hit(tmp_path, monkeypatch):
+    store, _ = _store(tmp_path, monkeypatch, {"a|b": "112"}, quality={"a|b": _REISSUE})
+    assert "isrc" not in _rows(store)["a|b"]
+    store, _ = _store(tmp_path, monkeypatch, {"a|b": "555"}, quality={"a|b": _REISSUE})
+    assert _rows(store)["a|b"]["isrc"] is True
+
+
+def test_deleting_an_isrc_row_forgets_its_candidates_and_search_pick(tmp_path, monkeypatch):
+    other = {"id": "777", "isrc": "US9"}
+    store, path = _store(
+        tmp_path, monkeypatch, {"a|b": "112", "keep|k": "777"},
+        isrc={"US1": [_HIRES, _CD], "US9": [other]},
+        quality={"a|b": {**_ISRC_QUALITY, "via": "isrc"}},
+    )
+    assert store.delete("qobuz", "a|b") == {"ok": True}
+    with open(path, encoding="utf-8") as handle:
+        saved = json.load(handle)
+    assert "US1" not in saved["isrc"] and "US9" in saved["isrc"]
+    assert "quality" not in saved and "a|b" not in saved["search"]
+    assert "keep|k" in saved["search"]
+    assert "a|b" not in _rows(store)
+
+
+# --- quality travels with its upgrade verdict ---
+
+_NEGATIVE = {"checked": "2026-12-01", "id": None}
+
+
+def _worker(path, upgrade=None, quality=None):
+    cache = load_cache(path)
+    cache.setdefault("upgrade", {}).update(upgrade or {})
+    cache.setdefault("quality", {}).update(quality or {})
+    cache["dirty"] = True
+    return cache
+
+
+def _empty_cache(tmp_path):
+    path = str(tmp_path / "race_cache.json")
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump({"matching_version": MATCHING_CACHE_VERSION, "isrc": {}, "search": {}, "manual": []}, handle)
+    return path
+
+
+def _disk(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def test_a_rejected_upgrade_does_not_leave_its_reissue_quality(tmp_path):
+    path = _empty_cache(tmp_path)
+    negative = _worker(path, {"a|b": _NEGATIVE}, {"a|b": _CD_ISRC})
+    positive = _worker(path, {"a|b": _UPGRADE}, {"a|b": _REISSUE})
+    save_cache(path, negative)
+    save_cache(path, positive)
+    saved = _disk(path)
+    assert saved["upgrade"]["a|b"] == _NEGATIVE
+    assert saved["quality"]["a|b"] == _CD_ISRC
+
+
+def test_an_applied_upgrade_brings_its_reissue_quality(tmp_path):
+    path = _empty_cache(tmp_path)
+    negative = _worker(path, {"a|b": _NEGATIVE}, {"a|b": _CD_ISRC})
+    positive = _worker(path, {"a|b": _UPGRADE}, {"a|b": _REISSUE})
+    save_cache(path, positive)
+    save_cache(path, negative)
+    saved = _disk(path)
+    assert saved["upgrade"]["a|b"] == _UPGRADE
+    assert saved["quality"]["a|b"] == _REISSUE
+
+
+def test_a_quality_change_without_an_upgrade_change_still_merges(tmp_path):
+    path = _empty_cache(tmp_path)
+    loser = _worker(path, {"a|b": _UPGRADE}, {"a|b": _REISSUE, "c|d": _CD_ISRC})
+    save_cache(path, _worker(path, {"a|b": _NEGATIVE}))
+    save_cache(path, loser)
+    saved = _disk(path)
+    assert saved["upgrade"]["a|b"] == _NEGATIVE and "a|b" not in saved.get("quality", {})
+    assert saved["quality"]["c|d"] == _CD_ISRC
