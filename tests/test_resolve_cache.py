@@ -285,6 +285,9 @@ def test_providers_lists_only_services_with_a_cache_on_disk(tmp_path, monkeypatc
     assert set(rows) == {"deezer"}    # the other seven have no file
     assert rows["deezer"] == {
         "id": "deezer", "name": "Deezer", "total": 4, "manual": 1, "unmatched": 2, "original": 0,
+        # None of these candidates carried quality metadata, so the edition is
+        # unknown rather than CD — only a catalog that reported it can be counted.
+        "quality": {"hires": 0, "cd": 0, "unknown": 2},
     }
 
 
@@ -826,6 +829,7 @@ def test_provider_counts_include_originals(tmp_path, monkeypatch):
             "manual": 1,
             "unmatched": 3,
             "original": 1,
+            "quality": {"hires": 0, "cd": 0, "unknown": 3},
         }
     ]
 

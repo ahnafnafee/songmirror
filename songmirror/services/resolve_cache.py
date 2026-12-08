@@ -23,7 +23,55 @@ from ..engine.track_references import normalize_track_reference
 from .playlist_links import provider_label, track_url
 
 # Row kinds the UI can ask for.
-KINDS = ("all", "manual", "unmatched", "original")
+KINDS = ("all", "manual", "unmatched", "original", "cd")
+
+
+def _quality_index(cache):
+    """Map catalog id -> resolution of the edition it points at.
+
+    Qobuz keeps the CD and hi-res editions of one album as separate entries, so a
+    matched id answers "which edition" only if the catalog object carried its bit
+    depth. The candidate lists the matcher already cached hold that; this joins
+    them back onto the stored id for display, without a second store. Ids whose
+    cached candidates carried no quality metadata stay absent, not zero — unknown
+    is not the same answer as CD quality.
+    """
+    index = {}
+    for candidates in (cache.get("isrc") or {}).values():
+        if not isinstance(candidates, list):
+            continue
+        for candidate in candidates:
+            if not isinstance(candidate, dict):
+                continue
+            target_id = candidate.get("id")
+            if target_id is None:
+                continue
+            bit_depth = candidate.get("bit_depth")
+            sampling_rate = candidate.get("sampling_rate")
+            hires = candidate.get("hires")
+            if bit_depth is None and sampling_rate is None and hires is None:
+                continue
+            index[str(target_id)] = {
+                "bit_depth": bit_depth,
+                "sampling_rate": sampling_rate,
+                "hires": bool(hires),
+            }
+    return index
+
+
+def _quality_tally(cache, matched_ids):
+    """Counts for the summary line: hi-res, CD, and no quality metadata."""
+    index = _quality_index(cache)
+    tally = {"hires": 0, "cd": 0, "unknown": 0}
+    for target_id in matched_ids:
+        quality = index.get(str(target_id)) if target_id else None
+        if quality is None:
+            tally["unknown"] += 1
+        elif quality["hires"]:
+            tally["hires"] += 1
+        else:
+            tally["cd"] += 1
+    return tally
 
 
 def _original_hits(cache):
@@ -133,6 +181,9 @@ class ResolveCacheStore:
                 continue
             search = cache["search"]
             all_keys = search.keys() | original_hits.keys() | _original_only_misses(cache)
+            matched = [
+                search.get(key) or original_hits.get(key) for key in all_keys
+            ]
             row = {
                 "id": provider_id,
                 "name": (
@@ -147,6 +198,7 @@ class ResolveCacheStore:
                     1 for key in all_keys if not search.get(key) and key not in original_hits
                 ),
                 "original": len(original_hits),
+                "quality": _quality_tally(cache, [value for value in matched if value]),
             }
             if self._profiles is not None:
                 row["provider"] = self._provider(provider_id)
@@ -163,6 +215,7 @@ class ResolveCacheStore:
             raise ResolveCacheError(f"Unknown filter '{kind}'.")
         _path, cache = self._load(provider_id)
         original_hits = _original_hits(cache)
+        quality = _quality_index(cache)
         needle = str(query or "").strip().casefold()
         rows = []
         for key in cache["search"].keys() | original_hits.keys() | _original_only_misses(cache):
@@ -170,11 +223,14 @@ class ResolveCacheStore:
             manual = key in cache["manual"] and key in cache["search"]
             original = key in original_hits
             target_id = original_hits[key] if original else search_id
+            resolved = quality.get(str(target_id)) if target_id else None
             if kind == "manual" and not manual:
                 continue
             if kind == "original" and not original:
                 continue
             if kind == "unmatched" and target_id:
+                continue
+            if kind == "cd" and (resolved is None or resolved["hires"]):
                 continue
             if needle and needle not in key.casefold() and needle not in str(target_id or "").casefold():
                 continue
@@ -196,6 +252,8 @@ class ResolveCacheStore:
             }
             if error:
                 row["validation_error"] = error
+            if resolved is not None:
+                row["quality"] = resolved
             rows.append(row)
         rows.sort(key=lambda row: (row["name"], row["artist"]))
         offset = max(0, int(offset))
