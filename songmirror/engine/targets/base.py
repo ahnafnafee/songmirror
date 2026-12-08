@@ -394,6 +394,12 @@ class MirrorTarget:
         """{spotify_id: set(target_ids)} the track is known to correspond to."""
         return {t.get("id"): {links[t["id"]]} for t in sp_tracks if links.get(t.get("id"))}
 
+    def superseded_ids(self, sp_tracks, cache):
+        """{source_track_id: set(target_ids)} entries a target has deliberately
+        replaced with a better edition; they must not satisfy that source track
+        by title key."""
+        return {}
+
     def resolve(self, sp_track, cache):
         """(target_id, method) for an unlinked track, or (None, None)."""
         raise NotImplementedError
@@ -655,7 +661,8 @@ def _track_match_keys(track):
 
 
 def _ordered_current_matches(source_tracks, target_tracks, expected_by_source, target_id_of,
-                             *, source_identity=None, trusted=frozenset()):
+                             *, source_identity=None, trusted=frozenset(),
+                             superseded=None):
     """Match each ordered source row to the physical destination entry satisfying it.
 
     This deliberately uses the same hard-id/exact-key evidence as ``compute_diff``.
@@ -687,8 +694,11 @@ def _ordered_current_matches(source_tracks, target_tracks, expected_by_source, t
             )
             for expected_id in expected_by_source.get(identity, set()):
                 candidates.extend(by_id.get(str(expected_id), ()))
+            replaced = {str(x) for x in (superseded or {}).get(identity) or ()}
             for key in _track_match_keys(source_track):
-                candidates.extend(by_key.get(key, ()))
+                candidates.extend(
+                    c for c in by_key.get(key, ())
+                    if not replaced or str(target_id_of(target_tracks[c])) not in replaced)
             position = next((candidate for candidate in sorted(set(candidates))
                              if candidate in unused
                              and (recording_metadata_compatible(source_track, target_tracks[candidate])
@@ -1009,6 +1019,11 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
         source_id: set(target_ids)
         for source_id, target_ids in target.expected_ids(sp_tracks, links, cache).items()
     }
+    superseded_fn = getattr(target, "superseded_ids", None)
+    superseded = {
+        source_id: {str(x) for x in ids}
+        for source_id, ids in ((superseded_fn(sp_tracks, cache) if superseded_fn else None) or {}).items()
+    }
     # Aggregate rows remember the physical ids supplied by every constituent
     # provider. A same-provider merge can therefore prove membership directly
     # instead of searching its own catalog, and a duplicate seen in several
@@ -1046,7 +1061,8 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
             expected_by_source.setdefault(track["id"], set()).add(present_by_str[str(orig_tid)])
             trusted.add((track["id"], str(orig_tid)))
     to_add, to_remove = compute_diff(
-        sp_tracks, tgt_tracks, expected_by_source, member_id, trusted=trusted
+        sp_tracks, tgt_tracks, expected_by_source, member_id, trusted=trusted,
+        superseded=superseded,
     )
     if to_add:
         log_note(f"resolving {len(to_add)} new track(s) on {target.name}...", tag=tag)
@@ -1073,6 +1089,10 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
         if not tid:
             tid = links.get(track.get("id"))
             method = "link" if tid else None
+        if tid and str(tid) in superseded.get(track.get("id"), ()):
+            # A saved link (or recovered identity) to the entry the target is
+            # replacing must not re-satisfy the track; resolve the new edition.
+            tid, method = None, None
         try:
             manual_resolver = getattr(target, "manual_resolution", None)
             manual = manual_resolver(track, cache) if manual_resolver else None
@@ -1197,11 +1217,13 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     # this pass an existing metadata-drifted row could still be removed after
     # its identity had just been proven above.
     _unused_additions, to_remove = compute_diff(
-        sp_tracks, tgt_tracks, expected_by_source, member_id, trusted=trusted
+        sp_tracks, tgt_tracks, expected_by_source, member_id, trusted=trusted,
+        superseded=superseded,
     )
     ordered_source = tracks_oldest_first(sp_tracks)
     current_by_source = _ordered_current_matches(
-        ordered_source, tgt_tracks, expected_by_source, member_id, trusted=trusted
+        ordered_source, tgt_tracks, expected_by_source, member_id, trusted=trusted,
+        superseded=superseded,
     )
     favorite_check = getattr(target, "is_favorite_tracks_resource", None)
     is_favorite_resource = (
