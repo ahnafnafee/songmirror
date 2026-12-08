@@ -1,7 +1,6 @@
 """Shared normalizers for the small REST provider adapters."""
 
 import html
-import math
 import re
 
 from ..matching import normalize_isrc, normalize_text, recording_metadata_compatible, score_candidate
@@ -74,33 +73,9 @@ def iso_duration_ms(value):
     return round(seconds * 1000)
 
 
-def _resolution_rank(candidate):
-    """Tiebreak order for candidates that already match equally well.
-
-    Qobuz publishes CD, 24/96 and 24/192 editions as separate catalog entries
-    with separate ids, so an otherwise arbitrary first-in-list win lands on CD.
-    Deeper wins, then a higher sample rate, then the provider's hires flag. A
-    candidate carrying no quality data ranks neutral, which keeps the winner
-    for every other provider exactly as it was.
-    """
-    def measure(field):
-        value = candidate.get(field)
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            return 0.0
-        return float(value) if math.isfinite(value) and value > 0 else 0.0
-
-    return measure("bit_depth"), measure("sampling_rate"), 1 if candidate.get("hires") else 0
-
-
 def best_candidate(track, candidates):
-    """Return the id of the highest-scoring acceptable normalized candidate.
-
-    Equal scores are broken by resolution, so the highest-quality edition of
-    the same recording wins instead of whichever edition the catalog listed
-    first. Score ordering itself is untouched, and quality never makes an
-    unacceptable candidate acceptable.
-    """
-    best_id, best_score, best_rank = None, -1.0, (0.0, 0.0, 0)
+    """Return the id of the highest-scoring acceptable normalized candidate."""
+    best_id, best_score = None, -1.0
     for candidate in candidates:
         if candidate.get("streamable") is False:
             continue
@@ -112,11 +87,8 @@ def best_candidate(track, candidates):
             candidate.get("artist", ""),
             candidate.get("duration_ms"),
         )
-        if not acceptable:
-            continue
-        rank = _resolution_rank(candidate)
-        if score > best_score or (score == best_score and rank > best_rank):
-            best_id, best_score, best_rank = candidate.get("id"), score, rank
+        if acceptable and score > best_score:
+            best_id, best_score = candidate.get("id"), score
     return best_id
 
 

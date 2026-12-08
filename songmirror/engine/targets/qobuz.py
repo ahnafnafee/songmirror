@@ -5,6 +5,7 @@ changes; stream/file-url endpoints are deliberately not part of this adapter.
 Approved partner credentials remain a backward-compatible fallback.
 """
 
+import math
 import os
 import random
 import time
@@ -14,11 +15,67 @@ import requests
 from ...qobuz_web import parse_web_request
 from ..config import REQUEST_TIMEOUT, polite_sleep, required_env
 from ..logs import log_warn
-from ..matching import normalize_text, romanized, track_key
+from ..matching import normalize_text, romanized, score_candidate, track_key
 from .base import MirrorTarget, TargetAuthError, TargetTransientError
 from .provider_utils import best_candidate, compatible_isrc_candidates, source_playlist_details, title_with_version
 
 API = "https://www.qobuz.com/api.json/0.2"
+
+
+def _positive_number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    return value if math.isfinite(value) and value > 0 else 0
+
+
+def _resolution_rank(candidate):
+    """Sort key `(bit_depth, sampling_rate, hires flag)` for one candidate.
+
+    It orders editions of one recording; it says nothing about whether two
+    candidates are the same recording. Missing or malformed data ranks lowest.
+    """
+    return (
+        _positive_number(candidate.get("bit_depth")),
+        _positive_number(candidate.get("sampling_rate")),
+        1 if candidate.get("hires") is True else 0,
+    )
+
+
+def _score(track, candidate):
+    """`(score, acceptable)` for a candidate, as `best_candidate` computes it."""
+    if candidate.get("streamable") is False:
+        return 0.0, False
+    return score_candidate(
+        track.get("name", ""),
+        track.get("artists") or [track.get("artist", "")],
+        track.get("duration_ms"),
+        candidate.get("name", ""),
+        candidate.get("artist", ""),
+        candidate.get("duration_ms"),
+    )
+
+
+def _quality_record(candidate):
+    return {
+        "id": str(candidate["id"]),
+        "bit_depth": candidate.get("bit_depth"),
+        "sampling_rate": candidate.get("sampling_rate"),
+        "hires": candidate.get("hires"),
+        "isrc": candidate.get("isrc"),
+    }
+
+
+def _remember_quality(cache, key, candidate):
+    """Record the edition chosen for `key`; mark dirty only on a real change."""
+    quality = cache.setdefault("quality", {})
+    if candidate is None:
+        if quality.pop(key, None) is not None:
+            cache["dirty"] = True
+        return
+    record = _quality_record(candidate)
+    if quality.get(key) != record:
+        quality[key] = record
+        cache["dirty"] = True
 
 
 def _artist_name(track):
@@ -461,10 +518,21 @@ class QobuzTarget(MirrorTarget):
     def resolve(self, track, cache):
         if manual := self.manual_resolution(track, cache):
             return manual
+        key = track_key(track.get("name", ""), " ".join(track.get("artists") or []))
         candidates = compatible_isrc_candidates(track, cache)
         if candidates:
-            return best_candidate(track, candidates) or str(candidates[0]["id"]), "isrc"
-        key = track_key(track.get("name", ""), " ".join(track.get("artists") or []))
+            acceptable = []
+            for candidate in candidates:
+                score, ok = _score(track, candidate)
+                if ok:
+                    acceptable.append((score, _resolution_rank(candidate), candidate))
+            if acceptable:
+                # Quality first, score second; catalog order breaks full ties.
+                pick = max(acceptable, key=lambda row: (row[1], row[0]))[2]
+            else:
+                pick = max(candidates, key=_resolution_rank)
+            _remember_quality(cache, key, pick)
+            return str(pick["id"]), "isrc"
         if key in cache["search"]:
             return self._cached_id(key, cache), "search"
         primary = (track.get("artists") or [""])[0]
@@ -472,12 +540,15 @@ class QobuzTarget(MirrorTarget):
         roman = f"{romanized(track.get('name'))} {romanized(primary)}".strip()
         if roman and roman != normalize_text(queries[0]):
             queries.append(roman)
-        best = None
+        best, results = None, []
         for query in queries:
-            best = best_candidate(track, self._search(query))
+            results = self._search(query)
+            best = best_candidate(track, results)
             if best:
                 break
+        chosen = next((row for row in results if best and row.get("id") == best), None)
         cache["search"][key] = best
+        _remember_quality(cache, key, chosen)
         cache["dirty"] = True
         polite_sleep(0.2)
         return best, "search"
