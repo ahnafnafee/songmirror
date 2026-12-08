@@ -192,3 +192,82 @@ def test_deleting_a_search_row_drops_its_quality_record(tmp_path, monkeypatch):
     store, path = _store(tmp_path, monkeypatch, {"found|a": "111"}, quality={"found|a": _ISRC_QUALITY})
     assert store.delete("qobuz", "found|a") == {"ok": True}
     assert "quality" not in json.loads(open(path, encoding="utf-8").read())
+
+
+# --- reissue rows ---
+
+_CD_ISRC = {"id": "112", "bit_depth": 16, "sampling_rate": 44.1, "hires": False, "isrc": "US1", "via": "isrc"}
+_REISSUE = {
+    "id": "111", "bit_depth": 24, "sampling_rate": 96, "hires": True, "isrc": "US1",
+    "via": "reissue", "superseded_id": "112", "album": "Midnight (Deluxe)",
+}
+_UPGRADE = {"checked": "2026-12-01", "id": "111"}
+
+
+def _upgrade_store(tmp_path, monkeypatch, upgrade, quality, search=None, manual=()):
+    store, path = _store(tmp_path, monkeypatch, search or {}, quality=quality)
+    with open(path, encoding="utf-8") as handle:
+        data = json.load(handle)
+    data["upgrade"] = upgrade
+    data["manual"] = list(manual)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle)
+    return store, path
+
+
+def test_an_isrc_key_with_an_upgrade_shows_the_upgrade_id_as_hires(tmp_path, monkeypatch):
+    store, _ = _upgrade_store(tmp_path, monkeypatch, {"a|b": _UPGRADE}, {"a|b": _REISSUE})
+    row = _rows(store)["a|b"]
+    assert row["target_id"] == "111"
+    assert row["quality"]["tier"] == "hires"
+    assert row["quality"]["via"] == "reissue"
+    assert row["quality"]["superseded_id"] == "112"
+    assert row["quality"]["album"] == "Midnight (Deluxe)"
+
+
+def test_a_search_row_with_an_upgrade_shows_the_upgrade_id(tmp_path, monkeypatch):
+    store, _ = _upgrade_store(
+        tmp_path, monkeypatch, {"a|b": _UPGRADE}, {"a|b": _REISSUE}, search={"a|b": "112"},
+    )
+    row = _rows(store)["a|b"]
+    assert row["target_id"] == "111" and row["quality"]["tier"] == "hires"
+
+
+def test_an_upgraded_key_is_tallied_as_hires_and_leaves_the_cd_filter(tmp_path, monkeypatch):
+    store, _ = _upgrade_store(tmp_path, monkeypatch, {"a|b": _UPGRADE}, {"a|b": _REISSUE})
+    assert store.providers()[0]["quality"] == {"hires": 1, "cd": 0, "unknown": 0}
+    assert _rows(store, kind="cd") == {}
+
+
+def test_a_negative_upgrade_leaves_the_row_as_the_cd(tmp_path, monkeypatch):
+    store, _ = _upgrade_store(
+        tmp_path, monkeypatch, {"a|b": {"checked": "2026-12-01", "id": None}}, {"a|b": _CD_ISRC},
+    )
+    row = _rows(store)["a|b"]
+    assert row["target_id"] == "112"
+    assert row["quality"]["tier"] == "cd"
+    assert row["quality"]["via"] == "isrc"
+    assert "superseded_id" not in row["quality"]
+    assert store.providers()[0]["quality"]["cd"] == 1
+    assert list(_rows(store, kind="cd")) == ["a|b"]
+
+
+def test_a_manual_row_ignores_an_upgrade(tmp_path, monkeypatch):
+    store, _ = _upgrade_store(
+        tmp_path, monkeypatch, {"a|b": _UPGRADE}, {}, search={"a|b": "999"}, manual=["a|b"],
+    )
+    row = _rows(store)["a|b"]
+    assert row["manual"] is True and row["target_id"] == "999"
+
+
+def test_deleting_a_row_drops_its_upgrade_entry(tmp_path, monkeypatch):
+    store, path = _upgrade_store(
+        tmp_path, monkeypatch,
+        {"a|b": _UPGRADE, "c|d": {"checked": "2026-12-01", "id": None}},
+        {"a|b": _REISSUE},
+    )
+    assert store.delete("qobuz", "a|b") == {"ok": True}
+    with open(path, encoding="utf-8") as handle:
+        saved = json.load(handle)
+    assert "a|b" not in saved.get("upgrade", {})
+    assert "c|d" in saved.get("upgrade", {})

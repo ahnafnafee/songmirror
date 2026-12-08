@@ -93,12 +93,33 @@ def _row_quality(cache, key, target_id, index):
     hires = hires if isinstance(hires, bool) else None
     if bit_depth is None and sampling_rate is None and hires is None:
         return None
-    return {
+    quality = {
         "bit_depth": bit_depth,
         "sampling_rate": sampling_rate,
         "hires": hires,
         "tier": _tier(bit_depth, sampling_rate, hires),
     }
+    if source is record:
+        for field in ("via", "superseded_id", "album"):
+            if record.get(field) is not None:
+                quality[field] = record[field]
+    return quality
+
+
+def _effective_id(cache, key, target_id, original_hits):
+    """The id a sync actually uses for a key: its upgrade (hi-res) id when one is cached.
+
+    A manual mapping and an original-song row keep their own id, because the
+    resolver lets those win over an upgrade.
+    """
+    if target_id is None or key in original_hits:
+        return target_id
+    if key in (cache.get("manual") or ()) and key in (cache.get("search") or {}):
+        return target_id
+    entry = (cache.get("upgrade") or {}).get(key)
+    if isinstance(entry, dict) and entry.get("id"):
+        return str(entry["id"])
+    return target_id
 
 
 def _isrc_hits(cache, original_hits):
@@ -238,7 +259,10 @@ class ResolveCacheStore:
             all_keys = (search.keys() | original_hits.keys() | isrc_hits.keys()
                         | (_original_only_misses(cache) - isrc_hits.keys()))
             matched = [
-                (key, search.get(key) or original_hits.get(key) or isrc_hits.get(key))
+                (key, _effective_id(
+                    cache, key,
+                    search.get(key) or original_hits.get(key) or isrc_hits.get(key),
+                    original_hits))
                 for key in all_keys
             ]
             row = {
@@ -284,6 +308,7 @@ class ResolveCacheStore:
             original = key in original_hits
             is_isrc = key in isrc_hits
             target_id = original_hits[key] if original else isrc_hits[key] if is_isrc else search_id
+            target_id = _effective_id(cache, key, target_id, original_hits)
             resolved = _row_quality(cache, key, target_id, index) if target_id else None
             if kind == "manual" and not manual:
                 continue
@@ -381,11 +406,13 @@ class ResolveCacheStore:
         path, cache = self._load(provider_id)
         if key in _isrc_hits(cache, _original_hits(cache)):
             del cache["quality"][key]
+            (cache.get("upgrade") or {}).pop(key, None)
             cache["dirty"] = True
             save_cache(path, cache)
             return {"ok": True}
         if key in _original_hits(cache):
             reject_original(cache, key)
+            (cache.get("upgrade") or {}).pop(key, None)
             # Keep the key listed, as "no match", so clearing no-match entries
             # can still send it back to an exact search.
             cache["search"].setdefault(key, None)
@@ -393,6 +420,7 @@ class ResolveCacheStore:
             return {"ok": True}
         if key in _original_only_misses(cache):
             del cache["original"][key]  # searched again on the next pass
+            (cache.get("upgrade") or {}).pop(key, None)
             cache["dirty"] = True
             save_cache(path, cache)
             return {"ok": True}
@@ -401,6 +429,7 @@ class ResolveCacheStore:
         del cache["search"][key]
         cache["manual"].discard(key)
         (cache.get("quality") or {}).pop(key, None)
+        (cache.get("upgrade") or {}).pop(key, None)
         # A stale original hidden behind this mapping must not take its place;
         # a rejection stays.
         entry = (cache.get("original") or {}).get(key)
