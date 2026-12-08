@@ -8,6 +8,7 @@ import pytest
 from songmirror.engine.matching import track_key
 from songmirror.engine.resolve_cache import MATCHING_CACHE_VERSION, load_cache, save_cache
 from songmirror.engine.targets import qobuz
+from songmirror.engine.targets.base import TargetAuthError, TargetTransientError
 from songmirror.engine.targets.qobuz import QobuzTarget
 
 TODAY = datetime.date(2026, 12, 8)
@@ -88,12 +89,14 @@ def test_the_brief_examples(case):
         assert record["id"] == "2002" and record["superseded_id"] == "1001"
         assert record["album"] == up_album
         assert record["isrc"] == up_isrc and record["bit_depth"] == 24
-        assert cache["upgrade"][key_of(cd)] == {"checked": "2026-12-08", "id": "2002"}
+        assert cache["upgrade"][key_of(cd)] == {
+            "checked": "2026-12-08", "id": "2002", "base": "1001", "duration_ms": cd_ms}
         assert cache["dirty"] is True
     else:
         assert result == ("1001", "isrc")
         assert cache["quality"][key_of(cd)]["via"] == "isrc"
-        assert cache["upgrade"][key_of(cd)] == {"checked": "2026-12-08", "id": None}
+        assert cache["upgrade"][key_of(cd)] == {
+            "checked": "2026-12-08", "id": None, "base": "1001", "duration_ms": cd_ms}
 
 
 def _scenario(**overrides):
@@ -120,6 +123,8 @@ def _resolved(up_overrides=None, source_extra=None):
     {"album": "Live at the Roxy", "quality": {"bit_depth": 24, "sampling_rate": 96, "hires": True}},
     {"album": "Oh, Inverted World (Acoustic Sessions)"},
     {"album": "Songs (Taylor's Version)"},
+    {"album": "Re-recording"},
+    {"album": "Oh, Inverted World (Re-recording)"},
     {"name": "New Slang (Mono Mix)"},
     {"name": "New Slang (Stereo Mix)"},
     {"name": "New Slang (Remix)"},
@@ -150,6 +155,14 @@ def test_remaster_noise_in_the_title_is_allowed(title):
     assert _resolved({"name": title})[0] == ("2002", "isrc")
 
 
+@pytest.mark.parametrize("overrides", [
+    {"album": "Oh, Inverted World (Remastered)"},
+    {"name": "New Slang (Deluxe Version)"},
+])
+def test_remaster_albums_and_deluxe_version_titles_are_eligible(overrides):
+    assert _resolved(overrides)[0] == ("2002", "isrc")
+
+
 def test_an_equal_resolution_is_not_an_upgrade():
     assert _resolved({"quality": CD})[0] == ("1001", "isrc")
 
@@ -165,12 +178,16 @@ def _days_ago(days):
     return (TODAY - datetime.timedelta(days=days)).isoformat()
 
 
+# The recording binding every cached upgrade entry carries (the CD pick and its duration).
+BOUND = {"base": "1001", "duration_ms": 231_000}
+
+
 @pytest.mark.parametrize("days, searches", [(0, 0), (29, 0), (31, 1)])
 def test_cache_freshness(days, searches):
     cd, up = _scenario()
     target = make_target([cd, up])
     cache = cache_for(cd)
-    cache["upgrade"] = {key_of(cd): {"checked": _days_ago(days), "id": "2002"}}
+    cache["upgrade"] = {key_of(cd): {"checked": _days_ago(days), "id": "2002", **BOUND}}
 
     result = target.resolve(source_of(cd), cache)
 
@@ -184,7 +201,7 @@ def test_a_fresh_cached_upgrade_keeps_the_existing_quality_record():
     cache = cache_for(cd)
     record = {"id": "2002", "via": "reissue", "superseded_id": "1001", "album": "x"}
     cache["quality"] = {key_of(cd): dict(record)}
-    cache["upgrade"] = {key_of(cd): {"checked": _days_ago(3), "id": "2002"}}
+    cache["upgrade"] = {key_of(cd): {"checked": _days_ago(3), "id": "2002", **BOUND}}
     make_target([cd, up]).resolve(source_of(cd), cache)
     assert cache["quality"][key_of(cd)] == record
 
@@ -196,7 +213,7 @@ def test_a_negative_result_is_cached_too(days, searches):
     cache = cache_for(cd)
     source = source_of(cd)
     target.resolve(source, cache)
-    assert cache["upgrade"][key_of(cd)] == {"checked": "2026-12-08", "id": None}
+    assert cache["upgrade"][key_of(cd)] == {"checked": "2026-12-08", "id": None, **BOUND}
     assert len(target.calls) == 1
 
     cache["upgrade"][key_of(cd)]["checked"] = _days_ago(days)
@@ -265,7 +282,7 @@ def test_a_search_pick_without_upgrade_is_recorded_via_search():
 def _upgraded():
     cd, up = _scenario()
     cache = cache_for(cd)
-    cache["upgrade"] = {key_of(cd): {"checked": _days_ago(1), "id": "2002"}}
+    cache["upgrade"] = {key_of(cd): {"checked": _days_ago(1), "id": "2002", **BOUND}}
     return cd, cache, source_of(cd)
 
 
@@ -322,11 +339,14 @@ def test_superseded_ids_falls_back_to_a_search_hit_then_the_quality_record():
     cd, cache, source = _upgraded()
     cache["isrc"] = {}
     cache["search"][key_of(cd)] = "1001"
+    cache["quality"] = {key_of(cd): {"id": "1001", **CD, "via": "search"}}
     target = make_target([])
     assert target.superseded_ids([source], cache) == {source["id"]: {"1001"}}
-    cache["search"] = {}
     cache["quality"] = {key_of(cd): {"id": "2002", "via": "reissue", "superseded_id": "1001"}}
     assert target.superseded_ids([source], cache) == {source["id"]: {"1001"}}
+    # Without any base pick the cached entry cannot be tied to a recording.
+    cache["search"] = {}
+    assert target.superseded_ids([source], cache) == {}
     cache["quality"] = {}
     assert target.superseded_ids([source], cache) == {}
 
@@ -345,7 +365,7 @@ def test_prefetch_checks_an_already_synced_track():
     target.prefetch([source_of(cd)], cache)
 
     assert target.calls == ["New Slang The Shins"]
-    assert cache["upgrade"][key_of(cd)] == {"checked": "2026-12-08", "id": "2002"}
+    assert cache["upgrade"][key_of(cd)] == {"checked": "2026-12-08", "id": "2002", **BOUND}
     record = cache["quality"][key_of(cd)]
     assert record["via"] == "reissue" and record["superseded_id"] == "1001"
     assert record["album"] == "Oh, Inverted World" and cache["dirty"] is True
@@ -359,7 +379,7 @@ def test_prefetch_with_no_eligible_upgrade_caches_the_negative():
     target = make_target([cd, up])
     cache = cache_for(cd)
     target.prefetch([source_of(cd)], cache)
-    assert cache["upgrade"][key_of(cd)] == {"checked": "2026-12-08", "id": None}
+    assert cache["upgrade"][key_of(cd)] == {"checked": "2026-12-08", "id": None, **BOUND}
 
 
 def test_prefetch_skips_tracks_without_a_pick():
@@ -512,3 +532,189 @@ def test_superseded_ids_skips_a_track_whose_pick_is_the_upgrade_itself():
     cd, cache, source = _upgraded()
     cache["isrc"] = {cd["isrc"]: [dict(cd, id="2002", **HI)]}
     assert make_target([]).superseded_ids([source], cache) == {}
+
+
+def _raising_target(rows):
+    target = make_target(rows)
+    good = target._search
+
+    def search(query, limit=20):
+        if target.broken:
+            target.calls.append(query)
+            raise TargetTransientError("qobuz hiccup")
+        return good(query, limit)
+
+    target.broken = True
+    target._search = search
+    return target
+
+
+def test_a_transient_upgrade_search_error_does_not_fail_the_pass_and_is_retried():
+    cd, up = _scenario()
+    target = _raising_target([cd, up])
+    cache = cache_for(cd)
+    source = source_of(cd)
+
+    target.prefetch([source], cache)
+
+    assert not cache.get("upgrade")
+    assert not cache.get("dirty")
+    assert target.resolve(source, cache) == ("1001", "isrc")
+    assert len(target.calls) == 2  # prefetch and resolve each tried
+    target.broken = False
+    target.prefetch([source], cache)
+    assert cache["upgrade"][key_of(cd)]["id"] == "2002"
+
+
+def test_a_transient_upgrade_error_keeps_the_previous_answer():
+    cd, up = _scenario()
+    target = _raising_target([cd, up])
+    cache = cache_for(cd)
+    cache["upgrade"] = {key_of(cd): {"checked": _days_ago(40), "id": "2002", **BOUND}}
+    assert target.resolve(source_of(cd), cache) == ("2002", "isrc")
+    assert cache["upgrade"][key_of(cd)]["checked"] == _days_ago(40)
+
+
+def test_a_transient_upgrade_error_ignores_an_entry_for_another_recording():
+    cd, up = _scenario()
+    target = _raising_target([cd, up])
+    cache = cache_for(cd)
+    cache["upgrade"] = {key_of(cd): {"checked": _days_ago(40), "id": "2002",
+                                     "base": "7777", "duration_ms": 231_000}}
+    assert target.resolve(source_of(cd), cache) == ("1001", "isrc")
+    assert cache["upgrade"][key_of(cd)]["base"] == "7777"
+
+
+def test_an_auth_error_in_the_upgrade_search_still_propagates():
+    cd, up = _scenario()
+    target = make_target([cd, up])
+
+    def search(query, limit=20):
+        raise TargetAuthError("denied")
+
+    target._search = search
+    with pytest.raises(TargetAuthError):
+        target.prefetch([source_of(cd)], cache_for(cd))
+
+
+def test_a_cached_upgrade_is_reused_for_the_same_recording_without_searching():
+    cd, up = _scenario()
+    target = make_target([cd, up])
+    cache = cache_for(cd)
+    cache["upgrade"] = {key_of(cd): {"checked": _days_ago(1), "id": "2002", "base": "1001",
+                                     "duration_ms": 233_000}}
+    assert target.resolve(source_of(cd), cache) == ("2002", "isrc")
+    assert target.calls == []
+
+
+def test_a_legacy_entry_without_a_base_is_rechecked_once():
+    cd, up = _scenario()
+    target = make_target([cd, up])
+    cache = cache_for(cd)
+    cache["upgrade"] = {key_of(cd): {"checked": _days_ago(1), "id": "2002"}}
+    source = source_of(cd)
+    assert target._upgrade_id(source, cache) is None
+    target.prefetch([source], cache)
+    assert len(target.calls) == 1
+    assert cache["upgrade"][key_of(cd)] == {"checked": "2026-12-08", "id": "2002", **BOUND}
+    target.prefetch([source], cache)
+    assert len(target.calls) == 1
+
+
+def test_a_different_recording_with_the_same_key_does_not_inherit_the_upgrade():
+    cd, cache, source = _upgraded()
+    other = row("1003", cd["name"], cd["artist"], "Oh, Inverted World (Live)", "USXXX0000001", 261_000)
+    cache["isrc"][other["isrc"]] = [other]
+    second = source_of(other)
+    target = make_target([])
+
+    assert target._upgrade_id(source, cache) == "2002"
+    assert target._upgrade_id(second, cache) is None
+    assert target.expected_ids([second], {}, cache) == {second["id"]: {"1003"}}
+    assert target.validate_link(second, "1003", cache) == ("1003", "link")
+    assert target.superseded_ids([second], cache) == {}
+    assert target.resolve(second, cache) == ("1003", "isrc")
+    assert target.calls == [f"{cd['name']} {cd['artist']}"]  # rechecked, not reused
+
+
+@pytest.mark.parametrize("entry_ms, track_ms, fits", [
+    (231_000, 235_000, True), (231_000, 236_000, False), (None, None, True),
+    (None, 231_000, False), (231_000, None, False), (0, None, True),
+])
+def test_entry_fits_compares_the_binding_durations(entry_ms, track_ms, fits):
+    entry = {"checked": "2026-12-08", "id": "2002", "base": "1001", "duration_ms": entry_ms}
+    assert QobuzTarget._entry_fits(entry, {"duration_ms": track_ms}, {"id": "1001"}) is fits
+    assert QobuzTarget._entry_fits(entry, {"duration_ms": track_ms}, {"id": "1002"}) is False
+    assert QobuzTarget._entry_fits(entry, {"duration_ms": track_ms}, None) is False
+
+
+def test_forget_rejected_upgrade_turns_the_entry_negative_and_restores_the_base():
+    cd, up = _scenario()
+    target = make_target([cd, up])
+    cache = cache_for(cd)
+    source = source_of(cd)
+    target.prefetch([source], cache)
+    assert target._upgrade_id(source, cache) == "2002"
+    cache["dirty"] = False
+
+    target.forget_rejected_upgrade(source, "9999", cache)  # not the cached id: no-op
+    assert target._upgrade_id(source, cache) == "2002" and cache["dirty"] is False
+
+    target.forget_rejected_upgrade(source, "2002", cache)
+
+    assert cache["upgrade"][key_of(cd)] == {"checked": "2026-12-08", "id": None, **BOUND}
+    assert cache["dirty"] is True
+    assert target._upgrade_id(source, cache) is None
+    assert target.expected_ids([source], {}, cache) == {source["id"]: {"1001"}}
+    assert cache["quality"][key_of(cd)]["via"] == "isrc" and cache["quality"][key_of(cd)]["id"] == "1001"
+    target.prefetch([source], cache)  # not retried inside the recheck window
+    assert len(target.calls) == 1
+
+
+SEARCH_BASE = {"id": "1001", "bit_depth": 16, "sampling_rate": 44.1, "hires": False, "isrc": None,
+               "via": "search"}
+
+
+def test_a_lapsed_upgrade_of_a_text_search_pick_restores_the_base_record():
+    cd, up = _scenario()
+    source = {"id": "sp-1", "name": cd["name"], "artists": [cd["artist"]], "duration_ms": cd["duration_ms"]}
+    target = make_target([cd, up])
+    cache = {"isrc": {}, "search": {key_of(cd): "1001"}, "manual": set(),
+             "quality": {key_of(cd): dict(SEARCH_BASE)}}
+    target.prefetch([source], cache)
+    assert cache["quality"][key_of(cd)]["via"] == "reissue"
+    assert cache["quality"][key_of(cd)]["base"] == SEARCH_BASE
+
+    lapsed = make_target([cd])
+    cache["upgrade"][key_of(cd)]["checked"] = _days_ago(31)
+    lapsed.prefetch([source], cache)
+
+    assert cache["quality"][key_of(cd)] == SEARCH_BASE
+    assert len(lapsed.calls) == 1
+    assert QobuzTarget._search_pick(cache, key_of(cd)) == SEARCH_BASE
+    cache["upgrade"][key_of(cd)]["checked"] = _days_ago(31)
+    lapsed.prefetch([source], cache)
+    assert len(lapsed.calls) == 2
+
+
+def test_a_lapsed_legacy_reissue_record_without_a_base_is_not_deleted():
+    cd, _ = _scenario()
+    source = {"id": "sp-1", "name": cd["name"], "artists": [cd["artist"]], "duration_ms": cd["duration_ms"]}
+    cache = {"isrc": {}, "search": {key_of(cd): "1001"}, "manual": set(),
+             "quality": {key_of(cd): {"id": "2002", "via": "reissue", "superseded_id": "1001"}},
+             "upgrade": {key_of(cd): {"checked": _days_ago(31), "id": "2002"}}}
+    make_target([cd]).prefetch([source], cache)
+    assert QobuzTarget._search_pick(cache, key_of(cd)) == {
+        "id": "1001", "bit_depth": None, "sampling_rate": None, "hires": None, "isrc": None, "via": "search"}
+
+
+def test_a_higher_sampling_rate_at_cd_depth_is_an_upgrade():
+    """16/48 outranks 16/44.1 even though Qobuz does not flag it hi-res (owner ruling)."""
+    result, cache = _resolved({"quality": {"bit_depth": 16, "sampling_rate": 48, "hires": False}})
+    assert result == ("2002", "isrc")
+    assert cache["quality"][next(iter(cache["quality"]))]["via"] == "reissue"
+
+
+def test_an_equal_resolution_candidate_is_not_an_upgrade():
+    result, _ = _resolved({"quality": {"bit_depth": 16, "sampling_rate": 44.1, "hires": False}})
+    assert result == ("1001", "isrc")

@@ -67,7 +67,7 @@ def _score(track, candidate):
     )
 
 
-def _quality_record(candidate, via=None, superseded_id=None, album=None):
+def _quality_record(candidate, via=None, superseded_id=None, album=None, base=None):
     record = {
         "id": str(candidate["id"]),
         "bit_depth": candidate.get("bit_depth"),
@@ -81,17 +81,19 @@ def _quality_record(candidate, via=None, superseded_id=None, album=None):
         record["superseded_id"] = str(superseded_id)
     if album is not None:
         record["album"] = album
+    if base is not None:
+        record["base"] = base
     return record
 
 
-def _remember_quality(cache, key, candidate, *, via=None, superseded_id=None, album=None):
+def _remember_quality(cache, key, candidate, *, via=None, superseded_id=None, album=None, base=None):
     """Record the edition chosen for `key`; mark dirty only on a real change."""
     quality = cache.setdefault("quality", {})
     if candidate is None:
         if quality.pop(key, None) is not None:
             cache["dirty"] = True
         return
-    record = _quality_record(candidate, via, superseded_id, album)
+    record = _quality_record(candidate, via, superseded_id, album, base)
     if quality.get(key) != record:
         quality[key] = record
         cache["dirty"] = True
@@ -163,7 +165,7 @@ _DASH_SUFFIX = re.compile(r"\s+[-–—]\s+([^-–—]+)$")
 # Albums that hold a different performance of the song, not a remaster of it.
 _ALBUM_MARKER = re.compile(
     r"\b(?:live|acoustic|unplugged|demos?|sessions?|instrumental|karaoke|remix|"
-    r"re[- ]?record(?:ed)?|taylor[’']?s version|songs of surrender)\b",
+    r"re[- ]?record(?:ed|ing)?|taylor[’']?s version|songs of surrender)\b",
     re.IGNORECASE,
 )
 
@@ -210,9 +212,11 @@ def _upgrade_eligible(track, pick, candidate):
         return False
     if abs(duration - candidate_duration) > UPGRADE_DURATION_TOLERANCE_MS:
         return False
-    if not _score(track, candidate)[1] or not recording_metadata_compatible(track, candidate):
-        return False
     source_title, candidate_title = _strip_noise(track.get("name")), _strip_noise(candidate.get("name"))
+    stripped_track, stripped_candidate = {**track, "name": source_title}, {**candidate, "name": candidate_title}
+    if not _score(stripped_track, stripped_candidate)[1] or not recording_metadata_compatible(
+            stripped_track, stripped_candidate):
+        return False
     if loose_name(source_title) != loose_name(candidate_title):
         return False
     if creative_version_markers(candidate_title) - creative_version_markers(source_title):
@@ -638,6 +642,9 @@ class QobuzTarget(MirrorTarget):
         if isinstance(record, dict) and str(record.get("id")) == str(found) and record.get("via") != "reissue":
             return record
         if isinstance(record, dict) and record.get("via") == "reissue" and str(record.get("superseded_id")) == str(found):
+            base = record.get("base")
+            if isinstance(base, dict) and str(base.get("id")) == str(found):
+                return base
             # The CD row is gone; an upgrade only happens off a non-hi-res pick.
             return {"id": str(found), "bit_depth": 16, "sampling_rate": 44.1, "hires": False}
         return None
@@ -646,15 +653,43 @@ class QobuzTarget(MirrorTarget):
         return self._isrc_pick(track, cache) or self._search_pick(cache, key)
 
     @staticmethod
+    def _entry_fits(entry, track, pick):
+        """Whether a cached upgrade entry was found for this very recording and base edition."""
+        if pick is None or not isinstance(entry, dict) or str(entry.get("base")) != str(pick["id"]):
+            return False
+        duration, cached = _positive_number(track.get("duration_ms")), _positive_number(entry.get("duration_ms"))
+        if duration and cached:
+            return abs(duration - cached) <= UPGRADE_DURATION_TOLERANCE_MS
+        return not duration and not cached
+
+    @staticmethod
     def _upgrade_id(track, cache):
-        entry = (cache.get("upgrade") or {}).get(QobuzTarget._key(track))
+        key = QobuzTarget._key(track)
+        entry = (cache.get("upgrade") or {}).get(key)
         found = entry.get("id") if isinstance(entry, dict) else None
         if not isinstance(found, str) or not found or QobuzTarget._is_manual(track, cache):
             return None
-        pick = QobuzTarget._isrc_pick(track, cache)
-        if pick is not None and _is_hires(pick):
+        pick = QobuzTarget._isrc_pick(track, cache) or QobuzTarget._search_pick(cache, key)
+        if pick is None or _is_hires(pick):
             return None  # refreshed ISRC data already offers hi-res; never swap it away
-        return found
+        return found if QobuzTarget._entry_fits(entry, track, pick) else None
+
+    def forget_rejected_upgrade(self, track, target_id, cache):
+        """The target permanently refused `target_id`: stop offering it for this recording."""
+        key = self._key(track)
+        entry = (cache.get("upgrade") or {}).get(key)
+        if not isinstance(entry, dict) or not entry.get("id") or entry["id"] != str(target_id):
+            return
+        negative = {"checked": _today().isoformat(), "id": None}
+        negative.update({name: entry[name] for name in ("base", "duration_ms") if name in entry})
+        cache["upgrade"][key] = negative
+        cache["dirty"] = True
+        record = (cache.get("quality") or {}).get(key)
+        pick = self._current_pick(track, cache, key)
+        if pick is None and isinstance(record, dict) and record.get("superseded_id"):
+            pick = {"id": record["superseded_id"]}
+        if pick is not None:
+            self._drop_reissue(cache, key, pick)
 
     @staticmethod
     def _void_upgrade(cache, key, pick):
@@ -678,15 +713,22 @@ class QobuzTarget(MirrorTarget):
                 age = (today - datetime.date.fromisoformat(str(entry.get("checked")))).days
             except ValueError:
                 age = None
-            if age is not None and 0 <= age <= UPGRADE_RECHECK_DAYS:
+            if age is not None and 0 <= age <= UPGRADE_RECHECK_DAYS and self._entry_fits(entry, track, pick):
                 return {"id": entry["id"], "_cached": True} if entry.get("id") else None
         searched = results is None
         if searched:
-            results = self._search(self._upgrade_query(track)) or []
+            try:
+                results = self._search(self._upgrade_query(track)) or []
+            except TargetTransientError:
+                # Best effort: keep the earlier answer and retry on the next pass.
+                if isinstance(entry, dict) and entry.get("id") and self._entry_fits(entry, track, pick):
+                    return {"id": entry["id"], "_cached": True}
+                return None
         eligible = [row for row in results if _upgrade_eligible(track, pick, row)]
         best = max(eligible, key=lambda row: (_resolution_rank(row), _score(track, row)[0]), default=None)
         cache.setdefault("upgrade", {})[key] = {
-            "checked": today.isoformat(), "id": str(best["id"]) if best else None}
+            "checked": today.isoformat(), "id": str(best["id"]) if best else None,
+            "base": str(pick["id"]), "duration_ms": _positive_number(track.get("duration_ms")) or None}
         cache["dirty"] = True
         if searched:
             polite_sleep(0.2)
@@ -698,9 +740,10 @@ class QobuzTarget(MirrorTarget):
         return f"{track.get('name', '')} {primary}".strip()
 
     @staticmethod
-    def _remember_reissue(cache, key, pick, upgrade):
+    def _remember_reissue(cache, key, pick, upgrade, via=None):
+        base = _quality_record(pick, via=pick.get("via") or via or "isrc")
         _remember_quality(cache, key, upgrade, via="reissue", superseded_id=pick["id"],
-                          album=upgrade.get("album"))
+                          album=upgrade.get("album"), base=base)
 
     @staticmethod
     def _drop_reissue(cache, key, pick):
@@ -710,8 +753,13 @@ class QobuzTarget(MirrorTarget):
             return
         if pick.get("name") is not None:
             _remember_quality(cache, key, pick, via="isrc")
+            return
+        base = record.get("base")
+        if isinstance(base, dict) and str(base.get("id")) == str(pick["id"]):
+            cache["quality"][key] = dict(base)
+            cache["dirty"] = True
         else:
-            _remember_quality(cache, key, None)
+            _remember_quality(cache, key, {"id": pick["id"]}, via="search")
 
     def superseded_ids(self, source_tracks, cache):
         """{source id: {CD id}} for tracks served by a cached reissue upgrade. No network."""
@@ -769,7 +817,7 @@ class QobuzTarget(MirrorTarget):
             return None
         if upgrade.get("_cached"):
             return str(upgrade["id"]), method
-        self._remember_reissue(cache, key, pick, upgrade)
+        self._remember_reissue(cache, key, pick, upgrade, via="search" if method == "search" else None)
         return str(upgrade["id"]), method
 
     def resolve(self, track, cache):
