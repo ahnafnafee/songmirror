@@ -761,6 +761,21 @@ export interface TransferSourcePreview {
   external_url: string
 }
 
+/** The edition a cached match points at. Absent entirely when the service
+ * gave no quality metadata for that id — which is not the same as CD. */
+export interface ResolveCacheQuality {
+  bit_depth?: number | null
+  sampling_rate?: number | null
+  hires?: boolean
+}
+
+/** Counts behind the account's quality summary line. */
+export interface ResolveCacheQualityTally {
+  hires: number
+  cd: number
+  unknown: number
+}
+
 /** GET /api/resolve-cache: one provider's cached-mapping counts. */
 export interface ResolveCacheProvider {
   id: string
@@ -774,6 +789,7 @@ export interface ResolveCacheProvider {
   unmatched: number
   /** Unmatched uploads mapped to the plain original song by the same artist. */
   original: number
+  quality?: ResolveCacheQualityTally
 }
 
 /** One cached `name|artist -> catalog id` mapping. */
@@ -789,6 +805,8 @@ export interface ResolveCacheEntry {
   original: boolean
   /** Empty when there is no id to link to. */
   url: string
+  /** The edition `target_id` resolves to, when the cache knows it. */
+  quality?: ResolveCacheQuality
 }
 
 export interface ResolveCachePage {
@@ -797,7 +815,7 @@ export interface ResolveCachePage {
   entries: ResolveCacheEntry[]
 }
 
-export type ResolveCacheKind = 'all' | 'manual' | 'unmatched' | 'original'
+export type ResolveCacheKind = 'all' | 'manual' | 'unmatched' | 'original' | 'cd'
 
 export interface ClearUnmatchedResponse {
   removed: number

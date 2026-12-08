@@ -26,6 +26,7 @@ const KIND_OPTIONS = [
   { value: 'all', get label() { return t("All") } },
   { value: 'manual', get label() { return t("Set by hand") } },
   { value: 'original', get label() { return t("Original song") } },
+  { value: 'cd', get label() { return t("CD quality") } },
   { value: 'unmatched', get label() { return t("No match") } },
 ]
 
@@ -104,15 +105,28 @@ export default function ResolveMappings() {
         /></div>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            {providers.map((row) => (
-              <ProviderTab
-                key={row.id}
-                row={row}
-                active={row.id === provider}
-                onSelect={() => setProvider(row.id)}
-              />
-            ))}
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap gap-2">
+              {providers.map((row) => (
+                <ProviderTab
+                  key={row.id}
+                  row={row}
+                  active={row.id === provider}
+                  onSelect={() => setProvider(row.id)}
+                />
+              ))}
+            </div>
+            {/* The edition mix for the selected account. Rows with no quality
+                metadata are counted apart: unknown is not the same as CD. */}
+            {current?.quality && (
+              <p className="text-xs text-text-3">
+                {t("{{hires, number}} hi-res · {{cd, number}} CD · {{unknown, number}} unknown", {
+                  hires: current.quality.hires,
+                  cd: current.quality.cd,
+                  unknown: current.quality.unknown,
+                })}
+              </p>
+            )}
           </div>
 
           <Card className="flex flex-col overflow-hidden">
