@@ -319,7 +319,9 @@ def save_cache(cache_file, cache, *, manual_keys=()):
     check date, then a hit over a miss from the same day; a non-rejected
     original never overwrites a hand-set match saved meanwhile. Edition quality
     records and reissue-upgrade checks merge per key like ISRC candidates and
-    are written only when present.
+    are written only when present. A key's quality record travels with its
+    upgrade check: when this save's upgrade change is applied so is its quality,
+    and when the upgrade loses to a concurrent write the quality is dropped too.
     """
     if not cache.get("dirty", False):
         return
@@ -363,31 +365,39 @@ def save_cache(cache_file, cache, *, manual_keys=()):
             else:
                 merged["isrc"][key] = after
 
+        base_upgrade = baseline.get("upgrade", {})
+        local_upgrade = local_baseline.get("upgrade", {})
+        after_upgrade = cache.get("upgrade", {})
+        upgrade_applied = {}
+        for key in base_upgrade.keys() | after_upgrade.keys():
+            before = base_upgrade.get(key, _MISSING)
+            after = after_upgrade.get(key, _MISSING)
+            if after == before:
+                continue
+            upgrade_applied[key] = merged["upgrade"].get(key, _MISSING) == local_upgrade.get(key, _MISSING)
+            if not upgrade_applied[key]:
+                continue
+            if after is _MISSING:
+                merged["upgrade"].pop(key, None)
+            else:
+                merged["upgrade"][key] = after
+
         base_quality = baseline.get("quality", {})
         local_quality = local_baseline.get("quality", {})
         after_quality = cache.get("quality", {})
         for key in base_quality.keys() | after_quality.keys():
             before = base_quality.get(key, _MISSING)
             after = after_quality.get(key, _MISSING)
-            if after == before or merged["quality"].get(key, _MISSING) != local_quality.get(key, _MISSING):
+            if after == before:
+                continue
+            paired = upgrade_applied.get(key)  # the quality record travels with its upgrade verdict
+            if paired is False or (paired is None
+                                   and merged["quality"].get(key, _MISSING) != local_quality.get(key, _MISSING)):
                 continue
             if after is _MISSING:
                 merged["quality"].pop(key, None)
             else:
                 merged["quality"][key] = after
-
-        base_upgrade = baseline.get("upgrade", {})
-        local_upgrade = local_baseline.get("upgrade", {})
-        after_upgrade = cache.get("upgrade", {})
-        for key in base_upgrade.keys() | after_upgrade.keys():
-            before = base_upgrade.get(key, _MISSING)
-            after = after_upgrade.get(key, _MISSING)
-            if after == before or merged["upgrade"].get(key, _MISSING) != local_upgrade.get(key, _MISSING):
-                continue
-            if after is _MISSING:
-                merged["upgrade"].pop(key, None)
-            else:
-                merged["upgrade"][key] = after
 
         before_excluded = baseline.get("shared_exclusions", set())
         after_excluded = cache.get("shared_exclusions", set())

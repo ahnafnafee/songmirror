@@ -573,7 +573,7 @@ def same_unresolved_recording(source_track, existing_track, threshold=0.8):
 
 
 def compute_diff(sp_tracks, target_tracks, expected_by_sp, target_id_of, threshold=FUZZY_THRESHOLD,
-                 trusted=frozenset(), superseded=None):
+                 trusted=frozenset(), superseded=None, replacements=None):
     """Set diff shared by every target.
 
     expected_by_sp: {spotify_track_id: set(target_ids)} the Spotify track is
@@ -592,6 +592,10 @@ def compute_diff(sp_tracks, target_tracks, expected_by_sp, target_id_of, thresho
     deliberately replaced with a better edition. They never satisfy that source
     track by title key, and stop being protected by it once its replacement
     (a non-empty expected set) is already on the target.
+    replacements: {source track id: set(str target ids)} the replacement ids of
+    superseded tracks. When given, a superseded entry is only retired once one
+    of those ids is present in the track's expected set; other expected ids
+    (an original-song match) neither retire it nor stop the track being added.
     """
     superseded = superseded or {}
     target_by_id, target_by_key = {}, {}
@@ -620,9 +624,13 @@ def compute_diff(sp_tracks, target_tracks, expected_by_sp, target_id_of, thresho
         keys = spotify_track_keys(tr)
         version = recording_version_signature(tr.get("name"))
         replaced = {str(x) for x in superseded.get(tr_id) or ()}
+        replacement_present = bool(expected)
+        if replaced and replacements is not None:
+            replacement_present = bool(
+                {str(t) for t in expected} & replacements.get(tr_id, set()))
         sp_by_version.setdefault(version, []).append(
-            (keys, tr, replaced if expected else frozenset()))
-        if expected:
+            (keys, tr, replaced if replacement_present else frozenset()))
+        if expected and (replacement_present or not replaced):
             continue
         if any(compatible(tr, target) for key in keys for target in target_by_key.get(key, [])
                if not replaced or str(target_id_of(target)) not in replaced):

@@ -1015,14 +1015,18 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     links = _recover_archived_links(
         songs, source_key, target, sp_tracks, links)
     target.prefetch(sp_tracks, cache)
+    own_expected = target.expected_ids(sp_tracks, links, cache)
     expected_by_source = {
         source_id: set(target_ids)
-        for source_id, target_ids in target.expected_ids(sp_tracks, links, cache).items()
+        for source_id, target_ids in own_expected.items()
     }
     superseded_fn = getattr(target, "superseded_ids", None)
     superseded = {
         source_id: {str(x) for x in ids}
         for source_id, ids in ((superseded_fn(sp_tracks, cache) if superseded_fn else None) or {}).items()
+    }
+    replacements = {
+        sid: {str(x) for x in own_expected.get(sid, ())} for sid in superseded
     }
     # Aggregate rows remember the physical ids supplied by every constituent
     # provider. A same-provider merge can therefore prove membership directly
@@ -1062,7 +1066,7 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
             trusted.add((track["id"], str(orig_tid)))
     to_add, to_remove = compute_diff(
         sp_tracks, tgt_tracks, expected_by_source, member_id, trusted=trusted,
-        superseded=superseded,
+        superseded=superseded, replacements=replacements,
     )
     if to_add:
         log_note(f"resolving {len(to_add)} new track(s) on {target.name}...", tag=tag)
@@ -1218,7 +1222,7 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     # its identity had just been proven above.
     _unused_additions, to_remove = compute_diff(
         sp_tracks, tgt_tracks, expected_by_source, member_id, trusted=trusted,
-        superseded=superseded,
+        superseded=superseded, replacements=replacements,
     )
     ordered_source = tracks_oldest_first(sp_tracks)
     current_by_source = _ordered_current_matches(
@@ -1402,6 +1406,10 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
                     not_found.extend(relying)
                     for track in relying + ([rejected_track] if rejected_method == "original" else []):
                         _forget_original(target, track, cache, pass_date)
+                forget_upgrade = getattr(target, "forget_rejected_upgrade", None)
+                if forget_upgrade:
+                    for rejected_tid, _label, _method, rejected_track in rejected:
+                        forget_upgrade(rejected_track, rejected_tid, cache)
                 guard = True
                 for source_id in rejected_source_ids:
                     new_links.pop(source_id, None)
