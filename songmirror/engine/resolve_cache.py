@@ -119,6 +119,12 @@ def reject_original(cache, key, today=None):
     cache["dirty"] = True
 
 
+def _valid_upgrade(entry):
+    """An upgrade-check entry: a checked date and a string id or None."""
+    return (isinstance(entry, dict) and isinstance(entry.get("checked"), str)
+            and (entry.get("id") is None or isinstance(entry["id"], str)))
+
+
 def _read(path):
     try:
         with open(path, encoding="utf-8") as stream:
@@ -138,6 +144,10 @@ def _read(path):
     quality = data.get("quality", {})
     if not isinstance(quality, dict):
         quality = {}  # display-only data must never stop a sync
+    upgrade = data.get("upgrade", {})
+    if not isinstance(upgrade, dict):
+        upgrade = {}
+    upgrade = {key: entry for key, entry in upgrade.items() if _valid_upgrade(entry)}
     if migrate:
         # A saved original can stand for a different recording in a playlist.
         # Keep that membership evidence when ordinary search results expire.
@@ -149,6 +159,7 @@ def _read(path):
     return {
         "isrc": {} if migrate else data.get("isrc", {}),
         "quality": {} if migrate else quality,
+        "upgrade": {} if migrate else upgrade,
         "search": {key: value for key, value in search.items() if key in manual} if migrate else search,
         "manual": manual,
         "shared_exclusions": set(data.get("shared_exclusions") or []),
@@ -160,7 +171,7 @@ def _read(path):
 def _snapshot(cache):
     return deepcopy(
         {key: cache.get(key, set() if key in ("manual", "shared_exclusions") else {})
-         for key in ("isrc", "search", "manual", "shared_exclusions", "original", "quality")}
+         for key in ("isrc", "search", "manual", "shared_exclusions", "original", "quality", "upgrade")}
     )
 
 
@@ -242,7 +253,8 @@ def load_cache(cache_file, *, fallbacks=(), provider=None):
 
     Matching-version upgrades discard automatic results and ISRC candidates,
     while preserving the search keys explicitly chosen by the user. The display-only
-    edition quality records are discarded with them and never inherited. Original
+    edition quality records and reissue-upgrade checks are discarded with them
+    and never inherited. Original
     hits and user rejections also survive upgrades. Original misses can retry
     with the new rules. Originals are never inherited from sibling caches.
     """
@@ -306,7 +318,8 @@ def save_cache(cache_file, cache, *, manual_keys=()):
     Original-song entries merge per key: a rejection wins, then the later
     check date, then a hit over a miss from the same day; a non-rejected
     original never overwrites a hand-set match saved meanwhile. Edition quality
-    records merge per key like ISRC candidates and are written only when present.
+    records and reissue-upgrade checks merge per key like ISRC candidates and
+    are written only when present.
     """
     if not cache.get("dirty", False):
         return
@@ -316,7 +329,7 @@ def save_cache(cache_file, cache, *, manual_keys=()):
     baseline = cache.get(
         "_baseline",
         {"search": {}, "isrc": {}, "manual": set(), "shared_exclusions": set(), "original": {},
-         "quality": {}},
+         "quality": {}, "upgrade": {}},
     )
     local_baseline = cache.get("_local_baseline", baseline)
     with _writer_lock(path):
@@ -363,6 +376,19 @@ def save_cache(cache_file, cache, *, manual_keys=()):
             else:
                 merged["quality"][key] = after
 
+        base_upgrade = baseline.get("upgrade", {})
+        local_upgrade = local_baseline.get("upgrade", {})
+        after_upgrade = cache.get("upgrade", {})
+        for key in base_upgrade.keys() | after_upgrade.keys():
+            before = base_upgrade.get(key, _MISSING)
+            after = after_upgrade.get(key, _MISSING)
+            if after == before or merged["upgrade"].get(key, _MISSING) != local_upgrade.get(key, _MISSING):
+                continue
+            if after is _MISSING:
+                merged["upgrade"].pop(key, None)
+            else:
+                merged["upgrade"][key] = after
+
         before_excluded = baseline.get("shared_exclusions", set())
         after_excluded = cache.get("shared_exclusions", set())
         merged["shared_exclusions"] |= after_excluded - before_excluded
@@ -396,6 +422,8 @@ def save_cache(cache_file, cache, *, manual_keys=()):
         }
         if merged["quality"]:
             payload["quality"] = merged["quality"]
+        if merged["upgrade"]:
+            payload["upgrade"] = merged["upgrade"]
         if merged["shared_exclusions"]:
             payload["shared_exclusions"] = sorted(merged["shared_exclusions"])
         if merged["original"]:

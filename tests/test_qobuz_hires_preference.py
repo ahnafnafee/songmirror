@@ -15,6 +15,13 @@ SOURCE = {"name": "Creep", "artists": ["Radiohead"], "duration_ms": 180_000, "is
 KEY = track_key("Creep", "Radiohead")
 
 
+@pytest.fixture(autouse=True)
+def _no_upgrade_catalog_search(monkeypatch):
+    """A non-hi-res ISRC pick now triggers one reissue search; these tests have no catalog."""
+    monkeypatch.setattr(qobuz, "polite_sleep", lambda *_: None)
+    monkeypatch.setattr(QobuzTarget, "_search", lambda self, query, limit=20: [])
+
+
 def candidate(cid, bit_depth=None, sampling_rate=None, hires=None, **overrides):
     row = {"id": cid, "name": "Creep", "artist": "Radiohead", "duration_ms": 180_000, "isrc": ISRC}
     if bit_depth is not None:
@@ -185,6 +192,7 @@ def test_isrc_resolve_records_the_chosen_edition_once():
 
     assert cache["quality"][KEY] == {
         "id": "hires", "bit_depth": 24, "sampling_rate": 96.0, "hires": True, "isrc": ISRC,
+        "via": "isrc",
     }
     assert cache["dirty"] is True
     cache["dirty"] = False

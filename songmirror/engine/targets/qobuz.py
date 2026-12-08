@@ -5,9 +5,11 @@ changes; stream/file-url endpoints are deliberately not part of this adapter.
 Approved partner credentials remain a backward-compatible fallback.
 """
 
+import datetime
 import math
 import os
 import random
+import re
 import time
 
 import requests
@@ -15,7 +17,17 @@ import requests
 from ...qobuz_web import parse_web_request
 from ..config import REQUEST_TIMEOUT, polite_sleep, required_env
 from ..logs import log_warn
-from ..matching import normalize_text, romanized, score_candidate, track_key
+from ..matching import (
+    FUZZY_THRESHOLD,
+    _artist_similarity,
+    creative_version_markers,
+    loose_name,
+    normalize_text,
+    recording_metadata_compatible,
+    romanized,
+    score_candidate,
+    track_key,
+)
 from .base import MirrorTarget, TargetAuthError, TargetTransientError
 from .provider_utils import best_candidate, compatible_isrc_candidates, source_playlist_details, title_with_version
 
@@ -55,24 +67,31 @@ def _score(track, candidate):
     )
 
 
-def _quality_record(candidate):
-    return {
+def _quality_record(candidate, via=None, superseded_id=None, album=None):
+    record = {
         "id": str(candidate["id"]),
         "bit_depth": candidate.get("bit_depth"),
         "sampling_rate": candidate.get("sampling_rate"),
         "hires": candidate.get("hires"),
         "isrc": candidate.get("isrc"),
     }
+    if via:
+        record["via"] = via
+    if superseded_id is not None:
+        record["superseded_id"] = str(superseded_id)
+    if album is not None:
+        record["album"] = album
+    return record
 
 
-def _remember_quality(cache, key, candidate):
+def _remember_quality(cache, key, candidate, *, via=None, superseded_id=None, album=None):
     """Record the edition chosen for `key`; mark dirty only on a real change."""
     quality = cache.setdefault("quality", {})
     if candidate is None:
         if quality.pop(key, None) is not None:
             cache["dirty"] = True
         return
-    record = _quality_record(candidate)
+    record = _quality_record(candidate, via, superseded_id, album)
     if quality.get(key) != record:
         quality[key] = record
         cache["dirty"] = True
@@ -131,6 +150,74 @@ def _available(track):
     """Qobuz search still lists tracks the account can't play (region or
     rights). Those can't be added to a playlist, so they never count as a match."""
     return track.get("streamable") is not False and track.get("displayable") is not False
+
+
+UPGRADE_RECHECK_DAYS = 30
+UPGRADE_DURATION_TOLERANCE_MS = 4000
+
+_NOISE_KEYWORD = re.compile(r"remaster(?:ed)?|deluxe|anniversary|expanded|edition|reissue")
+_NOISE_FILLER = re.compile(
+    r"remaster(?:ed)?|deluxe|anniversary|expanded|edition|reissue|version|\d{4}|\d+(?:st|nd|rd|th)")
+_BRACKET_GROUP = re.compile(r"\s*[\(\[]([^()\[\]]*)[\)\]]")
+_DASH_SUFFIX = re.compile(r"\s+[-–—]\s+([^-–—]+)$")
+# Albums that hold a different performance of the song, not a remaster of it.
+_ALBUM_MARKER = re.compile(
+    r"\b(?:live|acoustic|unplugged|demos?|sessions?|instrumental|karaoke|remix|"
+    r"re[- ]?record(?:ed)?|taylor[’']?s version|songs of surrender)\b",
+    re.IGNORECASE,
+)
+
+
+def _today():
+    return datetime.date.today()
+
+
+def _is_noise(text):
+    lowered = str(text).casefold()
+    if not _NOISE_KEYWORD.search(lowered):
+        return False
+    return not re.sub(r"[\W_]+", "", _NOISE_FILLER.sub(" ", lowered))
+
+
+def _strip_noise(title):
+    """Drop remaster/reissue decoration that does not change the recording."""
+    title = _BRACKET_GROUP.sub(lambda m: "" if _is_noise(m.group(1)) else m.group(0), str(title or ""))
+    return _DASH_SUFFIX.sub(lambda m: "" if _is_noise(m.group(1)) else m.group(0), title).strip()
+
+
+def _album_markers(album):
+    if isinstance(album, dict):
+        album = album.get("title")
+    return {re.sub(r"[- ’']", "", m.casefold()) for m in _ALBUM_MARKER.findall(str(album or ""))}
+
+
+def _is_hires(candidate):
+    return candidate.get("hires") is True or _positive_number(candidate.get("bit_depth")) > 16
+
+
+def _upgrade_eligible(track, pick, candidate):
+    """Whether `candidate` is a remaster or reissue of the recording `track` names."""
+    if not candidate.get("id") or not _available(candidate):
+        return False
+    if _resolution_rank(candidate) <= _resolution_rank(pick):
+        return False
+    primary = (track.get("artists") or [track.get("artist", "")])[0]
+    if _artist_similarity({"artists": [primary]}, {"artist": candidate.get("artist")}) < FUZZY_THRESHOLD:
+        return False
+    duration, candidate_duration = _positive_number(track.get("duration_ms")), _positive_number(
+        candidate.get("duration_ms"))
+    if not duration or not candidate_duration:
+        return False
+    if abs(duration - candidate_duration) > UPGRADE_DURATION_TOLERANCE_MS:
+        return False
+    if not _score(track, candidate)[1] or not recording_metadata_compatible(track, candidate):
+        return False
+    source_title, candidate_title = _strip_noise(track.get("name")), _strip_noise(candidate.get("name"))
+    if loose_name(source_title) != loose_name(candidate_title):
+        return False
+    if creative_version_markers(candidate_title) - creative_version_markers(source_title):
+        return False
+    return not (_album_markers(candidate.get("album")) - _album_markers(track.get("album")))
 
 
 class QobuzRequestRejected(RuntimeError):
@@ -496,6 +583,152 @@ class QobuzTarget(MirrorTarget):
             cache["isrc"][isrc] = candidates
             cache["dirty"] = True
             polite_sleep(0.2)
+        # Tracks already in the destination never reach resolve(), so this is
+        # the only place a remaster/reissue of an existing pick is looked for.
+        for track in source_tracks:
+            if should_continue and should_continue() != "run":
+                return
+            if self._is_manual(track, cache):
+                continue
+            key = self._key(track)
+            pick = self._current_pick(track, cache, key)
+            if pick is None:
+                continue
+            if _is_hires(pick):
+                self._void_upgrade(cache, key, pick)
+                continue
+            upgrade = self._upgrade(track, cache, pick)
+            if upgrade is None:
+                self._drop_reissue(cache, key, pick)
+            elif not upgrade.get("_cached"):
+                self._remember_reissue(cache, key, pick, upgrade)
+
+    @staticmethod
+    def _key(track):
+        return track_key(track.get("name", ""), " ".join(track.get("artists") or []))
+
+    @staticmethod
+    def _is_manual(track, cache):
+        key = QobuzTarget._key(track)
+        return key in cache.get("manual", ()) and bool(cache.get("search", {}).get(key))
+
+    @staticmethod
+    def _isrc_pick(track, cache):
+        """The ISRC-matched edition resolve() would choose; no network."""
+        candidates = compatible_isrc_candidates(track, cache)
+        if not candidates:
+            return None
+        acceptable = []
+        for candidate in candidates:
+            score, ok = _score(track, candidate)
+            if ok:
+                acceptable.append((score, _resolution_rank(candidate), candidate))
+        if acceptable:
+            # Quality first, score second; catalog order breaks full ties.
+            return max(acceptable, key=lambda row: (row[1], row[0]))[2]
+        return max(candidates, key=_resolution_rank)
+
+    @staticmethod
+    def _search_pick(cache, key):
+        """Quality facts of a cached text-search pick, or None when unknown."""
+        found = cache.get("search", {}).get(key)
+        if not found:
+            return None
+        record = (cache.get("quality") or {}).get(key)
+        if isinstance(record, dict) and str(record.get("id")) == str(found) and record.get("via") != "reissue":
+            return record
+        if isinstance(record, dict) and record.get("via") == "reissue" and str(record.get("superseded_id")) == str(found):
+            # The CD row is gone; an upgrade only happens off a non-hi-res pick.
+            return {"id": str(found), "bit_depth": 16, "sampling_rate": 44.1, "hires": False}
+        return None
+
+    def _current_pick(self, track, cache, key):
+        return self._isrc_pick(track, cache) or self._search_pick(cache, key)
+
+    @staticmethod
+    def _upgrade_id(track, cache):
+        entry = (cache.get("upgrade") or {}).get(QobuzTarget._key(track))
+        found = entry.get("id") if isinstance(entry, dict) else None
+        if not isinstance(found, str) or not found or QobuzTarget._is_manual(track, cache):
+            return None
+        pick = QobuzTarget._isrc_pick(track, cache)
+        if pick is not None and _is_hires(pick):
+            return None  # refreshed ISRC data already offers hi-res; never swap it away
+        return found
+
+    @staticmethod
+    def _void_upgrade(cache, key, pick):
+        """The current pick is hi-res: forget any upgrade recorded for `key`."""
+        if (cache.get("upgrade") or {}).pop(key, None) is not None:
+            cache["dirty"] = True
+        QobuzTarget._drop_reissue(cache, key, pick)
+
+    def _upgrade(self, track, cache, pick, results=None):
+        """A same-recording edition ranking above `pick`, else None.
+
+        Returns a candidate row, or `{"id", "_cached": True}` when a fresh
+        cached answer is used. Checks are cached for 30 days, negatives too."""
+        if pick is None or _is_hires(pick) or self._is_manual(track, cache):
+            return None
+        key = self._key(track)
+        today = _today()
+        entry = (cache.get("upgrade") or {}).get(key)
+        if isinstance(entry, dict):
+            try:
+                age = (today - datetime.date.fromisoformat(str(entry.get("checked")))).days
+            except ValueError:
+                age = None
+            if age is not None and 0 <= age <= UPGRADE_RECHECK_DAYS:
+                return {"id": entry["id"], "_cached": True} if entry.get("id") else None
+        searched = results is None
+        if searched:
+            results = self._search(self._upgrade_query(track)) or []
+        eligible = [row for row in results if _upgrade_eligible(track, pick, row)]
+        best = max(eligible, key=lambda row: (_resolution_rank(row), _score(track, row)[0]), default=None)
+        cache.setdefault("upgrade", {})[key] = {
+            "checked": today.isoformat(), "id": str(best["id"]) if best else None}
+        cache["dirty"] = True
+        if searched:
+            polite_sleep(0.2)
+        return best
+
+    @staticmethod
+    def _upgrade_query(track):
+        primary = (track.get("artists") or [""])[0]
+        return f"{track.get('name', '')} {primary}".strip()
+
+    @staticmethod
+    def _remember_reissue(cache, key, pick, upgrade):
+        _remember_quality(cache, key, upgrade, via="reissue", superseded_id=pick["id"],
+                          album=upgrade.get("album"))
+
+    @staticmethod
+    def _drop_reissue(cache, key, pick):
+        """The upgrade lapsed: stop describing the key as a reissue."""
+        record = (cache.get("quality") or {}).get(key)
+        if not isinstance(record, dict) or record.get("via") != "reissue":
+            return
+        if pick.get("name") is not None:
+            _remember_quality(cache, key, pick, via="isrc")
+        else:
+            _remember_quality(cache, key, None)
+
+    def superseded_ids(self, source_tracks, cache):
+        """{source id: {CD id}} for tracks served by a cached reissue upgrade. No network."""
+        out = {}
+        for track in source_tracks:
+            upgrade_id = self._upgrade_id(track, cache)
+            if not upgrade_id:
+                continue
+            key = self._key(track)
+            pick = self._isrc_pick(track, cache)
+            found = pick["id"] if pick else cache.get("search", {}).get(key)
+            if not found:
+                record = (cache.get("quality") or {}).get(key)
+                found = record.get("superseded_id") if isinstance(record, dict) else None
+            if found and str(found) != upgrade_id:
+                out[track.get("id")] = {str(found)}
+        return out
 
     def native_isrc_map(self, cache):
         return {
@@ -508,6 +741,11 @@ class QobuzTarget(MirrorTarget):
     def expected_ids(self, source_tracks, links, cache):
         out = {}
         for track in source_tracks:
+            if upgrade_id := self._upgrade_id(track, cache):
+                # Archive links record the old CD id automatically; the upgrade
+                # alone satisfies the track so the CD favorite is swapped out.
+                out[track.get("id")] = {upgrade_id}
+                continue
             ids = {str(c["id"]) for c in compatible_isrc_candidates(track, cache)}
             if links.get(track.get("id")):
                 ids.add(str(links[track["id"]]))
@@ -515,42 +753,64 @@ class QobuzTarget(MirrorTarget):
                 out[track.get("id")] = ids
         return out
 
+    def validate_link(self, track, target_id, cache):
+        """An archived CD link yields to a cached reissue upgrade."""
+        if upgrade_id := self._upgrade_id(track, cache):
+            return upgrade_id, "link"
+        return target_id, "link"
+
+    def _resolve_upgraded(self, track, cache, key, pick, method, results=None):
+        """`(id, method)` after considering an upgrade of `pick`, or None to keep it."""
+        if _is_hires(pick):
+            self._void_upgrade(cache, key, pick)
+            return None
+        upgrade = self._upgrade(track, cache, pick, results)
+        if upgrade is None:
+            return None
+        if upgrade.get("_cached"):
+            return str(upgrade["id"]), method
+        self._remember_reissue(cache, key, pick, upgrade)
+        return str(upgrade["id"]), method
+
     def resolve(self, track, cache):
         if manual := self.manual_resolution(track, cache):
             return manual
-        key = track_key(track.get("name", ""), " ".join(track.get("artists") or []))
-        candidates = compatible_isrc_candidates(track, cache)
-        if candidates:
-            acceptable = []
-            for candidate in candidates:
-                score, ok = _score(track, candidate)
-                if ok:
-                    acceptable.append((score, _resolution_rank(candidate), candidate))
-            if acceptable:
-                # Quality first, score second; catalog order breaks full ties.
-                pick = max(acceptable, key=lambda row: (row[1], row[0]))[2]
-            else:
-                pick = max(candidates, key=_resolution_rank)
-            _remember_quality(cache, key, pick)
+        key = self._key(track)
+        pick = self._isrc_pick(track, cache)
+        if pick is not None:
+            if upgraded := self._resolve_upgraded(track, cache, key, pick, "isrc"):
+                return upgraded
+            _remember_quality(cache, key, pick, via="isrc")
             return str(pick["id"]), "isrc"
         if key in cache["search"]:
-            return self._cached_id(key, cache), "search"
+            cached = self._cached_id(key, cache)
+            search_pick = self._search_pick(cache, key)
+            if cached and search_pick is not None:
+                upgraded = self._resolve_upgraded(track, cache, key, search_pick, "search")
+                if upgraded:
+                    return upgraded
+                self._drop_reissue(cache, key, search_pick)
+            return cached, "search"
         primary = (track.get("artists") or [""])[0]
         queries = [f"{track.get('name', '')} {primary}".strip()]
         roman = f"{romanized(track.get('name'))} {romanized(primary)}".strip()
         if roman and roman != normalize_text(queries[0]):
             queries.append(roman)
-        best, results = None, []
+        best, results, ran = None, [], None
         for query in queries:
-            results = self._search(query)
+            results, ran = self._search(query), query
             best = best_candidate(track, results)
             if best:
                 break
         chosen = next((row for row in results if best and row.get("id") == best), None)
         cache["search"][key] = best
-        _remember_quality(cache, key, chosen)
         cache["dirty"] = True
         polite_sleep(0.2)
+        if chosen is not None:
+            reuse = results if ran == self._upgrade_query(track) else None
+            if upgraded := self._resolve_upgraded(track, cache, key, chosen, "search", reuse):
+                return upgraded
+        _remember_quality(cache, key, chosen, via="search")
         return best, "search"
 
     def _track_unavailable(self, target_id):
