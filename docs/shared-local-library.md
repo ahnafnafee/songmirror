@@ -10,6 +10,10 @@ Add `<DOWNLOAD_DIR>/SongMirror Shared Library` as a Jellyfin **Music** library p
 - Each M3U8 preserves date-added order and honors `LOCAL_MIRROR_ORDER=oldest`. Tracks without reliable dates follow dated tracks in source order. Shared audio retains its tags and file timestamps, so Jellyfin's Date Modified sort cannot represent a playlist's added dates. `--refresh-local` rebuilds M3U8 entries from available shared files without downloading or retagging.
 - The default layout is one folder per playlist. Existing copies are kept when you opt in. For an existing Jellyfin setup, index the shared output tree separately from any legacy copies.
 
+## Empty playlists in Jellyfin 12.4.0
+
+Jellyfin 12.4.0 can keep showing the last track after a mirrored M3U8 becomes empty, even after a library scan or a full metadata refresh. The M3U8 contains zero track references, and the audio remains available in the shared library. Jellyfin skips updating playlist membership when its file provider returns zero tracks. [Jellyfin 12.4 source](https://github.com/jellyfin/jellyfin/blob/83d0d0e7f76e23e2e085c8ff67d28b772d35967d/MediaBrowser.Providers/Playlists/PlaylistItemsProvider.cs#L93-L98)
+
 ## Storage and permissions
 
 Use a writable filesystem with working file locks, atomic replacement for managed files, and either hard links or an atomic rename that refuses an existing destination. Linux can fall back to exclusive rename on supported SMB/CIFS and other NAS mounts. Windows uses its exclusive rename. Shares that offer neither operation cannot publish new files safely. Check cross-host locking on the actual share before running writers on multiple hosts. A single SongMirror writer with Jellyfin read-only is suitable when share locks are local to the host.
