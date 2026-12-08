@@ -30,6 +30,15 @@ def _artist_name(track):
     return artist.get("name") or track.get("performers") or ""
 
 
+def _quality_field(album, track, field):
+    """Quality metadata is on the album object, sometimes repeated on the track."""
+    for source in (album, track):
+        value = source.get(field)
+        if value is not None:
+            return value
+    return None
+
+
 def _normalized_track(track):
     artist = _artist_name(track)
     duration = track.get("duration")
@@ -49,6 +58,9 @@ def _normalized_track(track):
         "album_position": track.get("track_number"),
         "duration_ms": int(duration * 1000) if isinstance(duration, (int, float)) else None,
         "isrc": track.get("isrc"),
+        "bit_depth": _quality_field(album, track, "maximum_bit_depth"),
+        "sampling_rate": _quality_field(album, track, "maximum_sampling_rate"),
+        "hires": _quality_field(album, track, "hires"),
         "added_at": str(track.get("favorited_at") or track.get("created_at") or ""),
         "image": image,
     }
