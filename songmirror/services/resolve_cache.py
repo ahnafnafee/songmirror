@@ -26,15 +26,30 @@ from .playlist_links import provider_label, track_url
 KINDS = ("all", "manual", "unmatched", "original", "cd")
 
 
-def _quality_index(cache):
-    """Map catalog id -> resolution of the edition it points at.
+def _tier(bit_depth, sampling_rate, hires):
+    """Classify one edition as "hires", "cd" or "unknown".
 
-    Qobuz keeps the CD and hi-res editions of one album as separate entries, so a
-    matched id answers "which edition" only if the catalog object carried its bit
-    depth. The candidate lists the matcher already cached hold that; this joins
-    them back onto the stored id for display, without a second store. Ids whose
-    cached candidates carried no quality metadata stay absent, not zero — unknown
-    is not the same answer as CD quality.
+    An explicit `hires` flag wins over bit depth. Without a flag, a bit depth
+    above 16 is hi-res and exactly 16 is CD. A sampling rate alone says nothing.
+    """
+    if hires is True:
+        return "hires"
+    if hires is False:
+        return "cd"
+    if isinstance(bit_depth, (int, float)) and not isinstance(bit_depth, bool):
+        if bit_depth > 16:
+            return "hires"
+        if bit_depth == 16:
+            return "cd"
+    return "unknown"
+
+
+def _quality_index(cache):
+    """Map catalog id -> stored fields of the edition it points at.
+
+    Joins the candidate lists the matcher cached under `isrc` back onto a stored
+    id. Candidates with no bit depth, sampling rate or hires flag are left out,
+    and `hires` stays True, False or None as stored.
     """
     index = {}
     for candidates in (cache.get("isrc") or {}).values():
@@ -54,23 +69,61 @@ def _quality_index(cache):
             index[str(target_id)] = {
                 "bit_depth": bit_depth,
                 "sampling_rate": sampling_rate,
-                "hires": bool(hires),
+                "hires": hires if isinstance(hires, bool) else None,
             }
     return index
 
 
-def _quality_tally(cache, matched_ids):
-    """Counts for the summary line: hi-res, CD, and no quality metadata."""
+def _row_quality(cache, key, target_id, index):
+    """Quality of the edition a row points at, or None when nothing is known.
+
+    The record written when the key resolved is used while it still names the
+    row's id; otherwise the id join over cached ISRC candidates answers.
+    """
+    record = (cache.get("quality") or {}).get(key)
+    if isinstance(record, dict) and str(record.get("id")) == str(target_id):
+        source = record
+    else:
+        source = index.get(str(target_id)) if target_id else None
+    if source is None:
+        return None
+    bit_depth = source.get("bit_depth")
+    sampling_rate = source.get("sampling_rate")
+    hires = source.get("hires")
+    hires = hires if isinstance(hires, bool) else None
+    if bit_depth is None and sampling_rate is None and hires is None:
+        return None
+    return {
+        "bit_depth": bit_depth,
+        "sampling_rate": sampling_rate,
+        "hires": hires,
+        "tier": _tier(bit_depth, sampling_rate, hires),
+    }
+
+
+def _isrc_hits(cache, original_hits):
+    """Map key -> catalog id for keys resolved through ISRC.
+
+    Those never write `search`, so only their quality record lists them. A
+    cached search miss for the same key does not hide it: the ISRC path runs
+    first, so it is the match a sync actually uses.
+    """
+    search = cache.get("search") or {}
+    return {
+        key: str(record["id"])
+        for key, record in (cache.get("quality") or {}).items()
+        if isinstance(record, dict) and record.get("id")
+        and not search.get(key) and key not in original_hits
+    }
+
+
+def _quality_tally(cache, matched):
+    """Counts for the summary line, from `(key, target_id)` pairs."""
     index = _quality_index(cache)
     tally = {"hires": 0, "cd": 0, "unknown": 0}
-    for target_id in matched_ids:
-        quality = index.get(str(target_id)) if target_id else None
-        if quality is None:
-            tally["unknown"] += 1
-        elif quality["hires"]:
-            tally["hires"] += 1
-        else:
-            tally["cd"] += 1
+    for key, target_id in matched:
+        quality = _row_quality(cache, key, target_id, index)
+        tally[quality["tier"] if quality else "unknown"] += 1
     return tally
 
 
@@ -177,12 +230,16 @@ class ResolveCacheStore:
                 continue
             cache = self._cache(provider_id, path)
             original_hits = _original_hits(cache)
-            if not os.path.exists(path) and not cache["search"] and not cache["isrc"] and not original_hits:
+            isrc_hits = _isrc_hits(cache, original_hits)
+            if (not os.path.exists(path) and not cache["search"] and not cache["isrc"]
+                    and not original_hits and not isrc_hits):
                 continue
             search = cache["search"]
-            all_keys = search.keys() | original_hits.keys() | _original_only_misses(cache)
+            all_keys = (search.keys() | original_hits.keys() | isrc_hits.keys()
+                        | (_original_only_misses(cache) - isrc_hits.keys()))
             matched = [
-                search.get(key) or original_hits.get(key) for key in all_keys
+                (key, search.get(key) or original_hits.get(key) or isrc_hits.get(key))
+                for key in all_keys
             ]
             row = {
                 "id": provider_id,
@@ -195,10 +252,11 @@ class ResolveCacheStore:
                 "total": len(all_keys),
                 "manual": sum(1 for key in cache["manual"] if key in search),
                 "unmatched": sum(
-                    1 for key in all_keys if not search.get(key) and key not in original_hits
+                    1 for key in all_keys
+                    if not search.get(key) and key not in original_hits and key not in isrc_hits
                 ),
                 "original": len(original_hits),
-                "quality": _quality_tally(cache, [value for value in matched if value]),
+                "quality": _quality_tally(cache, [pair for pair in matched if pair[1]]),
             }
             if self._profiles is not None:
                 row["provider"] = self._provider(provider_id)
@@ -215,22 +273,25 @@ class ResolveCacheStore:
             raise ResolveCacheError(f"Unknown filter '{kind}'.")
         _path, cache = self._load(provider_id)
         original_hits = _original_hits(cache)
-        quality = _quality_index(cache)
+        isrc_hits = _isrc_hits(cache, original_hits)
+        index = _quality_index(cache)
         needle = str(query or "").strip().casefold()
         rows = []
-        for key in cache["search"].keys() | original_hits.keys() | _original_only_misses(cache):
+        for key in (cache["search"].keys() | original_hits.keys() | isrc_hits.keys()
+                    | (_original_only_misses(cache) - isrc_hits.keys())):
             search_id = cache["search"].get(key)
             manual = key in cache["manual"] and key in cache["search"]
             original = key in original_hits
-            target_id = original_hits[key] if original else search_id
-            resolved = quality.get(str(target_id)) if target_id else None
+            is_isrc = key in isrc_hits
+            target_id = original_hits[key] if original else isrc_hits[key] if is_isrc else search_id
+            resolved = _row_quality(cache, key, target_id, index) if target_id else None
             if kind == "manual" and not manual:
                 continue
             if kind == "original" and not original:
                 continue
             if kind == "unmatched" and target_id:
                 continue
-            if kind == "cd" and (resolved is None or resolved["hires"]):
+            if kind == "cd" and (resolved is None or resolved["tier"] != "cd"):
                 continue
             if needle and needle not in key.casefold() and needle not in str(target_id or "").casefold():
                 continue
@@ -250,6 +311,8 @@ class ResolveCacheStore:
                 "original": original,
                 "url": "" if error else track_url(self._provider(provider_id), target_id),
             }
+            if is_isrc:
+                row["isrc"] = True
             if error:
                 row["validation_error"] = error
             if resolved is not None:
@@ -276,7 +339,9 @@ class ResolveCacheStore:
         """Point a key at a catalog id by hand, and record that a person chose it."""
         self._guard()
         path, cache = self._load(provider_id)
-        if key not in cache["search"] and key not in _original_hits(cache) and key not in _original_only_misses(cache):
+        original_hits = _original_hits(cache)
+        if (key not in cache["search"] and key not in original_hits
+                and key not in _original_only_misses(cache) and key not in _isrc_hits(cache, original_hits)):
             raise ResolveCacheError("That mapping is no longer in the cache. Refresh the list.")
         provider = self._provider(provider_id)
         cls = target_class(provider)
@@ -289,6 +354,7 @@ class ResolveCacheStore:
                 f"Paste a {provider_label(provider)} track link or id.")
         cache["search"][key] = normalized
         cache["manual"].add(key)
+        (cache.get("quality") or {}).pop(key, None)  # it described the automatic pick
         entry = (cache.get("original") or {}).get(key)
         if entry is not None and not (isinstance(entry, dict) and entry.get("rejected") is True):
             del cache["original"][key]  # a rejection outlives the hand-set match
@@ -313,6 +379,11 @@ class ResolveCacheStore:
         """
         self._guard()
         path, cache = self._load(provider_id)
+        if key in _isrc_hits(cache, _original_hits(cache)):
+            del cache["quality"][key]
+            cache["dirty"] = True
+            save_cache(path, cache)
+            return {"ok": True}
         if key in _original_hits(cache):
             reject_original(cache, key)
             # Keep the key listed, as "no match", so clearing no-match entries
@@ -329,6 +400,7 @@ class ResolveCacheStore:
             return {"ok": False}
         del cache["search"][key]
         cache["manual"].discard(key)
+        (cache.get("quality") or {}).pop(key, None)
         # A stale original hidden behind this mapping must not take its place;
         # a rejection stays.
         entry = (cache.get("original") or {}).get(key)

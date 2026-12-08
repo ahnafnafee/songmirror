@@ -4,7 +4,8 @@ import { LuCircleHelp, LuExternalLink } from 'react-icons/lu'
 
 import { api, errorMessage } from '@/api'
 import { cn } from '@/lib/cn'
-import type { ResolveCacheEntry, ResolveCacheQuality } from '@/types'
+import { editionBadge } from '@/lib/quality'
+import type { ResolveCacheEntry } from '@/types'
 
 import { Button } from '../ui/Button'
 import { TextField } from '../ui/TextField'
@@ -48,23 +49,6 @@ function StatusBadge({ label, heading, detail, ariaLabel }: StatusBadgeProps) {
   )
 }
 
-/** The edition label for a row: `24/96` for a stream whose depth and rate are
- * known, `CD` for a CD edition or an edition the service says is not hi-res.
- * A row with no quality metadata gets no label at all: unknown is not CD. */
-function qualityLabel(quality: ResolveCacheQuality): string | null {
-  if (quality.hires === false || quality.bit_depth === 16) return t("CD")
-  const depth = quality.bit_depth
-  const rate = quality.sampling_rate
-  if (typeof depth === 'number' && typeof rate === 'number' && rate > 0) {
-    // Qobuz reports Hz; the catalog shows kHz, and 96000 should read "96",
-    // not "96.0".
-    const khz = Number((rate / 1000).toFixed(1))
-    return `${depth}/${khz}`
-  }
-  if (quality.hires) return t("hi-res")
-  return null
-}
-
 /** One cached mapping, with inline edit and delete.
  *
  * The title and artist are the matcher's own normalized key, not the original
@@ -79,7 +63,11 @@ export function MappingRow({ provider, entry, onChanged }: MappingRowProps) {
   const [error, setError] = useState<string | null>(null)
   const errorId = useId()
   const visibleError = error || entry.validation_error
-  const edition = entry.target_id && entry.quality ? qualityLabel(entry.quality) : null
+  const badge = entry.target_id ? editionBadge(entry.quality) : null
+  const edition = !badge ? null
+    : badge.kind === 'cd' ? t("CD")
+    : badge.kind === 'hires' ? t("hi-res")
+    : badge.text
 
   async function run(action: () => Promise<unknown>) {
     if (busy) return

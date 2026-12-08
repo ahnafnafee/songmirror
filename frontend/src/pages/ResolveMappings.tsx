@@ -18,17 +18,10 @@ import {
 } from '@/hooks/useResolveCache'
 import { cn } from '@/lib/cn'
 import { serviceLogoId, tagText } from '@/lib/constants'
+import { hasKnownEditions } from '@/lib/quality'
 import type { ResolveCacheKind, ResolveCacheProvider } from '@/types'
 
 const PAGE_SIZE = 25
-
-const KIND_OPTIONS = [
-  { value: 'all', get label() { return t("All") } },
-  { value: 'manual', get label() { return t("Set by hand") } },
-  { value: 'original', get label() { return t("Original song") } },
-  { value: 'cd', get label() { return t("CD quality") } },
-  { value: 'unmatched', get label() { return t("No match") } },
-]
 
 export default function ResolveMappings() {
   useTranslation()
@@ -57,6 +50,19 @@ export default function ResolveMappings() {
   }, [provider, query, kind])
 
   const current = providers?.find((p) => p.id === provider)
+  const showEditions = hasKnownEditions(current?.quality)
+  const kindOptions = [
+    { value: 'all', label: t("All") },
+    { value: 'manual', label: t("Set by hand") },
+    { value: 'original', label: t("Original song") },
+    ...(showEditions ? [{ value: 'cd', label: t("CD quality") }] : []),
+    { value: 'unmatched', label: t("No match") },
+  ]
+
+  // The CD filter only exists for accounts with known editions.
+  useEffect(() => {
+    if (kind === 'cd' && current && !showEditions) setKind('all')
+  }, [kind, current, showEditions])
 
   function afterWrite() {
     reload()
@@ -118,7 +124,7 @@ export default function ResolveMappings() {
             </div>
             {/* The edition mix for the selected account. Rows with no quality
                 metadata are counted apart: unknown is not the same as CD. */}
-            {current?.quality && (
+            {current?.quality && showEditions && (
               <p className="text-xs text-text-3">
                 {t("{{hires, number}} hi-res · {{cd, number}} CD · {{unknown, number}} unknown", {
                   hires: current.quality.hires,
@@ -143,7 +149,7 @@ export default function ResolveMappings() {
                 <span className="text-[12.5px] font-semibold text-text-2">{t("Show")}</span>
                 <Segmented
                   ariaLabel={t("Which mappings to show")}
-                  options={KIND_OPTIONS}
+                  options={kindOptions}
                   value={kind}
                   onChange={(v) => setKind(v as ResolveCacheKind)}
                 />

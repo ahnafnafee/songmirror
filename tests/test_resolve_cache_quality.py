@@ -26,16 +26,19 @@ _CD = {"id": "112", "bit_depth": 16, "sampling_rate": 44.1, "hires": False}
 _PLAIN = {"id": "113"}
 
 
-def _store(tmp_path, monkeypatch, search, isrc=None):
+def _store(tmp_path, monkeypatch, search, isrc=None, quality=None, provider="qobuz"):
     for name, env_key in _CACHE_ENV.items():
         monkeypatch.setenv(env_key, str(tmp_path / f"{name}_cache.json"))
-    path = tmp_path / "qobuz_cache.json"
-    path.write_text(json.dumps({
+    path = tmp_path / f"{provider}_cache.json"
+    data = {
         "matching_version": MATCHING_CACHE_VERSION,
         "isrc": isrc or {},
         "search": search,
         "manual": [],
-    }), encoding="utf-8")
+    }
+    if quality:
+        data["quality"] = quality
+    path.write_text(json.dumps(data), encoding="utf-8")
     return ResolveCacheStore(SettingsStore(dir=tmp_path)), str(path)
 
 
@@ -51,7 +54,7 @@ def test_a_matched_row_reports_the_edition_it_points_at(tmp_path, monkeypatch):
     )
     page = store.entries("qobuz")
     assert page["entries"][0]["quality"] == {
-        "bit_depth": 24, "sampling_rate": 96, "hires": True,
+        "bit_depth": 24, "sampling_rate": 96, "hires": True, "tier": "hires",
     }
 
 
@@ -60,7 +63,7 @@ def test_a_row_without_quality_metadata_has_no_quality_key(tmp_path, monkeypatch
     assert "quality" not in store.entries("qobuz")["entries"][0]
 
 
-def test_the_cd_filter_keeps_only_resolved_non_hires_rows(tmp_path, monkeypatch):
+def test_the_cd_filter_keeps_only_cd_rows(tmp_path, monkeypatch):
     store, _ = _store(
         tmp_path, monkeypatch,
         {"cd|artist": "112", "hi|artist": "111", "unknown|artist": "113"},
@@ -91,3 +94,101 @@ def test_quality_is_unknown_not_cd_when_the_candidate_carried_nothing(tmp_path, 
     """Unknown must not be counted as CD: the report would then blame the catalog."""
     store, _ = _store(tmp_path, monkeypatch, {"a|b": "113"}, _candidates(_PLAIN))
     assert store.providers()[0]["quality"]["cd"] == 0
+
+
+def _rows(store, provider="qobuz", **kwargs):
+    return {row["key"]: row for row in store.entries(provider, **kwargs)["entries"]}
+
+
+def test_a_depth_only_candidate_is_hires_and_not_cd(tmp_path, monkeypatch):
+    store, _ = _store(tmp_path, monkeypatch, {"deep|a": "1"}, {"US1": [{"id": "1", "bit_depth": 24}]})
+    assert _rows(store)["deep|a"]["quality"] == {
+        "bit_depth": 24, "sampling_rate": None, "hires": None, "tier": "hires",
+    }
+    assert store.providers()[0]["quality"] == {"hires": 1, "cd": 0, "unknown": 0}
+    assert store.entries("qobuz", kind="cd")["total"] == 0
+
+
+def test_a_rate_only_candidate_is_unknown_and_not_cd(tmp_path, monkeypatch):
+    store, _ = _store(tmp_path, monkeypatch, {"wide|a": "1"}, {"US1": [{"id": "1", "sampling_rate": 96}]})
+    assert _rows(store)["wide|a"]["quality"]["tier"] == "unknown"
+    assert store.providers()[0]["quality"] == {"hires": 0, "cd": 0, "unknown": 1}
+    assert store.entries("qobuz", kind="cd")["total"] == 0
+
+
+def test_an_explicit_flag_wins_over_depth(tmp_path, monkeypatch):
+    store, _ = _store(tmp_path, monkeypatch, {"a|a": "1"},
+                      {"US1": [{"id": "1", "bit_depth": 24, "hires": False}]})
+    assert _rows(store)["a|a"]["quality"]["tier"] == "cd"
+
+
+_ISRC_QUALITY = {"id": "111", "bit_depth": 24, "sampling_rate": 96, "hires": True, "isrc": "US1"}
+
+
+def test_an_isrc_resolved_key_is_a_row_with_its_edition(tmp_path, monkeypatch):
+    store, _ = _store(tmp_path, monkeypatch, {"other|a": "112"}, quality={"viaisrc|a": _ISRC_QUALITY})
+    row = _rows(store)["viaisrc|a"]
+    assert row["target_id"] == "111"
+    assert row["manual"] is False and row["original"] is False
+    assert row["isrc"] is True
+    assert row["quality"]["tier"] == "hires"
+    assert row["url"]
+    assert "isrc" not in _rows(store)["other|a"]
+    summary = store.providers()[0]
+    assert summary["total"] == 2
+    assert summary["unmatched"] == 0
+    assert summary["quality"] == {"hires": 1, "cd": 0, "unknown": 1}
+
+
+def test_an_isrc_match_is_not_hidden_by_an_earlier_search_miss(tmp_path, monkeypatch):
+    """resolve() tries ISRC before the search cache, so a stale miss is not the answer."""
+    store, _ = _store(tmp_path, monkeypatch, {"viaisrc|a": None}, quality={"viaisrc|a": _ISRC_QUALITY})
+    row = _rows(store)["viaisrc|a"]
+    assert row["target_id"] == "111" and row["isrc"] is True
+    assert store.providers()[0]["unmatched"] == 0
+    assert _rows(store, kind="unmatched") == {}
+
+
+def test_a_search_row_reads_quality_without_any_isrc_entry(tmp_path, monkeypatch):
+    store, _ = _store(tmp_path, monkeypatch, {"found|a": "111"}, quality={"found|a": _ISRC_QUALITY})
+    row = _rows(store)["found|a"]
+    assert row["quality"]["tier"] == "hires"
+    assert "isrc" not in row
+    assert store.providers()[0]["quality"]["hires"] == 1
+
+
+def test_a_record_for_another_id_falls_back_to_the_id_join(tmp_path, monkeypatch):
+    store, _ = _store(tmp_path, monkeypatch, {"moved|a": "112"}, {"US2": [_CD]},
+                      quality={"moved|a": _ISRC_QUALITY})
+    assert _rows(store)["moved|a"]["quality"]["tier"] == "cd"
+
+
+def test_a_deezer_cache_without_quality_tallies_only_unknown(tmp_path, monkeypatch):
+    store, _ = _store(tmp_path, monkeypatch, {"a|a": "1", "b|b": "2", "c|c": None}, provider="deezer")
+    tally = store.providers()[0]["quality"]
+    assert tally["hires"] + tally["cd"] == 0
+    assert tally["unknown"] == 2
+
+
+def test_deleting_an_isrc_row_forgets_its_record(tmp_path, monkeypatch):
+    store, path = _store(tmp_path, monkeypatch, {}, quality={"viaisrc|a": _ISRC_QUALITY})
+    assert store.delete("qobuz", "viaisrc|a") == {"ok": True}
+    assert "quality" not in json.loads(open(path, encoding="utf-8").read())
+    assert store.entries("qobuz")["total"] == 0
+
+
+def test_setting_an_isrc_row_makes_it_a_manual_search_row(tmp_path, monkeypatch):
+    store, path = _store(tmp_path, monkeypatch, {}, quality={"viaisrc|a": _ISRC_QUALITY})
+    store.set("qobuz", "viaisrc|a", "999")
+    saved = json.loads(open(path, encoding="utf-8").read())
+    assert saved["search"] == {"viaisrc|a": "999"}
+    assert saved["manual"] == ["viaisrc|a"]
+    assert "quality" not in saved
+    row = _rows(store)["viaisrc|a"]
+    assert row["manual"] is True and "isrc" not in row
+
+
+def test_deleting_a_search_row_drops_its_quality_record(tmp_path, monkeypatch):
+    store, path = _store(tmp_path, monkeypatch, {"found|a": "111"}, quality={"found|a": _ISRC_QUALITY})
+    assert store.delete("qobuz", "found|a") == {"ok": True}
+    assert "quality" not in json.loads(open(path, encoding="utf-8").read())

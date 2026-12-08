@@ -765,8 +765,11 @@ export interface TransferSourcePreview {
  * gave no quality metadata for that id — which is not the same as CD. */
 export interface ResolveCacheQuality {
   bit_depth?: number | null
+  /** kHz (44.1, 96, 192). */
   sampling_rate?: number | null
-  hires?: boolean
+  /** Tri-state: true, false, or null/absent when unknown. */
+  hires?: boolean | null
+  tier: 'hires' | 'cd' | 'unknown'
 }
 
 /** Counts behind the account's quality summary line. */
@@ -807,6 +810,8 @@ export interface ResolveCacheEntry {
   url: string
   /** The edition `target_id` resolves to, when the cache knows it. */
   quality?: ResolveCacheQuality
+  /** True when the matcher resolved this row by ISRC. */
+  isrc?: boolean
 }
 
 export interface ResolveCachePage {
