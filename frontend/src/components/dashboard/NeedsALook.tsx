@@ -37,6 +37,7 @@ interface NeedsLookItem {
   details?: string[]
   action?: { label: string; to: string }
   soundCloudVerification?: boolean
+  containerStorageHelp?: boolean
 }
 
 function diagnosticDetails(rows: ChangeDiagnostic[]): string[] {
@@ -102,8 +103,9 @@ function buildItems(accounts: Account[] | null, status: SyncStatus | null): Need
     items.push({
       key: 'last-pass-error',
       icon: LuCircleAlert,
-      title: t("The last pass failed"),
+      title: status.last.storage_error ? t("SongMirror cannot write to its database") : t("The last pass failed"),
       description: status.last.error || t("It didn't complete successfully. The services it reached are unaffected."),
+      containerStorageHelp: status.last.storage_error === 'container',
     })
   }
 
@@ -432,6 +434,18 @@ export function NeedsALook({ accounts, status }: { accounts: Account[] | null; s
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-text">{item.title}</p>
               <p className="text-xs leading-relaxed text-text-2">{item.description}</p>
+              {item.containerStorageHelp && (
+                <LinkButton
+                  href="https://github.com/ahnafnafee/songmirror/blob/main/docs/docker-image.md#sync-reports-that-it-cannot-open-the-database"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  size="sm"
+                  variant="secondary"
+                  className="mt-2"
+                >
+                  {t("Fix Docker storage")}
+                </LinkButton>
+              )}
               {item.details && item.details.length > 0 && (
                 <ul className="mt-1.5 flex flex-col gap-0.5">
                   {item.details.map((line) => (

@@ -3,6 +3,7 @@
 import asyncio
 import time
 
+from songmirror.engine.runner import _archive_connection
 from songmirror.services.events import EventBus
 from songmirror.services.settings import SettingsStore
 from songmirror.services.syncs import SyncJob, SyncStore
@@ -118,6 +119,37 @@ def test_run_job_coalesces(monkeypatch, tmp_path):
 
     asyncio.run(scenario())
     assert calls == ["start", "end"]  # the overlapping duplicate trigger was coalesced
+
+
+def test_song_archive_open_failure_explains_storage_access(monkeypatch, tmp_path):
+    from songmirror.services import sync_service
+    from songmirror.services.activity_history import ActivityHistory
+
+    path = tmp_path / "missing" / "song_cache.db"
+    monkeypatch.setenv("SONG_CACHE_FILE", str(path))
+    monkeypatch.delenv("SONGMIRROR_CONTAINER", raising=False)
+
+    async def open_archive(opts, should_continue=None):
+        _archive_connection(opts.song_cache_file)
+
+    async def scenario():
+        bus = EventBus()
+        bus.bind_loop(asyncio.get_running_loop())
+        svc, jid = _svc(tmp_path, bus, history=history)
+        await svc.run_job(jid, execute=True)
+        last = svc.status()["last"]
+        assert last["ok"] is False
+        assert last["storage_error"] == "local"
+        assert str(path) in last["error"]
+
+    monkeypatch.setattr(sync_service, "_run_pass_async", open_archive)
+    history = ActivityHistory(tmp_path)
+    asyncio.run(scenario())
+    row, = history.list()["runs"]
+    assert row["status"] == "failed"
+    warning, = history.get(row["id"], warnings=True)["events"]
+    assert path.name in warning["message"]
+    assert "retry the sync" in warning["message"]
 
 
 def test_pause_marks_job_resumable(monkeypatch, tmp_path):

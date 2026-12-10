@@ -234,6 +234,7 @@ export interface PassSummary {
   ok: boolean
   error: string | null
   per_target: TargetSummary[]
+  storage_error?: 'container' | 'local'
   /** Merge-only constituent read/dedupe/deletion-guard accounting. */
   aggregate?: AggregatePassSummary
 }
