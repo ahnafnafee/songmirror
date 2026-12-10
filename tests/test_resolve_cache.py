@@ -16,6 +16,22 @@ from songmirror.web import create_app
 
 
 # -- provenance round-trip ---------------------------------------------------
+def test_explicit_cli_paths_skip_default_cache_migration(monkeypatch):
+    from songmirror.engine import config
+
+    monkeypatch.setattr(config, "cache_file_path", lambda *_: pytest.fail("unexpected default lookup"))
+    opts = config.parse_args(["--cache-file", "chosen.json", "--spotify-cache-file", "other.json"])
+    assert (opts.cache_file, opts.spotify_cache_file) == ("chosen.json", "other.json")
+
+
+def test_snapshot_write_creates_missing_parent(tmp_path):
+    from songmirror.engine import runner
+
+    path = tmp_path / "nested" / "data" / "snapshot.json"
+    runner._save_json(path, {"playlist": {"snapshot": "revision"}})
+    assert runner._load_json(path) == {"playlist": {"snapshot": "revision"}}
+
+
 @pytest.mark.parametrize("layout", ["legacy", "both", "explicit-relative", "explicit-absolute", "no-data-dir"])
 def test_existing_tidal_mapping_survives_cache_path_upgrade(tmp_path, monkeypatch, layout):
     app = tmp_path / "app"

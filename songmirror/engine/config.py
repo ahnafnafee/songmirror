@@ -159,7 +159,7 @@ def parse_args(argv=None):
                         "audio — no spotDL download, no Apple/YT sync. Fast.")
     p.add_argument("--storefront", default=os.getenv("APPLE_STOREFRONT") or DEFAULT_STOREFRONT,
                    help=f"Apple catalog storefront (default: {DEFAULT_STOREFRONT}).")
-    p.add_argument("--cache-file", default=cache_file_path("APPLE_CACHE_FILE", DEFAULT_CACHE_FILE),
+    p.add_argument("--cache-file",
                    help=f"ISRC/search resolution cache (default: {DEFAULT_CACHE_FILE}).")
     p.add_argument("--song-cache-file", default=song_archive_path(),
                    help=f"Ever-growing SQLite song archive (default: {DEFAULT_SONG_CACHE_FILE} "
@@ -176,9 +176,13 @@ def parse_args(argv=None):
                    help=f"One-way source or group order authority (default: {DEFAULT_SYNC_SOURCE}).")
     p.add_argument("--authorities", default=os.getenv("SYNC_AUTHORITIES", ""),
                    help="Authoritative-group providers, comma-separated (group mode only).")
-    p.add_argument("--spotify-cache-file", default=cache_file_path("SPOTIFY_CACHE_FILE", DEFAULT_SPOTIFY_CACHE_FILE),
+    p.add_argument("--spotify-cache-file",
                    help=f"Spotify resolution cache for N-way writes (default: {DEFAULT_SPOTIFY_CACHE_FILE}).")
     a = p.parse_args(argv)
+    if a.cache_file is None:
+        a.cache_file = cache_file_path("APPLE_CACHE_FILE", DEFAULT_CACHE_FILE)
+    if a.spotify_cache_file is None:
+        a.spotify_cache_file = cache_file_path("SPOTIFY_CACHE_FILE", DEFAULT_SPOTIFY_CACHE_FILE)
 
     if a.max_removals < 0:
         p.error("--max-removals must be >= 0")

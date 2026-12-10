@@ -1,5 +1,6 @@
 """Sync against Spotify's real playlist target with provider requests stubbed."""
 
+import json
 import os
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -128,8 +129,11 @@ def test_tidal_and_spotify_adapters_sync_same_name_playlist_in_both_directions(s
     assert sync.tidal_writes == ["3"]
 
 
-@pytest.mark.parametrize("snapshot", [False, True], ids=["no-snapshot", "with-snapshot"])
-def test_one_way_miss_survives_restart_and_manual_mapping(tmp_path, monkeypatch, spotify_tidal_sync, snapshot):
+@pytest.mark.parametrize("snapshot,custom_account", [(False, False), (True, False), (True, True)],
+                         ids=["no-snapshot", "with-snapshot", "custom-account"])
+def test_one_way_miss_survives_restart_and_manual_mapping(
+    tmp_path, monkeypatch, spotify_tidal_sync, snapshot, custom_account
+):
     sync = spotify_tidal_sync
     app = tmp_path / "app"
     app.mkdir()
@@ -164,6 +168,22 @@ def test_one_way_miss_survives_restart_and_manual_mapping(tmp_path, monkeypatch,
                        "--providers", "spotify,tidal", "--playlists", "Mix"])
     opts.download_dir = ""
     opts.account_profiles = profiles
+    default_snapshot = data / "spotify_tracks_cache.json"
+    if custom_account:
+        profile = profiles.create("spotify", "Second Spotify")
+        opts.sync_source = profile.id
+        opts.providers = f"{profile.id},tidal"
+        profile_dir = profiles.profile_dir(profile.id)
+        # Older profiles can lack the snapshot-path setting.
+        settings_file = profile_dir / "settings.json"
+        values = json.loads(settings_file.read_text())
+        del values["SPOTIFY_TRACKS_CACHE"]
+        settings_file.write_text(json.dumps(values))
+        default_snapshot.write_text("{}")
+        playlist = source.list_playlists()["mix"]
+        entry = {"snapshot": "revision-1", "tracks": source.playlist_tracks(playlist)}
+        (profile_dir / default_snapshot.name).write_text(json.dumps({playlist["id"]: entry}))
+        monkeypatch.setattr(source, "playlist_tracks", lambda *_: pytest.fail("missed profile snapshot"))
     if os.name == "posix":
         app.chmod(0o555)
     try:
@@ -185,6 +205,8 @@ def test_one_way_miss_survives_restart_and_manual_mapping(tmp_path, monkeypatch,
         assert runner.run_pass(opts)["ok"]
         assert sync.tidal_writes == ["3", "2"]
         assert list(app.iterdir()) == []
+        if custom_account:
+            assert default_snapshot.read_text() == "{}"
     finally:
         if os.name == "posix":
             app.chmod(0o755)
