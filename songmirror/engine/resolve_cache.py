@@ -130,6 +130,7 @@ def _read(path):
     manual = set(data.get("manual") or [])
     migrate = bool(data) and data.get("matching_version") != MATCHING_CACHE_VERSION
     search = data.get("search", {})
+    search_misses = data.get("search_misses", {})
     original = data.get("original", {})
     if not isinstance(search, dict) or not isinstance(data.get("isrc", {}), dict):
         raise ValueError("Resolution cache search and ISRC data must be objects")
@@ -146,6 +147,10 @@ def _read(path):
     return {
         "isrc": {} if migrate else data.get("isrc", {}),
         "search": {key: value for key, value in search.items() if key in manual} if migrate else search,
+        "search_misses": {
+            key: miss for key, miss in search_misses.items()
+            if key not in manual and search.get(key, _MISSING) is None
+        } if not migrate and isinstance(search_misses, dict) else {},
         "manual": manual,
         "shared_exclusions": set(data.get("shared_exclusions") or []),
         "original": original,
@@ -156,7 +161,7 @@ def _read(path):
 def _snapshot(cache):
     return deepcopy(
         {key: cache.get(key, set() if key in ("manual", "shared_exclusions") else {})
-         for key in ("isrc", "search", "manual", "shared_exclusions", "original")}
+         for key in ("isrc", "search", "search_misses", "manual", "shared_exclusions", "original")}
     )
 
 
@@ -287,7 +292,10 @@ def _writer_lock(path):
 
 
 def _search_state(cache, key):
-    return cache["search"].get(key, _MISSING), key in cache.get("manual", ())
+    value = cache["search"].get(key, _MISSING)
+    manual = key in cache.get("manual", ())
+    miss = cache.get("search_misses", {}).get(key) if value is None and not manual else None
+    return value, manual, miss
 
 
 def save_cache(cache_file, cache, *, manual_keys=()):
@@ -295,8 +303,8 @@ def save_cache(cache_file, cache, *, manual_keys=()):
 
     Unchanged entries never overwrite newer values or revive deleted mappings.
     Explicit manual edits beat concurrent matches. Worker normalization of an
-    existing manual choice still requires an unchanged baseline. Deletions apply only while
-    the disk entry still matches the baseline, preserving concurrent corrections.
+    existing manual choice still requires an unchanged baseline. A cooldown
+    refresh alone does not prevent forgetting a miss or saving a same-scope match.
     A caller without a baseline can contribute entries, but cannot delete history.
     Original-song entries merge per key: a rejection wins, then the later
     check date, then a hit over a miss from the same day; a non-rejected
@@ -312,6 +320,7 @@ def save_cache(cache_file, cache, *, manual_keys=()):
         {"search": {}, "isrc": {}, "manual": set(), "shared_exclusions": set(), "original": {}},
     )
     local_baseline = cache.get("_local_baseline", baseline)
+    hit_scopes = cache.get("_search_hit_scopes", {})
     with _writer_lock(path):
         merged = _read(path)
         for key in baseline["search"].keys() | cache["search"].keys():
@@ -321,17 +330,34 @@ def save_cache(cache_file, cache, *, manual_keys=()):
             current = _search_state(merged, key)
             if after == before and key not in manual_keys:
                 continue
-            value, manual = after
+            value, manual, miss = after
+            same_mapping = current[:2] == local_before[:2]
             if value is _MISSING:
-                if current == local_before:
+                if same_mapping:
                     merged["search"].pop(key, None)
+                    merged["search_misses"].pop(key, None)
                     merged["manual"].discard(key)
-            elif (manual and key in manual_keys) or (current == local_before and (manual or not current[1])):
-                merged["search"][key] = value
-                if manual:
-                    merged["manual"].add(key)
-                else:
-                    merged["manual"].discard(key)
+                continue
+            can_save = current == local_before
+            current_miss = current[2]
+            if isinstance(current_miss, dict) and not local_before[1] and local_before[0] in (_MISSING, None):
+                scope = current_miss.get("scope")
+                if value is not None:
+                    can_save |= bool(scope) and hit_scopes.get(key) == scope
+                elif isinstance(miss, dict) and scope and miss.get("scope") == scope:
+                    checked, previous = miss.get("checked"), current_miss.get("checked")
+                    can_save |= type(checked) is int and type(previous) is int and checked > previous
+            if not ((manual and key in manual_keys) or (can_save and (manual or not current[1]))):
+                continue
+            merged["search"][key] = value
+            if miss is None:
+                merged["search_misses"].pop(key, None)
+            else:
+                merged["search_misses"][key] = miss
+            if manual:
+                merged["manual"].add(key)
+            else:
+                merged["manual"].discard(key)
 
         for key in baseline["isrc"].keys() | cache["isrc"].keys():
             before = baseline["isrc"].get(key, _MISSING)
@@ -376,6 +402,8 @@ def save_cache(cache_file, cache, *, manual_keys=()):
         }
         if merged["shared_exclusions"]:
             payload["shared_exclusions"] = sorted(merged["shared_exclusions"])
+        if merged["search_misses"]:
+            payload["search_misses"] = merged["search_misses"]
         if merged["original"]:
             payload["original"] = merged["original"]
         temporary = None
@@ -391,6 +419,7 @@ def save_cache(cache_file, cache, *, manual_keys=()):
             if temporary is not None and os.path.exists(temporary):
                 os.unlink(temporary)
         cache.update(merged)
+        cache.pop("_search_hit_scopes", None)
         cache["dirty"] = False
         cache["_local_baseline"] = _snapshot(cache)
         _inherit_matches(cache)

@@ -417,6 +417,35 @@ def test_delete_forgets_the_mapping_and_its_provenance(tmp_path, monkeypatch):
     assert cache["manual"] == set()
 
 
+@pytest.mark.parametrize("decision", [None, "indexed-id"])
+def test_a_concurrent_miss_refresh_does_not_hide_a_forget_or_match(tmp_path, decision):
+    path = tmp_path / "cache.json"
+    key = "song|artist"
+    seed = load_cache(path)
+    seed["search"][key] = None
+    seed["search_misses"][key] = {"scope": "server", "checked": 100}
+    seed["dirty"] = True
+    save_cache(path, seed)
+
+    decision_cache = load_cache(path)
+    worker = load_cache(path)
+    worker["search_misses"][key]["checked"] = 3700
+    worker["dirty"] = True
+    save_cache(path, worker)
+
+    if decision is None:
+        del decision_cache["search"][key]
+    else:
+        decision_cache["search"][key] = decision
+        decision_cache["_search_hit_scopes"] = {key: "server"}
+    decision_cache["dirty"] = True
+    save_cache(path, decision_cache)
+
+    persisted = load_cache(path)
+    assert persisted["search"] == ({} if decision is None else {key: decision})
+    assert not persisted["search_misses"]
+
+
 def test_deleting_a_missing_key_is_not_an_error(tmp_path, monkeypatch):
     store, _path = _store(tmp_path, monkeypatch, _ROWS)
     assert store.delete("deezer", "never|existed") == {"ok": False}
