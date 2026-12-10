@@ -1,11 +1,13 @@
 """Resolve-cache provenance, the editable store, and its HTTP surface."""
 
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from songmirror.engine.runner import MATCHING_CACHE_VERSION, load_cache, save_cache
+from songmirror.engine.targets.tidal import TidalTarget
 from songmirror.services.resolve_cache import (
     ResolveCacheBusy, ResolveCacheError, ResolveCacheStore,
 )
@@ -14,6 +16,66 @@ from songmirror.web import create_app
 
 
 # -- provenance round-trip ---------------------------------------------------
+def test_explicit_cli_paths_skip_default_cache_migration(monkeypatch):
+    from songmirror.engine import config
+
+    monkeypatch.setattr(config, "cache_file_path", lambda *_: pytest.fail("unexpected default lookup"))
+    opts = config.parse_args(["--cache-file", "chosen.json", "--spotify-cache-file", "other.json"])
+    assert (opts.cache_file, opts.spotify_cache_file) == ("chosen.json", "other.json")
+
+
+def test_snapshot_write_creates_missing_parent(tmp_path):
+    from songmirror.engine import runner
+
+    path = tmp_path / "nested" / "data" / "snapshot.json"
+    runner._save_json(path, {"playlist": {"snapshot": "revision"}})
+    assert runner._load_json(path) == {"playlist": {"snapshot": "revision"}}
+
+
+@pytest.mark.parametrize("layout", ["legacy", "both", "explicit-relative", "explicit-absolute", "no-data-dir"])
+def test_existing_tidal_mapping_survives_cache_path_upgrade(tmp_path, monkeypatch, layout):
+    app = tmp_path / "app"
+    app.mkdir()
+    monkeypatch.chdir(app)
+    data = tmp_path / "data"
+    data.mkdir()
+    monkeypatch.setenv("SONGMIRROR_DATA_DIR", str(data))
+    monkeypatch.delenv("TIDAL_CACHE_FILE", raising=False)
+    filename = "tidal_resolve_cache.json"
+    legacy = app / filename
+    key = "song|artist"
+
+    def seed(path, target_id):
+        payload = {"matching_version": MATCHING_CACHE_VERSION, "isrc": {},
+                   "search": {key: target_id}, "manual": [key]}
+        path.write_text(json.dumps(payload), encoding="utf-8")
+
+    seed(legacy, "11")
+    original = legacy.read_bytes()
+    expected_file, expected_id = data / filename, "11"
+    if layout == "both":
+        seed(expected_file, "22")
+        expected_id = "22"
+    elif layout.startswith("explicit"):
+        expected_file = app / "custom.json"
+        seed(expected_file, "33")
+        expected_id = "33"
+        override = expected_file.name if layout == "explicit-relative" else str(expected_file)
+        monkeypatch.setenv("TIDAL_CACHE_FILE", override)
+    elif layout == "no-data-dir":
+        monkeypatch.delenv("SONGMIRROR_DATA_DIR")
+        expected_file = legacy
+
+    assert Path(TidalTarget.resolve_cache_path()).resolve() == expected_file
+    store = ResolveCacheStore(SettingsStore(dir=data))
+    row, = store.entries("tidal", kind="manual")["entries"]
+    assert row["target_id"] == expected_id
+    store.set("tidal", key, "44")
+    assert load_cache(TidalTarget.resolve_cache_path())["search"][key] == "44"
+    if expected_file != legacy:
+        assert legacy.read_bytes() == original
+
+
 def test_legacy_automatic_matches_are_invalidated(tmp_path):
     path = tmp_path / "cache.json"
     path.write_text(json.dumps({"isrc": {}, "search": {"a|b": "1"}}), encoding="utf-8")

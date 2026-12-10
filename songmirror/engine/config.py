@@ -43,13 +43,32 @@ DEFAULT_SPOTIFY_TOKEN_CACHE = "data/spotify_token_cache"
 DEFAULT_SPOTIFY_WRITE_BACKEND = "oauth"
 
 
-def song_archive_path(data_dir=None):
-    """Use the configured data directory unless the archive has its own path."""
-    configured = os.getenv("SONG_CACHE_FILE")
+def data_file_path(key, filename, data_dir=None):
+    """Keep explicit paths and resolve default filenames under the configured data directory."""
+    configured = os.getenv(key)
     if configured:
         return configured
     directory = data_dir or os.getenv("SONGMIRROR_DATA_DIR") or ""
-    return os.path.join(directory, DEFAULT_SONG_CACHE_FILE)
+    return os.path.join(directory, filename)
+
+
+def cache_file_path(key, filename):
+    """Keep old default caches available when the application directory changes."""
+    path = data_file_path(key, filename)
+    if os.getenv(key) or path == filename or os.path.exists(path) or not os.path.isfile(filename):
+        return path
+    from .resolve_cache import copy_legacy_cache
+
+    try:
+        copy_legacy_cache(filename, path)
+    except PermissionError:
+        # An existing native installation can still use its previous location.
+        return filename
+    return path
+
+
+def song_archive_path(data_dir=None):
+    return data_file_path("SONG_CACHE_FILE", DEFAULT_SONG_CACHE_FILE, data_dir)
 
 
 def spotify_write_backend():
@@ -140,7 +159,7 @@ def parse_args(argv=None):
                         "audio — no spotDL download, no Apple/YT sync. Fast.")
     p.add_argument("--storefront", default=os.getenv("APPLE_STOREFRONT") or DEFAULT_STOREFRONT,
                    help=f"Apple catalog storefront (default: {DEFAULT_STOREFRONT}).")
-    p.add_argument("--cache-file", default=os.getenv("APPLE_CACHE_FILE", DEFAULT_CACHE_FILE),
+    p.add_argument("--cache-file",
                    help=f"ISRC/search resolution cache (default: {DEFAULT_CACHE_FILE}).")
     p.add_argument("--song-cache-file", default=song_archive_path(),
                    help=f"Ever-growing SQLite song archive (default: {DEFAULT_SONG_CACHE_FILE} "
@@ -157,9 +176,13 @@ def parse_args(argv=None):
                    help=f"One-way source or group order authority (default: {DEFAULT_SYNC_SOURCE}).")
     p.add_argument("--authorities", default=os.getenv("SYNC_AUTHORITIES", ""),
                    help="Authoritative-group providers, comma-separated (group mode only).")
-    p.add_argument("--spotify-cache-file", default=os.getenv("SPOTIFY_CACHE_FILE", DEFAULT_SPOTIFY_CACHE_FILE),
+    p.add_argument("--spotify-cache-file",
                    help=f"Spotify resolution cache for N-way writes (default: {DEFAULT_SPOTIFY_CACHE_FILE}).")
     a = p.parse_args(argv)
+    if a.cache_file is None:
+        a.cache_file = cache_file_path("APPLE_CACHE_FILE", DEFAULT_CACHE_FILE)
+    if a.spotify_cache_file is None:
+        a.spotify_cache_file = cache_file_path("SPOTIFY_CACHE_FILE", DEFAULT_SPOTIFY_CACHE_FILE)
 
     if a.max_removals < 0:
         p.error("--max-removals must be >= 0")

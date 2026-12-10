@@ -12,7 +12,7 @@ import time
 import requests
 
 from ...qobuz_web import parse_web_request
-from ..config import REQUEST_TIMEOUT, polite_sleep, required_env
+from ..config import cache_file_path, REQUEST_TIMEOUT, polite_sleep, required_env
 from ..logs import log_warn
 from ..matching import normalize_text, romanized, track_key
 from .base import MirrorTarget, TargetAuthError, TargetTransientError
@@ -93,7 +93,7 @@ class QobuzTarget(MirrorTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return os.getenv("QOBUZ_CACHE_FILE", "qobuz_resolve_cache.json")
+        return cache_file_path("QOBUZ_CACHE_FILE", "qobuz_resolve_cache.json")
 
     def __init__(self):
         self.cache_file = self.resolve_cache_path()

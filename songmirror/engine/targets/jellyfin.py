@@ -4,7 +4,7 @@ import os
 from urllib.parse import quote
 
 from .. import jellyfin as api
-from ..config import polite_sleep
+from ..config import cache_file_path, polite_sleep
 from ..matching import track_key
 from .base import MirrorTarget, TargetCapabilityError
 from .provider_utils import best_candidate, source_playlist_details
@@ -62,7 +62,7 @@ class JellyfinTarget(MirrorTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return os.getenv("JELLYFIN_CACHE_FILE", "jellyfin_resolve_cache.json")
+        return cache_file_path("JELLYFIN_CACHE_FILE", "jellyfin_resolve_cache.json")
 
     @classmethod
     def creates_public_playlists(cls):

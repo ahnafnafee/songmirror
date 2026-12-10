@@ -1,17 +1,22 @@
 """Sync against Spotify's real playlist target with provider requests stubbed."""
 
+import json
+import os
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
-from songmirror.engine import archive, runner, spotify, spotify_cookie
+from songmirror.engine import archive, runner, spotify, spotify_cookie, targets
 from songmirror.engine.config import parse_args
 from songmirror.engine.matching import track_key
 from songmirror.engine.runner import load_cache, save_cache
 from songmirror.engine.targets import base
 from songmirror.engine.targets.spotify_target import SpotifyTarget
 from songmirror.engine.targets.tidal import TidalTarget
+from songmirror.services.account_profiles import AccountProfileStore
+from songmirror.services.resolve_cache import ResolveCacheStore
+from songmirror.services.settings import SettingsStore
 
 
 @pytest.fixture
@@ -122,6 +127,89 @@ def test_tidal_and_spotify_adapters_sync_same_name_playlist_in_both_directions(s
     assert runner.run_pass(sync.opts)["per_target"][0]["added"] == 0
     assert sync.spotify_writes == [sync.recordings["2"][2]]
     assert sync.tidal_writes == ["3"]
+
+
+@pytest.mark.parametrize("snapshot,custom_account", [(False, False), (True, False), (True, True)],
+                         ids=["no-snapshot", "with-snapshot", "custom-account"])
+def test_one_way_miss_survives_restart_and_manual_mapping(
+    tmp_path, monkeypatch, spotify_tidal_sync, snapshot, custom_account
+):
+    sync = spotify_tidal_sync
+    app = tmp_path / "app"
+    app.mkdir()
+    data = tmp_path / "data"
+    monkeypatch.chdir(app)
+    monkeypatch.setenv("SONGMIRROR_DATA_DIR", str(data))
+    for key in ("SONG_CACHE_FILE", "TIDAL_CACHE_FILE", "SPOTIFY_TRACKS_CACHE", "SPOTIFY_CACHE_FILE"):
+        monkeypatch.delenv(key, raising=False)
+    settings = SettingsStore()
+    profiles = AccountProfileStore(settings, providers=["spotify", "tidal"])
+    source, destination = runner.build_peers()
+    if snapshot:
+        source.list_playlists()["mix"]["snapshot_id"] = "revision-1"
+    sync.spotify_members.extend(["2", "3"])
+    sync.tidal_isrcs["2"] = ""
+    request = destination._request
+
+    def tidal_request(method, path, **kwargs):
+        if method == "GET" and path == "searchResults":
+            return SimpleNamespace(json=lambda: {"data": []})
+        return request(method, path, **kwargs)
+
+    def build_tidal(opts, sp, **kwargs):
+        destination.cache_file = destination.resolve_cache_path(opts)
+        return destination
+
+    monkeypatch.setattr(destination, "_request", tidal_request)
+    monkeypatch.setattr(runner, "build_one", targets.build_one)
+    monkeypatch.setitem(targets._REGISTRY, "spotify", lambda *args, **kwargs: source)
+    monkeypatch.setitem(targets._REGISTRY, "tidal", build_tidal)
+    opts = parse_args(["--execute", "--sync-mode", "oneway", "--sync-source", "spotify",
+                       "--providers", "spotify,tidal", "--playlists", "Mix"])
+    opts.download_dir = ""
+    opts.account_profiles = profiles
+    default_snapshot = data / "spotify_tracks_cache.json"
+    if custom_account:
+        profile = profiles.create("spotify", "Second Spotify")
+        opts.sync_source = profile.id
+        opts.providers = f"{profile.id},tidal"
+        profile_dir = profiles.profile_dir(profile.id)
+        # Older profiles can lack the snapshot-path setting.
+        settings_file = profile_dir / "settings.json"
+        values = json.loads(settings_file.read_text())
+        del values["SPOTIFY_TRACKS_CACHE"]
+        settings_file.write_text(json.dumps(values))
+        default_snapshot.write_text("{}")
+        playlist = source.list_playlists()["mix"]
+        entry = {"snapshot": "revision-1", "tracks": source.playlist_tracks(playlist)}
+        (profile_dir / default_snapshot.name).write_text(json.dumps({playlist["id"]: entry}))
+        monkeypatch.setattr(source, "playlist_tracks", lambda *_: pytest.fail("missed profile snapshot"))
+    if os.name == "posix":
+        app.chmod(0o555)
+    try:
+        result = runner.run_pass(opts)
+        assert result["ok"] and result["per_target"][0]["missing"] == 1
+        assert sync.tidal_writes == ["3"]
+        assert (data / "spotify_tracks_cache.json").is_file() == snapshot
+        assert (data / "tidal_resolve_cache.json").is_file()
+        restarted = AccountProfileStore(SettingsStore(), providers=["spotify", "tidal"])
+        mappings = ResolveCacheStore(restarted.settings, profiles=restarted)
+        account = restarted.canonical_id("tidal")
+        assert any(p["id"] == account and p["unmatched"] == 1 for p in mappings.providers())
+        row, = mappings.entries(account, kind="unmatched")["entries"]
+        assert row["name"] == "midnight drive"
+        mappings.set(account, row["key"], "2")
+        opts.account_profiles = restarted
+        assert runner.run_pass(opts)["ok"]
+        assert sync.tidal_writes == ["3", "2"]
+        assert runner.run_pass(opts)["ok"]
+        assert sync.tidal_writes == ["3", "2"]
+        assert list(app.iterdir()) == []
+        if custom_account:
+            assert default_snapshot.read_text() == "{}"
+    finally:
+        if os.name == "posix":
+            app.chmod(0o755)
 
 
 def test_split_spotify_identity_allows_unrelated_native_likes_to_converge(spotify_tidal_sync):
