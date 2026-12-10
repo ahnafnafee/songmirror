@@ -8,6 +8,11 @@ services:
     ports:
       - "${SONGMIRROR_BIND_ADDRESS:-127.0.0.1}:8888:8080"
     environment:
+      # Runtime uid/gid for /data (defaults to 1000:1000 in the image's
+      # entrypoint, which fixes ownership and drops privileges). Set these
+      # to the host owner of your data volume on a NAS (#171).
+      SONGMIRROR_UID: "${SONGMIRROR_UID:-1000}"
+      SONGMIRROR_GID: "${SONGMIRROR_GID:-1000}"
       SONGMIRROR_AUTH_USERNAME: "${SONGMIRROR_AUTH_USERNAME:?Set an owner username}"
       SONGMIRROR_AUTH_PASSWORD: "${SONGMIRROR_AUTH_PASSWORD:?Set an owner password}"
       SONGMIRROR_PUBLIC_URL: "${SONGMIRROR_PUBLIC_URL:-}"

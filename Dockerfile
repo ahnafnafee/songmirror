@@ -28,6 +28,7 @@ RUN uv tool install "spotdl==4.6.0"
 
 COPY main.py ./
 COPY songmirror ./songmirror
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY --from=frontend /frontend/dist ./frontend/dist
 
 # SONGMIRROR_ENV_FILE points the engine at SettingsStore's managed env so wizard-saved
@@ -35,8 +36,17 @@ COPY --from=frontend /frontend/dist ./frontend/dist
 ENV PYTHONUNBUFFERED=1 SONGMIRROR_DATA_DIR=/data SONGMIRROR_ENV_FILE=/data/app.env
 ENV HOME=/data XDG_CACHE_HOME=/tmp/songmirror-cache
 RUN groupadd --gid 1000 songmirror && useradd --uid 1000 --gid 1000 --create-home songmirror \
-    && mkdir -p /data /music && chown songmirror:songmirror /data /music
+    && mkdir -p /data /music && chown songmirror:songmirror /data /music \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh \
+    && apt-get update && apt-get install -y --no-install-recommends util-linux \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /data
+# The entrypoint runs first: as root it fixes /data ownership to
+# SONGMIRROR_UID:SONGMIRROR_GID and drops privileges (#171); started as a
+# non-root user it verifies /data writability up front with a clear error.
+# The image still defaults to the unprivileged songmirror user when the
+# container is started with an explicit user.
 USER 1000:1000
 EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["/app/.venv/bin/uvicorn", "songmirror.web:app", "--app-dir", "/app", "--host", "0.0.0.0", "--port", "8080"]

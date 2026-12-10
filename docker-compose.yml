@@ -21,7 +21,10 @@ services:
       # Web GUI at http://<host>:8888 (host 8888 -> container 8080).
       # Keep the backend port private. Use an HTTPS proxy for remote access.
       - "${SONGMIRROR_BIND_ADDRESS:-127.0.0.1}:8888:8080"
-    user: "${SONGMIRROR_UID:-1000}:${SONGMIRROR_GID:-1000}"
+    # No `user:` override: the entrypoint starts as root, fixes /data
+    # ownership to SONGMIRROR_UID:SONGMIRROR_GID, then drops privileges.
+    # Forcing `user:` here made unwritable bind mounts fail later as
+    # sqlite "unable to open database file" (#171).
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
