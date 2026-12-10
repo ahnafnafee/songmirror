@@ -158,7 +158,7 @@ class SyncService:
                     summary = {"interrupted": "stop"}
                     raise
                 except BaseException as e:  # a bad pass must never kill the scheduler
-                    error = str(e) if isinstance(e, SongArchiveAccessError) else repr(e)
+                    error = str(e) if isinstance(e, (SongArchiveAccessError, PermissionError)) else repr(e)
                     summary = {"ok": False, "error": redact_text(error), "per_target": [],
                                "job_id": job_id, "job_name": job.name, "started_at": started_at}
                     if isinstance(e, SongArchiveAccessError):

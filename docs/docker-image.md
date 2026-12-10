@@ -74,6 +74,12 @@ SongMirror looks for `song_cache.db` in `SONGMIRROR_DATA_DIR`, even if the
 container starts in a different directory. You can set `SONG_CACHE_FILE` to
 an absolute path to use a different database.
 
+Sync also stores provider mappings and Spotify playlist snapshots under
+`SONGMIRROR_DATA_DIR` by default. If a previous installation kept manual
+mappings in a different working directory, set the provider's cache variable
+(for example, `TIDAL_CACHE_FILE`) to the absolute path of that existing file
+on a writable volume. A new sync can recreate automatic matches and misses.
+
 1. In Portainer, open **Stacks**, select your SongMirror stack, and check its
    Compose configuration. Under the service's `volumes:`, find the mount
    ending in `:/data`. If it ends in `:/data:ro`, remove `:ro`. For long-form

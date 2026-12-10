@@ -15,7 +15,7 @@ from ...deezer_web import (
     ENDPOINT as WEB_ENDPOINT,
 )
 from ...oauth import read_token, token_path
-from ..config import REQUEST_TIMEOUT, polite_sleep
+from ..config import data_file_path, REQUEST_TIMEOUT, polite_sleep
 from ..logs import log_warn
 from ..matching import normalize_text, romanized, track_key
 from ..track_references import normalize_track_reference, reference_text, reference_url
@@ -80,7 +80,7 @@ class DeezerTarget(MirrorTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return os.getenv("DEEZER_CACHE_FILE", "deezer_resolve_cache.json")
+        return data_file_path("DEEZER_CACHE_FILE", "deezer_resolve_cache.json")
 
     def __init__(self):
         self.cache_file = self.resolve_cache_path()

@@ -22,7 +22,7 @@ from ...tidal_web import (
     ensure_web_access_token,
 )
 from .. import archive
-from ..config import REQUEST_TIMEOUT, polite_sleep
+from ..config import data_file_path, REQUEST_TIMEOUT, polite_sleep
 from ..logs import log_note, log_warn
 from ..matching import normalize_isrc, normalize_text, romanized, track_key
 from .base import MirrorTarget, TargetAuthError, TargetTransientError
@@ -59,7 +59,7 @@ class TidalTarget(MirrorTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return os.getenv("TIDAL_CACHE_FILE", "tidal_resolve_cache.json")
+        return data_file_path("TIDAL_CACHE_FILE", "tidal_resolve_cache.json")
 
     def __init__(self, songs=None):
         self.cache_file = self.resolve_cache_path()

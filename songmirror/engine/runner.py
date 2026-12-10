@@ -18,7 +18,7 @@ from dotenv import load_dotenv
 
 from . import archive, spotify, spotify_cookie
 from .aggregation import AggregateSourceSnapshot, aggregate_source_tracks
-from .config import spotify_write_backend
+from .config import data_file_path, spotify_write_backend
 from .logs import fmt_counts, fmt_secs, log, log_note, log_section, log_summary, log_warn, paint
 from .resolve_cache import MATCHING_CACHE_VERSION, load_cache, load_target_cache, save_cache
 from .targets import (
@@ -466,7 +466,7 @@ def _playlist_link_store(opts=None):
     from ..services.playlists import LinkStore
 
     profiles = getattr(opts, "account_profiles", None) if opts is not None else None
-    directory = profiles.settings.data_dir if profiles is not None else "data"
+    directory = profiles.settings.data_dir if profiles is not None else os.getenv("SONGMIRROR_DATA_DIR") or "data"
     return LinkStore(dir=directory, profiles=profiles)
 
 
@@ -1056,11 +1056,8 @@ def run_pass(opts, should_continue=None):
     # does, so there's no staleness. Only Spotify exposes a snapshot id, so the
     # skip optimization applies solely when Spotify is the source.
     sp_snap = {p["id"]: p.get("snapshot_id") for p in selected} if src_is_spotify else {}
-    tracks_cache_file = (
-        source.profile_value("SPOTIFY_TRACKS_CACHE", "spotify_tracks_cache.json")
-        if src_is_spotify and hasattr(source, "profile_value")
-        else os.getenv("SPOTIFY_TRACKS_CACHE", "spotify_tracks_cache.json")
-    )
+    with _target_activation(source):
+        tracks_cache_file = data_file_path("SPOTIFY_TRACKS_CACHE", "spotify_tracks_cache.json")
     tracks_cache = _load_json(tracks_cache_file) if src_is_spotify else {}
     tracks_state = {"dirty": False}
 
