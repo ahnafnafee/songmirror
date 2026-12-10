@@ -1,6 +1,7 @@
 """Protocol fixtures and sync regressions for public loves and local libraries."""
 
 import hashlib
+import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 from songmirror import listenbrainz, subsonic
 from songmirror.engine import archive, runner, targets
 from songmirror.engine.config import parse_args
+from songmirror.engine.resolve_cache import MATCHING_CACHE_VERSION, load_cache, save_cache
 from songmirror.engine.targets.base import TargetAuthError, TargetCapabilityError, TargetTransientError
 from songmirror.engine.targets.listenbrainz import ListenBrainzTarget
 from songmirror.engine.targets.subsonic import SubsonicTarget, _track
@@ -336,3 +338,211 @@ def test_listenbrainz_loves_sync_to_subsonic_once(tmp_path, monkeypatch, kind, i
         assert writes[0][0] == ("star" if kind == "native" else "updatePlaylist")
     finally:
         songs.close()
+
+
+def test_subsonic_sync_retries_a_miss_after_indexing_and_expiry(tmp_path, monkeypatch):
+    monkeypatch.setattr("songmirror.engine.targets.subsonic.polite_sleep", lambda *_: None)
+    now = 1_800_000_000
+    monkeypatch.setattr("songmirror.engine.targets.subsonic.time", lambda: now)
+
+    source_api = Mock()
+    source_api.loved_tracks.return_value = [listenbrainz._track(feedback())]
+    source = ListenBrainzTarget(source_api)
+    source.cache_file = str(tmp_path / "source-cache.json")
+    api = Mock(url="https://music.example", user="listener")
+    target = SubsonicTarget(api)
+    target.cache_file = str(tmp_path / "subsonic-cache.json")
+    playlist = {"id": "lab", "name": "Loved", "owner": "listener"}
+    stored = []
+    indexed = False
+    search_count = 0
+
+    def call(method, **params):
+        nonlocal search_count
+        if method == "getPlaylists":
+            return {"playlists": {"playlist": [playlist]}}
+        if method == "getPlaylist":
+            return {"playlist": {**playlist, "songCount": len(stored), "entry": list(stored)}}
+        if method == "search3":
+            search_count += 1
+            return {"searchResult3": {"song": [song()] if indexed else []}}
+        if method == "updatePlaylist":
+            assert params["songIdToAdd"] == "song"
+            stored.append(song())
+            return {}
+        pytest.fail(f"Unexpected Subsonic operation {method}")
+
+    api.call.side_effect = call
+    opts = parse_args([])
+    opts.execute = True
+    opts.sync_playlists = False
+    opts.liked_tracks = True
+    opts.liked_routes = {"subsonic": {"kind": "playlist", "name": "Loved"}}
+    songs = archive.connect(str(tmp_path / "songs.db"))
+
+    def source_tracks(resource):
+        return [{**runner._normalize(row, "listenbrainz"), "id": row["id"]}
+                for row in source.resource_tracks(resource)]
+
+    def sync():
+        result = runner.run_target(target, [], source_tracks, songs, opts, source=source)
+        assert not result["failed"]
+        return result["added"], result["missing"]
+
+    try:
+        assert sync() == (0, 1)
+        assert search_count == 2
+
+        indexed = True
+        now += 3599
+        assert sync() == (0, 1)
+        assert search_count == 2
+
+        now += 1
+        assert sync() == (1, 0)
+        assert search_count == 3
+        assert [row["id"] for row in stored] == ["song"]
+
+        now += 3600
+        assert sync() == (0, 0)
+        assert search_count == 3
+        assert [row["id"] for row in stored] == ["song"]
+    finally:
+        songs.close()
+
+
+@pytest.mark.parametrize("change", ["server", "login", "profile"])
+def test_subsonic_does_not_reuse_a_miss_from_another_scope(tmp_path, change):
+    path = tmp_path / "cache.json"
+    api = Mock(url="https://original.example", user="listener")
+    api.call.return_value = {"searchResult3": {"song": []}}
+    target = SubsonicTarget(api)
+    target.archive_source = "profile_original"
+    track = {"name": "Song", "artists": ["Artist"]}
+    first = load_cache(path)
+    assert target.resolve(track, first)[0] is None
+    save_cache(path, first)
+
+    second_api = Mock(url="https://other.example" if change == "server" else api.url,
+                      user="other" if change == "login" else api.user)
+    second_api.call.return_value = {"searchResult3": {"song": [song()]}}
+    second = SubsonicTarget(second_api)
+    second.archive_source = "profile_other" if change == "profile" else target.archive_source
+    assert second.resolve(track, load_cache(path))[0] == "song"
+    second_api.call.assert_called_once()
+
+
+def test_subsonic_retries_legacy_nulls_and_keeps_cached_matches_and_manual_decisions(tmp_path):
+    path = tmp_path / "cache.json"
+    path.write_text(json.dumps({
+        "matching_version": MATCHING_CACHE_VERSION,
+        "search": {"song|artist": None, "hit|artist": "existing",
+                   "chosen|artist": "manual-id", "blocked|artist": None},
+        "manual": ["chosen|artist", "blocked|artist"],
+    }), encoding="utf-8")
+    api = Mock(url="https://music.example", user="listener")
+    api.call.return_value = {"searchResult3": {"song": [song()]}}
+    target = SubsonicTarget(api)
+    cache = load_cache(path)
+    for name, expected in (("Hit", "existing"), ("Chosen", "manual-id"), ("Blocked", None), ("Song", "song")):
+        assert target.resolve({"name": name, "artists": ["Artist"]}, cache)[0] == expected
+    save_cache(path, cache)
+    api.call.assert_called_once()
+    stored = load_cache(path)
+    assert stored["manual"] == {"chosen|artist", "blocked|artist"}
+    assert stored["search"] == {"song|artist": "song", "hit|artist": "existing",
+                                "chosen|artist": "manual-id", "blocked|artist": None}
+
+
+def test_subsonic_renews_the_cooldown_only_after_a_completed_search(tmp_path, monkeypatch):
+    now = 1_800_000_000
+    monkeypatch.setattr("songmirror.engine.targets.subsonic.time", lambda: now)
+    path = tmp_path / "cache.json"
+    api = Mock(url="https://music.example", user="listener")
+    api.call.return_value = {"searchResult3": {"song": []}}
+    target = SubsonicTarget(api)
+    track = {"name": "Song", "artists": ["Artist"]}
+
+    cache = load_cache(path)
+    assert target.resolve(track, cache)[0] is None
+    save_cache(path, cache)
+    assert api.call.call_count == 2
+
+    now += 3600
+    api.call.side_effect = TargetTransientError("temporarily unavailable")
+    cache = load_cache(path)
+    with pytest.raises(TargetTransientError):
+        target.resolve(track, cache)
+    save_cache(path, cache)
+    assert api.call.call_count == 3
+
+    api.call.side_effect = None
+    cache = load_cache(path)
+    assert target.resolve(track, cache)[0] is None
+    save_cache(path, cache)
+    assert api.call.call_count == 5
+
+    now += 3599
+    assert target.resolve(track, load_cache(path))[0] is None
+    assert api.call.call_count == 5
+
+
+@pytest.mark.parametrize("first_save", ["miss", "match"])
+@pytest.mark.parametrize("different_server", [False, True])
+@pytest.mark.parametrize("seed_legacy", [False, True])
+def test_subsonic_merges_overlapping_initial_searches(tmp_path, first_save, different_server, seed_legacy):
+    path = tmp_path / "cache.json"
+    key = "song|artist"
+    path.write_text(json.dumps({
+        "matching_version": MATCHING_CACHE_VERSION,
+        "search": {**({key: None} if seed_legacy else {}),
+                   "existing|artist": "positive", "chosen|artist": "manual-id"},
+        "manual": ["chosen|artist"],
+    }), encoding="utf-8")
+    old_api = Mock(url="https://music.example", user="listener")
+    old_api.call.return_value = {"searchResult3": {"song": []}}
+    new_api = Mock(url="https://elsewhere.example" if different_server else old_api.url, user=old_api.user)
+    new_api.call.return_value = {"searchResult3": {"song": [song()]}}
+    misses, matches = load_cache(path), load_cache(path)
+    track = {"name": "Song", "artists": ["Artist"]}
+
+    assert SubsonicTarget(old_api).resolve(track, misses)[0] is None
+    assert SubsonicTarget(new_api).resolve(track, matches)[0] == "song"
+    first, second = (misses, matches) if first_save == "miss" else (matches, misses)
+    save_cache(path, first)
+    save_cache(path, second)
+
+    saved = load_cache(path)
+    expected = None if different_server and first_save == "miss" else "song"
+    assert saved["search"] == {key: expected, "existing|artist": "positive", "chosen|artist": "manual-id"}
+    assert saved["manual"] == {"chosen|artist"}
+    assert (key in saved["search_misses"]) == (expected is None)
+
+
+@pytest.mark.parametrize("seed_legacy", [False, True])
+@pytest.mark.parametrize("save_earlier_last", [False, True])
+def test_subsonic_keeps_latest_concurrent_miss_deadline(tmp_path, monkeypatch, seed_legacy, save_earlier_last):
+    path = tmp_path / "cache.json"
+    key = "song|artist"
+    if seed_legacy:
+        path.write_text(json.dumps({"matching_version": MATCHING_CACHE_VERSION, "search": {key: None}}),
+                        encoding="utf-8")
+    now = 1_800_000_000
+    monkeypatch.setattr("songmirror.engine.targets.subsonic.time", lambda: now)
+    api = Mock(url="https://music.example", user="listener")
+    api.call.return_value = {"searchResult3": {"song": []}}
+    target = SubsonicTarget(api)
+    track = {"name": "Song", "artists": ["Artist"]}
+    earlier, later = load_cache(path), load_cache(path)
+
+    assert target.resolve(track, earlier)[0] is None
+    now += 60
+    assert target.resolve(track, later)[0] is None
+    first, second = (later, earlier) if save_earlier_last else (earlier, later)
+    save_cache(path, first)
+    save_cache(path, second)
+
+    assert load_cache(path)["search_misses"][key]["checked"] == now
+    now += 3599
+    assert target.resolve(track, load_cache(path))[0] is None
+    assert api.call.call_count == 4

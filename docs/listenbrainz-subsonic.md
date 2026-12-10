@@ -32,6 +32,8 @@ The connection supports browsing playlists, playlist sync and transfers in both 
 
 OpenSubsonic's optional ISRC and artist fields are retained when returned. Modern Navidrome supports the standard ISRC field, so SongMirror does not need its unofficial `/api/song` endpoint or a second authentication session. Servers without ISRCs use title, artist, duration and recording-version matching. Catalog searches can only find what the server indexes, including when an ISRC is present on the source.
 
+An automatic search miss is retried on the next sync at least one hour after the last completed search. This gives the server time to index new files without repeating the same search on every pass. After indexing, you can delete an individual miss in **Mappings** to retry it on the next sync.
+
 Playlist additions are appended in source order. Removals address selected positions after a fresh read, so removing one repeated song keeps its other occurrences. Incomplete playlist reads and provider error envelopes stop the operation. A new playlist's requested visibility is set explicitly because server defaults can differ. Saved manual matches for this provider use the server's song IDs.
 
 During bidirectional or authoritative-group sync, a conflicting match can make an ordered repair unsafe. SongMirror then appends other successfully resolved tracks, including older tracks recovered through manual mappings, within the addition cap. Existing entries keep their order, and the disputed match remains deferred for correction in **Mappings**. These recovered tracks appear at the end instead of waiting indefinitely for an exact insertion position.

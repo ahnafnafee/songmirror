@@ -1,12 +1,18 @@
 """Navidrome/Subsonic playlists and starred songs, using the server's library."""
 
+import hashlib
+import json
 import os
+from time import time
 
 from ...subsonic import Subsonic
 from ..config import polite_sleep
 from ..matching import normalize_isrc, recording_metadata_compatible, track_key
 from .base import MirrorTarget, TargetCapabilityError
 from .provider_utils import best_candidate, source_playlist_details
+
+
+SEARCH_MISS_TTL_SECONDS = 3600
 
 
 def _rows(envelope, key):
@@ -143,10 +149,21 @@ class SubsonicTarget(MirrorTarget):
 
     def resolve(self, track, cache):
         key = track_key(track.get("name") or "", " ".join(track.get("artists") or []))
-        if key in cache["search"]:
-            return cache["search"][key], "search"
+        cached = cache["search"].get(key)
+        if cached is not None or (key in cache["search"] and key in cache.get("manual", ())):
+            return cached, "search"
         if not track.get("name"):
             return None, None
+        # Library contents can change without a SongMirror sync. Keep the cooldown
+        # local to the profile, login and server that actually reported the miss.
+        identity = [self.source, self.archive_source, str(self._api.url), str(self._api.user)]
+        scope = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+        miss = cache.get("search_misses", {}).get(key)
+        if key in cache["search"] and isinstance(miss, dict):
+            checked = miss.get("checked")
+            if (miss.get("scope") == scope and type(checked) is int
+                    and 0 <= int(time()) - checked < SEARCH_MISS_TTL_SECONDS):
+                return None, "search"
         primary = (track.get("artists") or [track.get("artist") or ""])[0]
         queries = list(dict.fromkeys([f"{track['name']} {primary}".strip(), track["name"]]))
         best, method = None, "search"
@@ -159,6 +176,11 @@ class SubsonicTarget(MirrorTarget):
             if best:
                 method = "isrc" if exact else "search"
                 break
+        if best is None:
+            cache.setdefault("search_misses", {})[key] = {"scope": scope, "checked": int(time())}
+        else:
+            # The disk cache may gain a scoped cooldown before this hit is saved.
+            cache.setdefault("_search_hit_scopes", {})[key] = scope
         cache["search"][key] = best
         cache["dirty"] = True
         return best, method
