@@ -21,7 +21,7 @@ export function Segmented({ options, value, onChange, ariaLabel }: SegmentedProp
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className="inline-flex items-center gap-0.5 rounded-[9px] border border-border bg-inset p-[3px]"
+      className="inline-flex flex-wrap items-center gap-0.5 rounded-[9px] border border-border bg-inset p-[3px]"
     >
       {options.map((opt) => {
         const active = opt.value === value
