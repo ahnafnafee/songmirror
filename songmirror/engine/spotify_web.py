@@ -19,7 +19,7 @@ def enabled():
     return os.getenv("SPOTIFY_WEB_FALLBACK", "on").lower() not in ("0", "off", "false")
 
 
-def playlist_tracks(playlist_id):
+def playlist_tracks(playlist_id, *, strict=False):
     """[{id,isrc,name,artists,album,duration_ms,added_at}] for a public playlist,
     read via the web player — the same dict shape spotify.playlist_tracks yields.
 
@@ -40,10 +40,10 @@ def playlist_tracks(playlist_id):
 
     items = list(getattr(pl, "tracks", ()) or ())
     total = getattr(pl, "total_tracks", None)
-    # A small shortfall vs total_tracks is expected — removed/unavailable tracks
-    # count toward the total but aren't returned (and were never synced, so they
-    # can't cause a wrong removal). A LARGE shortfall means pagination didn't
-    # finish, which is unsafe for the sync's removal logic — reject it.
+    # The scraper drops some entries and can also return early on page failure.
+    # Without the raw pages, a strict caller cannot tell those shortfalls apart.
+    if strict and (type(total) is not int or len(items) != total):
+        raise RuntimeError("Spotify web read did not return the full playlist")
     if total and len(items) < total * 0.9:
         raise RuntimeError(f"incomplete web read: {len(items)} of {total} tracks")
 
@@ -51,7 +51,11 @@ def playlist_tracks(playlist_id):
     for pt in items:
         t = getattr(pt, "track", None)
         tid = getattr(t, "id", None) if t is not None else None
+        if strict and (getattr(t, "uri", "") or "").startswith(("spotify:local:", "spotify:episode:")):
+            continue
         if not tid:
+            if strict and not (hasattr(pt, "track") and (t is None or getattr(t, "playable", None) is False)):
+                raise RuntimeError("Spotify web read returned an unidentified entry")
             continue  # local file / unavailable / ghost entry — excluded like the official read
         artists = [a.name for a in (getattr(t, "artists", ()) or ()) if getattr(a, "name", "")]
         added = getattr(pt, "added_at", None)
@@ -74,4 +78,6 @@ def playlist_tracks(playlist_id):
             "added_at": added.isoformat() if hasattr(added, "isoformat") else (added or ""),
             "image": image,
         })
+        if strict and getattr(t, "playable", None) is False:
+            out[-1]["unavailable"] = True
     return out

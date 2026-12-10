@@ -1245,6 +1245,8 @@ def _mirror_source(source, sp):
     from . import downloads
 
     if target_provider(source) == "spotify":
+        if downloads.shared_layout():
+            return downloads._SpotifySource(getattr(source, "_sp", sp), source.source)
         return getattr(source, "_sp", sp)
     return downloads.TargetSource(source)
 
@@ -1268,7 +1270,7 @@ def _post_sync(opts, sp, selected, source_is_spotify=True, should_continue=None,
         try:
             from . import downloads
 
-            mirror = sp if source_is_spotify else _mirror_source(source, sp)
+            mirror = _mirror_source(source, sp) if source is not None else sp
             downloads.run(mirror, selected, opts.download_dir,
                           should_continue=should_continue)
         except Exception as e:

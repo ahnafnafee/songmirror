@@ -286,7 +286,7 @@ def add(playlist, track_ids):
         polite_sleep(0.3)
 
 
-def _content_page(playlist, cursor=None, *, limit=20):
+def _content_page(playlist, cursor=None, *, limit=20, strict=False):
     """One raw web-player page plus a private numeric continuation offset."""
     try:
         offset = 0 if cursor is None else int(cursor)
@@ -305,19 +305,24 @@ def _content_page(playlist, cursor=None, *, limit=20):
     if raw_total is None:
         raise RuntimeError("Spotify playlist read incomplete: page did not include totalCount")
     total = int(raw_total)
+    if strict and (not isinstance(page.get("items"), list) or offset + len(items) > total):
+        raise RuntimeError("Spotify playlist read incomplete: invalid page")
     if not items and offset < total:
         raise RuntimeError(
             f"Spotify playlist read incomplete: stopped at {offset} of {total} items"
         )
     next_offset = offset + len(items)
-    return items, (str(next_offset) if next_offset < total else None)
+    return items, (str(next_offset) if next_offset < total else None), total
 
 
-def _content_items(playlist):
+def _content_items(playlist, *, strict=False):
     """Yield every raw playlist item (paginated) from the web-player read."""
-    cursor = None
+    cursor = total = None
     while True:
-        items, cursor = _content_page(playlist, cursor, limit=100)
+        items, cursor, page_total = _content_page(playlist, cursor, limit=100, strict=strict)
+        if strict and total is not None and page_total != total:
+            raise RuntimeError("Spotify playlist read incomplete: total changed during pagination")
+        total = page_total
         yield from items
         if cursor is None:
             return
@@ -718,12 +723,19 @@ def _isrc_singles(ids):
         polite_sleep(0.2)
 
 
-def _normalized_content_tracks(items):
+def _normalized_content_tracks(items, *, strict=False):
     out = []
     for it in items:
-        t = (it.get("itemV2") or {}).get("data") or {}
+        item = it.get("itemV2")
+        if strict and ("itemV2" in it and item is None
+                       or isinstance(item, dict) and "data" in item and item["data"] is None):
+            continue  # explicit tombstone, counted in the raw page
+        t = (item or {}).get("data") or {}
         uri = t.get("uri") or ""
         if not uri.startswith("spotify:track:"):
+            if (strict and not uri.startswith(("spotify:local:", "spotify:episode:"))
+                    and t.get("__typename") not in {"NotFound", "LocalTrack", "Episode"}):
+                raise RuntimeError("Spotify playlist read returned an unidentified entry")
             continue  # local file / episode / unavailable — excluded like the official read
         artists = [(a.get("profile") or {}).get("name", "") for a in ((t.get("artists") or {}).get("items") or [])]
         album = t.get("albumOfTrack") or {}
@@ -792,12 +804,12 @@ def _apply_playlist_isrcs(out, *, require_isrc=False, known_isrc=None):
 
 def playlist_tracks_page(playlist, cursor=None, *, known_isrc=None):
     """Read one 20-entry pathfinder page for the progressive playlist UI."""
-    items, next_cursor = _content_page(playlist, cursor, limit=20)
+    items, next_cursor, _ = _content_page(playlist, cursor, limit=20)
     tracks = _normalized_content_tracks(items)
     return _apply_playlist_isrcs(tracks, known_isrc=known_isrc), next_cursor
 
 
-def playlist_tracks(playlist, require_isrc=False, known_isrc=None):
+def playlist_tracks(playlist, require_isrc=False, known_isrc=None, *, strict=False):
     """Full track dicts (the shape spotify.playlist_tracks yields) via pathfinder —
     works for private owned playlists the dev-mode official API 403s, and returns []
     for a just-created empty playlist. The pathfinder payload carries no ISRC (confirmed
@@ -811,7 +823,8 @@ def playlist_tracks(playlist, require_isrc=False, known_isrc=None):
     endpoint — the difference between "fetch every track every pass" (which earns a
     penalty box) and "fetch each track once, ever". Transfers pass neither flag — a
     same-provider copy uses the track id directly."""
-    tracks = _normalized_content_tracks(_content_items(playlist))
+    items = _content_items(playlist, strict=True) if strict else _content_items(playlist)
+    tracks = _normalized_content_tracks(items, strict=strict)
     return _apply_playlist_isrcs(
         tracks,
         require_isrc=require_isrc,
