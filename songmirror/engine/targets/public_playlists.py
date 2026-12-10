@@ -9,7 +9,7 @@ from html import unescape
 
 import requests
 
-from ..config import data_file_path
+from ..config import cache_file_path
 from .audiomack_browser import read_library as audiomack_library, read_playlist as audiomack_playlist
 from .audiomack_browser import search_music as audiomack_search, write_playlist as audiomack_write
 from .base import ReadOnlyPlaylistTarget, TargetAuthError, TargetCapabilityError
@@ -278,7 +278,7 @@ class GaanaTarget(WebPlaylistAccountTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return data_file_path("GAANA_CACHE_FILE", "gaana_resolve_cache.json")
+        return cache_file_path("GAANA_CACHE_FILE", "gaana_resolve_cache.json")
 
     def _headers(self, signed=False):
         return {"Referer": "https://gaana.com/", "Origin": "https://gaana.com",
@@ -469,7 +469,7 @@ class JioSaavnTarget(WebPlaylistAccountTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return data_file_path("JIOSAAVN_CACHE_FILE", "jiosaavn_resolve_cache.json")
+        return cache_file_path("JIOSAAVN_CACHE_FILE", "jiosaavn_resolve_cache.json")
 
     def _account_call(self, method, **params):
         self._requires_session()
@@ -685,7 +685,7 @@ class AudiomackTarget(WebPlaylistAccountTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return data_file_path("AUDIOMACK_CACHE_FILE", "audiomack_resolve_cache.json")
+        return cache_file_path("AUDIOMACK_CACHE_FILE", "audiomack_resolve_cache.json")
 
     def _read_directory(self):
         entries = {}

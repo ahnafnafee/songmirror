@@ -4,7 +4,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
-from ..config import data_file_path, REQUEST_TIMEOUT
+from ..config import cache_file_path, REQUEST_TIMEOUT
 from .base import MirrorTarget, TargetAuthError, TargetCapabilityError, TargetTransientError
 from .provider_utils import best_candidate, compatible_isrc_candidates
 
@@ -132,7 +132,7 @@ class MusicServerTarget(MirrorTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return data_file_path(f"{cls.source.upper()}_CACHE_FILE", f"{cls.source}_resolve_cache.json")
+        return cache_file_path(f"{cls.source.upper()}_CACHE_FILE", f"{cls.source}_resolve_cache.json")
 
     def track_id(self, track):
         return track.get("id")

@@ -175,7 +175,7 @@ def _main(argv=None):
     from . import spotify, spotify_cookie
     from .config import (DEFAULT_CACHE_FILE, DEFAULT_PROVIDERS,
                          DEFAULT_SPOTIFY_CACHE_FILE, DEFAULT_STOREFRONT,
-                         data_file_path, song_archive_path, spotify_write_backend)
+                         cache_file_path, song_archive_path, spotify_write_backend)
     from .targets import build_peers
 
     ap = argparse.ArgumentParser(
@@ -195,8 +195,8 @@ def _main(argv=None):
     class _Opts:  # just the fields the peer builders read
         providers = os.getenv("PROVIDERS", DEFAULT_PROVIDERS)
         storefront = os.getenv("APPLE_STOREFRONT") or DEFAULT_STOREFRONT
-        cache_file = data_file_path("APPLE_CACHE_FILE", DEFAULT_CACHE_FILE)
-        spotify_cache_file = data_file_path("SPOTIFY_CACHE_FILE", DEFAULT_SPOTIFY_CACHE_FILE)
+        cache_file = cache_file_path("APPLE_CACHE_FILE", DEFAULT_CACHE_FILE)
+        spotify_cache_file = cache_file_path("SPOTIFY_CACHE_FILE", DEFAULT_SPOTIFY_CACHE_FILE)
 
     songs = archive.connect(song_archive_path())
     cookie = spotify_write_backend() == "cookie" and spotify_cookie.configured()

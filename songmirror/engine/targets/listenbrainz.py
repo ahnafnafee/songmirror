@@ -1,7 +1,7 @@
 """ListenBrainz loved recordings and JSPF playlists: public reads, token-authorized writes."""
 
 
-from ..config import data_file_path
+from ..config import cache_file_path
 from ... import listenbrainz
 from ...listenbrainz import ListenBrainz
 from ..logs import log_warn
@@ -52,7 +52,7 @@ class ListenBrainzTarget(MirrorTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return data_file_path("LISTENBRAINZ_CACHE_FILE", "listenbrainz_resolve_cache.json")
+        return cache_file_path("LISTENBRAINZ_CACHE_FILE", "listenbrainz_resolve_cache.json")
 
     @classmethod
     def creates_public_playlists(cls):

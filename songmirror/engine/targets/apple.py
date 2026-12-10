@@ -9,7 +9,7 @@ import requests
 
 from ..apple_access import is_cloud_library_denial
 from ..config import (
-    data_file_path,
+    cache_file_path,
     AMP, DEFAULT_CACHE_FILE, REQUEST_TIMEOUT, polite_sleep, required_env,
 )
 from ..logs import log, log_warn
@@ -92,7 +92,7 @@ class AppleMusicTarget(MirrorTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return getattr(opts, "cache_file", None) or data_file_path(
+        return getattr(opts, "cache_file", None) or cache_file_path(
             "APPLE_CACHE_FILE", DEFAULT_CACHE_FILE)
 
     def __init__(self, storefront, cache_file):

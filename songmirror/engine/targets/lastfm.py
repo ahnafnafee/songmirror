@@ -32,7 +32,7 @@ from ...lastfm import (
     profile_credentials,
 )
 from ...lastfm_web import LastfmBrowser, browser_session_path
-from ..config import data_file_path, polite_sleep
+from ..config import cache_file_path, polite_sleep
 from ..logs import log_warn
 from .base import (
     MirrorTarget,
@@ -86,7 +86,7 @@ class LastfmTarget(MirrorTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return data_file_path("LASTFM_CACHE_FILE", "lastfm_resolve_cache.json")
+        return cache_file_path("LASTFM_CACHE_FILE", "lastfm_resolve_cache.json")
 
     # -- collections ----------------------------------------------------------
 

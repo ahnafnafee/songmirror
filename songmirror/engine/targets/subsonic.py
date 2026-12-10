@@ -2,7 +2,7 @@
 
 
 from ...subsonic import Subsonic
-from ..config import data_file_path, polite_sleep
+from ..config import cache_file_path, polite_sleep
 from ..matching import normalize_isrc, recording_metadata_compatible, track_key
 from .base import MirrorTarget, TargetCapabilityError
 from .provider_utils import best_candidate, source_playlist_details
@@ -55,7 +55,7 @@ class SubsonicTarget(MirrorTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return data_file_path("SUBSONIC_CACHE_FILE", "subsonic_resolve_cache.json")
+        return cache_file_path("SUBSONIC_CACHE_FILE", "subsonic_resolve_cache.json")
 
     @classmethod
     def creates_public_playlists(cls):

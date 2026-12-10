@@ -4,6 +4,7 @@ import datetime
 import json
 import math
 import os
+import shutil
 import tempfile
 import threading
 from contextlib import contextmanager
@@ -288,6 +289,28 @@ def _writer_lock(path):
 
 def _search_state(cache, key):
     return cache["search"].get(key, _MISSING), key in cache.get("manual", ())
+
+
+def copy_legacy_cache(source, destination):
+    """Seed a missing default cache without exposing partial data or replacing edits."""
+    path = Path(destination)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _writer_lock(path):
+        if path.exists():
+            return
+        name = None
+        try:
+            with open(source, "rb") as original, tempfile.NamedTemporaryFile(
+                dir=path.parent, prefix=path.name + ".", suffix=".tmp", delete=False
+            ) as temporary:
+                name = temporary.name
+                shutil.copyfileobj(original, temporary)
+                temporary.flush()
+                os.fsync(temporary.fileno())
+            os.replace(name, path)
+        finally:
+            if name is not None:
+                Path(name).unlink(missing_ok=True)
 
 
 def save_cache(cache_file, cache, *, manual_keys=()):

@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 
 from ...ytmusic_auth import browser_session_alive, oauth_token_path
-from ..config import data_file_path, REQUEST_TIMEOUT, polite_sleep
+from ..config import cache_file_path, REQUEST_TIMEOUT, polite_sleep
 from ..logs import log, log_note, log_warn
 from ..matching import (
     featured_artists, normalize_text, recording_version_signature,
@@ -570,7 +570,7 @@ class YTMusicTarget(MirrorTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return data_file_path("YTMUSIC_CACHE_FILE", "ytmusic_resolve_cache.json")
+        return cache_file_path("YTMUSIC_CACHE_FILE", "ytmusic_resolve_cache.json")
 
     def __init__(self, auth_file, creds):
         self._auth_file = auth_file

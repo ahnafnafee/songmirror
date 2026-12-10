@@ -19,7 +19,7 @@ from ...amazon_music_web import (
     ENDPOINT as WEB_ENDPOINT,
 )
 from ...oauth import merge_refresh, read_token, token_is_live, token_path, write_token
-from ..config import data_file_path, REQUEST_TIMEOUT, polite_sleep, required_env
+from ..config import cache_file_path, REQUEST_TIMEOUT, polite_sleep, required_env
 from ..matching import normalize_isrc, normalize_text, romanized, track_key
 from .base import MirrorTarget, TargetAuthError, TargetTransientError
 from .provider_utils import best_candidate, chunks, compatible_isrc_candidates, source_playlist_details
@@ -230,7 +230,7 @@ class AmazonMusicTarget(MirrorTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return data_file_path("AMAZON_MUSIC_CACHE_FILE", "amazon_music_resolve_cache.json")
+        return cache_file_path("AMAZON_MUSIC_CACHE_FILE", "amazon_music_resolve_cache.json")
 
     def __init__(self):
         self.cache_file = self.resolve_cache_path()

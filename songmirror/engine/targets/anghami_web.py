@@ -16,7 +16,7 @@ from uuid import uuid4
 import requests
 from playwright.sync_api import Error as BrowserError, sync_playwright
 
-from ..config import data_file_path
+from ..config import cache_file_path
 from ...browser_session import urls_in
 from ..logs import log_warn
 from ..matching import normalize_isrc
@@ -242,7 +242,7 @@ class AnghamiWebTarget(MirrorTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return data_file_path("ANGHAMI_CACHE_FILE", "anghami_resolve_cache.json")
+        return cache_file_path("ANGHAMI_CACHE_FILE", "anghami_resolve_cache.json")
 
     @classmethod
     def playlist_writes_configured(cls):

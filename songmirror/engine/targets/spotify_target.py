@@ -14,7 +14,7 @@ from spotify_scraper.errors import NotFoundError, SpotifyScraperError
 
 from .. import archive, spotify, spotify_cookie
 from ..config import (
-    data_file_path,
+    cache_file_path,
     DEFAULT_SPOTIFY_CACHE_FILE, polite_sleep, spotify_write_backend,
 )
 from ..matching import normalize_text, romanized, score_candidate, search_title_without_version, track_key
@@ -50,7 +50,7 @@ class SpotifyTarget(MirrorTarget):
 
     @classmethod
     def resolve_cache_path(cls, opts=None):
-        return getattr(opts, "spotify_cache_file", None) or data_file_path(
+        return getattr(opts, "spotify_cache_file", None) or cache_file_path(
             "SPOTIFY_CACHE_FILE", DEFAULT_SPOTIFY_CACHE_FILE)
 
     def __init__(self, sp, cache_file, sync_peer=False, songs=None):
