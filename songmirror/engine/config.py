@@ -43,6 +43,15 @@ DEFAULT_SPOTIFY_TOKEN_CACHE = "data/spotify_token_cache"
 DEFAULT_SPOTIFY_WRITE_BACKEND = "oauth"
 
 
+def song_archive_path(data_dir=None):
+    """Use the configured data directory unless the archive has its own path."""
+    configured = os.getenv("SONG_CACHE_FILE")
+    if configured:
+        return configured
+    directory = data_dir or os.getenv("SONGMIRROR_DATA_DIR") or ""
+    return os.path.join(directory, DEFAULT_SONG_CACHE_FILE)
+
+
 def spotify_write_backend():
     return (os.getenv("SPOTIFY_WRITE_BACKEND") or DEFAULT_SPOTIFY_WRITE_BACKEND).strip().lower()
 
@@ -133,8 +142,9 @@ def parse_args(argv=None):
                    help=f"Apple catalog storefront (default: {DEFAULT_STOREFRONT}).")
     p.add_argument("--cache-file", default=os.getenv("APPLE_CACHE_FILE", DEFAULT_CACHE_FILE),
                    help=f"ISRC/search resolution cache (default: {DEFAULT_CACHE_FILE}).")
-    p.add_argument("--song-cache-file", default=os.getenv("SONG_CACHE_FILE", DEFAULT_SONG_CACHE_FILE),
-                   help=f"Ever-growing SQLite song archive (default: {DEFAULT_SONG_CACHE_FILE}).")
+    p.add_argument("--song-cache-file", default=song_archive_path(),
+                   help=f"Ever-growing SQLite song archive (default: {DEFAULT_SONG_CACHE_FILE} "
+                        "in SONGMIRROR_DATA_DIR or the working directory).")
     p.add_argument("--sync-mode", default=os.getenv("SYNC_MODE", DEFAULT_SYNC_MODE),
                    choices=("oneway", "group", "nway", "merge"),
                    help="oneway = one source; group = selected authorities feed mirrors; "

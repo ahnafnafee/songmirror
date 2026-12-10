@@ -18,7 +18,7 @@ from threading import RLock
 from urllib.parse import quote
 
 from ..engine import archive, spotify, spotify_cookie
-from ..engine.config import parse_args, spotify_write_backend
+from ..engine.config import parse_args, song_archive_path, spotify_write_backend
 from ..engine.logs import log_warn
 from ..engine.targets import TargetCapabilityError, build_one, target_provider
 from ..engine.targets.provider_utils import source_playlist_details
@@ -226,9 +226,7 @@ class PlaylistService:
 
     def _with_cache(self, callback):
         """Run a short operation against the configured persistent song DB."""
-        cache_file = self._settings.get("SONG_CACHE_FILE") or os.getenv("SONG_CACHE_FILE") or str(
-            self._settings.data_dir / "song_cache.db"
-        )
+        cache_file = self._settings.get("SONG_CACHE_FILE") or song_archive_path(self._settings.data_dir)
         conn = archive.connect_playlist_cache(
             cache_file,
             source_aliases=(
