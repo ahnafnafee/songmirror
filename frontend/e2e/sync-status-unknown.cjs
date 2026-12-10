@@ -18,7 +18,11 @@ const JOB = {
 }
 const NEXT = Math.floor(Date.now() / 1000) + 3600
 const STATUS = {
-  running: false, master: true, scheduled: true, next_run_at: NEXT, last: null,
+  running: false, master: true, scheduled: true, next_run_at: NEXT,
+  last: {
+    ok: false, execute: true, duration_s: null, storage_error: 'container', per_target: [],
+    error: 'SongMirror could not write to its database at /data/song_cache.db. Check that the volume is writable by container UID 3000 and GID 3000.',
+  },
   jobs: [{ id: 'job', name: 'Nightly', enabled: true, running: false, queued: false, paused: false, next_run_at: NEXT }],
 }
 
@@ -59,8 +63,12 @@ async function main() {
     statusUp = true
     await page.getByText('Auto-sync: on', { exact: true }).waitFor()
     assert.equal(await page.getByText('Auto-sync: unavailable', { exact: true }).count(), 0)
+    await page.getByText('SongMirror cannot write to its database', { exact: true }).waitFor()
+    await page.getByText(STATUS.last.error, { exact: true }).waitFor()
+    const storageHelp = page.getByRole('link', { name: 'Fix Docker storage', exact: true })
+    assert.match(await storageHelp.getAttribute('href'), /docker-image\.md#sync-reports-that-it-cannot-open-the-database$/)
     assert.deepEqual(errors, [])
-    console.log('PASS: the dashboard shows the real auto-sync state once the status loads')
+    console.log('PASS: the dashboard shows the recovered status and links to storage help')
   } finally {
     await browser.close()
     await new Promise(resolve => server.close(resolve))

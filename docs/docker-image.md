@@ -63,6 +63,46 @@ SYSTEM and Administrators, including existing children. POSIX storage remains
 owner-only. These permissions protect other local users; they do not encrypt
 credentials or protect them from the running service account.
 
+### Sync reports that it cannot open the database
+
+The default container database is `/data/song_cache.db`. SQLite needs to read
+and write the database and create journal files in the same directory. A
+directory needs execute (traverse) permission as well as read and write
+permission. On TrueNAS, a dataset ACL can also affect access.
+
+1. In Portainer, open **Stacks**, select your SongMirror stack, and check its
+   Compose configuration. Under the service's `volumes:`, find the mount
+   ending in `:/data`. If it ends in `:/data:ro`, remove `:ro`. For long-form
+   mount syntax, remove `read_only: true` from the `/data` mount.
+2. For a bind mount, the path before `:/data` is the host folder. In TrueNAS,
+   check that folder's dataset permissions for the UID and GID shown in the
+   dashboard error. Give the running user access to traverse and write the folder
+   and read and write the database files. If you change existing ownership or
+   permissions, stop SongMirror and back up its data first.
+3. If you changed the stack configuration, redeploy it. Start SongMirror and
+   retry the sync from the dashboard.
+
+The service's Compose `user:` field sets the running identity. The standard
+Compose file reads `SONGMIRROR_UID` and `SONGMIRROR_GID` in that field. Setting
+those variables only in the container environment has no effect on the identity.
+
+Run these checks on the Docker host, replacing `songmirror` with the actual
+container name and using the reported database path if you set `SONG_CACHE_FILE`:
+
+```bash
+docker exec songmirror id
+docker exec songmirror ls -ldn /data
+docker exec songmirror sh -c 'ls -ln /data/song_cache.db*'
+docker exec songmirror sh -c 'test -x /data && test -w /data'
+```
+
+The last command succeeds silently when the identity can traverse and write
+to `/data`. The file listing can be empty before the first sync. If the mount
+or existing files are inaccessible, stop SongMirror, back up its data, and
+correct the ownership or dataset ACL for the running UID/GID. Then restart and
+retry the sync. Keep any existing SQLite journal and sidecar files with the
+database.
+
 ### Allowed folders and settings
 
 Folder browsing, directory creation, downloads and backup destinations share one

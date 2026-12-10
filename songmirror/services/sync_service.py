@@ -22,7 +22,7 @@ from contextlib import asynccontextmanager
 
 from ..engine import logs
 from ..engine.config import DEFAULT_INTERVAL, parse_args, parse_interval
-from ..engine.runner import run_pass
+from ..engine.runner import SongArchiveAccessError, run_pass
 from .activity_history import SyncLog
 from .syncs import SyncStore
 from .folders import download_directory
@@ -158,10 +158,13 @@ class SyncService:
                     summary = {"interrupted": "stop"}
                     raise
                 except BaseException as e:  # a bad pass must never kill the scheduler
-                    summary = {"ok": False, "error": redact_text(repr(e)), "per_target": [],
+                    error = str(e) if isinstance(e, SongArchiveAccessError) else repr(e)
+                    summary = {"ok": False, "error": redact_text(error), "per_target": [],
                                "job_id": job_id, "job_name": job.name, "started_at": started_at}
+                    if isinstance(e, SongArchiveAccessError):
+                        summary["storage_error"] = "container" if e.in_container else "local"
                     self._last[job_id] = self._last_any = summary
-                    failure = self._emit("warn", f"{job.name}: pass failed: {e!r}", "sync")
+                    failure = self._emit("warn", f"{job.name}: pass failed: {error}", "sync")
                     if run_log is not None:
                         run_log.append(failure)
                 finally:

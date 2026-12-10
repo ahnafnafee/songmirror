@@ -7,6 +7,7 @@ internally sequential to preserve append order and avoid robotic bursts.
 
 import json
 import os
+import sqlite3
 import threading
 import time
 from collections import Counter
@@ -39,6 +40,26 @@ from ..services.settings import _ENV_LOCK
 
 class _SourceAuthError(TargetAuthError):
     """Auth failure raised while reading the one-way source, not a destination."""
+
+
+class SongArchiveAccessError(RuntimeError):
+    """The sync could not open the song database for writing."""
+
+    def __init__(self, path):
+        self.in_container = os.name == "posix" and os.getenv("SONGMIRROR_CONTAINER") == "1"
+        message = f"SongMirror could not write to its database at {os.path.abspath(path)}."
+        if self.in_container:
+            message += (
+                " Check that the database volume is mounted read-write and that the host "
+                f"folder and database files are writable by container UID {os.geteuid()} "
+                f"and GID {os.getegid()}. Restart the container and retry the sync."
+            )
+        else:
+            message += (
+                " Check that the database folder exists and that the account running "
+                "SongMirror can write to the folder and its database files. Then retry the sync."
+            )
+        super().__init__(message)
 
 
 def _validate_favorite_tracks(target, *, write, remove=False):
@@ -388,7 +409,7 @@ def _run_merge(opts, sp, should_continue=None):
     effective_max_removals = 0 if removals_guarded else opts.max_removals
     source_label = f"{len(descriptors)}-source union"
     cache = load_target_cache(destination)
-    songs = archive.connect(opts.song_cache_file)
+    songs = _archive_connection(opts.song_cache_file)
     merge_key = f"merge:{getattr(opts, 'sync_job_id', '') or destination_id}"
     try:
         result = mirror_pair(
@@ -467,9 +488,15 @@ def _archive_connection(path, profiles=None):
     # Preserve the historical one-argument archive.connect call for headless
     # users and tests that replace it; only profile-aware runs request namespace
     # migration.
-    if profiles is None:
-        return archive.connect(path)
-    return archive.connect(path, source_aliases=profiles.archive_aliases())
+    kwargs = {} if profiles is None else {"source_aliases": profiles.archive_aliases()}
+    try:
+        return archive.connect(path, **kwargs)
+    except sqlite3.OperationalError as exc:
+        # Extended SQLite result codes store the primary code in the low byte.
+        code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
+        if code not in {sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_PERM}:
+            raise
+        raise SongArchiveAccessError(path) from exc
 
 
 def run_target(target, selected, get_source_tracks, songs, opts, links=None, source=None,
