@@ -70,6 +70,10 @@ and write the database and create journal files in the same directory. A
 directory needs execute (traverse) permission as well as read and write
 permission. On TrueNAS, a dataset ACL can also affect access.
 
+SongMirror looks for `song_cache.db` in `SONGMIRROR_DATA_DIR`, even if the
+container starts in a different directory. You can set `SONG_CACHE_FILE` to
+an absolute path to use a different database.
+
 1. In Portainer, open **Stacks**, select your SongMirror stack, and check its
    Compose configuration. Under the service's `volumes:`, find the mount
    ending in `:/data`. If it ends in `:/data:ro`, remove `:ro`. For long-form

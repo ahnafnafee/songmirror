@@ -19,7 +19,7 @@ from itertools import islice
 from ..diagnostics import redact_data, redact_text
 
 from ..engine import archive, spotify, spotify_cookie
-from ..engine.config import parse_args, spotify_write_backend
+from ..engine.config import parse_args, song_archive_path, spotify_write_backend
 from ..engine.logs import Event, log_note, log_warn
 from ..engine.runner import save_cache
 from ..engine.resolve_cache import load_target_cache
@@ -154,7 +154,7 @@ class ImportService:
     def _cache_path(self) -> str:
         settings = self._require_settings()
         settings.apply_to_env()
-        return os.getenv("SONG_CACHE_FILE") or str(settings.data_dir / "song_cache.db")
+        return song_archive_path(settings.data_dir)
 
     def _connect(self):
         return self.archive.connect_imports(self._cache_path())

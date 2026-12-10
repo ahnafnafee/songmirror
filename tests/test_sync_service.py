@@ -1,7 +1,11 @@
 """SyncService serializes passes and records outcomes (per named job)."""
 
 import asyncio
+import sqlite3
 import time
+from contextlib import closing
+
+from songmirror.engine.config import parse_args
 
 from songmirror.engine.runner import _archive_connection
 from songmirror.services.events import EventBus
@@ -15,6 +19,38 @@ def _svc(tmp_path, bus, *, history=None):
     store = SyncStore(dir=tmp_path)
     job = store.upsert(SyncJob(name="J"))
     return m.SyncService(SettingsStore(dir=tmp_path), bus, store, history=history), job.id
+
+
+def test_sync_uses_existing_song_archive_in_configured_data_dir(tmp_path, monkeypatch):
+    app_dir = tmp_path / "app"
+    app_dir.mkdir()
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    monkeypatch.chdir(app_dir)
+    monkeypatch.setenv("SONGMIRROR_DATA_DIR", str(data_dir))
+    monkeypatch.delenv("SONG_CACHE_FILE", raising=False)
+    path = data_dir / "song_cache.db"
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE existing_data (id INTEGER)")
+        db.execute("INSERT INTO existing_data VALUES (42)")
+
+    service, job_id = _svc(data_dir, EventBus())
+    opts = service._opts_for(service._syncs.get(job_id), execute=True)
+    assert opts.song_cache_file == str(path)
+    with closing(_archive_connection(opts.song_cache_file)) as db:
+        assert db.execute("SELECT id FROM existing_data").fetchone() == (42,)
+    assert not (app_dir / path.name).exists()
+
+
+def test_song_archive_path_respects_explicit_overrides(tmp_path, monkeypatch):
+    monkeypatch.setenv("SONGMIRROR_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("SONG_CACHE_FILE", "explicit.db")
+    assert parse_args([]).song_cache_file == "explicit.db"
+    assert parse_args(["--song-cache-file", "cli.db"]).song_cache_file == "cli.db"
+
+    monkeypatch.delenv("SONGMIRROR_DATA_DIR")
+    monkeypatch.delenv("SONG_CACHE_FILE")
+    assert parse_args([]).song_cache_file == "song_cache.db"
 
 
 def test_group_authorities_reach_engine_options(tmp_path):
