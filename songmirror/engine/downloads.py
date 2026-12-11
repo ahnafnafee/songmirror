@@ -17,6 +17,7 @@ import queue
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -57,6 +58,8 @@ def _save_json(path, changes):
             temporary = Path(handle.name)
             try:
                 json.dump(state, handle)
+                handle.flush()
+                os.fsync(handle.fileno())
                 handle.close()
                 os.replace(temporary, path)
             finally:
@@ -130,19 +133,30 @@ def _read_tracks_from_web_rows(rows):
     return out
 
 
-def _read_tracks_api(sp, playlist_id):
+def _read_tracks_api(sp, playlist_id, *, verify=False):
     out = []
     page = spotify._retry(lambda: sp.playlist_items(playlist_id, additional_types=("track",), limit=100), "playlist_items")
+    total = page.get("total") if verify and page else None
     while page:
+        if verify and (type(total) is not int or total < 0 or page.get("total") != total
+                       or page.get("offset") != len(out) or not isinstance(page.get("items"), list)
+                       or (page.get("next") and not page["items"])):
+            raise ValueError("Incomplete Spotify membership page")
         for item in page.get("items", []):
             track = spotify.playlist_item_track(item)
             added = item.get("added_at")
             if not added or not track:
+                if verify:
+                    raise ValueError("Unidentified Spotify membership entry")
                 continue
             try:
                 when = datetime.fromisoformat(added.replace("Z", "+00:00"))
             except ValueError:
+                if verify:
+                    raise
                 continue
+            if verify and not _stable_id(track.get("id")):
+                raise ValueError("Unidentified Spotify membership entry")
             name = track.get("name", "")
             artists = [a.get("name", "") for a in track.get("artists", []) if a.get("name")]
             isrc = (track.get("external_ids") or {}).get("isrc")
@@ -161,6 +175,10 @@ def _read_tracks_api(sp, playlist_id):
                         "duration_ms": track.get("duration_ms")})
         prev = page
         page = spotify._retry(lambda: sp.next(prev), "tracks page") if page.get("next") else None
+        if verify and not page and (prev.get("next") or len(out) != total):
+            raise ValueError("Incomplete Spotify membership read")
+    if verify and total is None:
+        raise ValueError("Missing Spotify membership total")
     return out
 
 
@@ -312,7 +330,7 @@ def build_m3u(tracks, file_by_isrc, file_by_key, all_rels, newest_first=True, fi
     ordered = tracks if newest_first is None else sorted(tracks, key=lambda t: t["when"], reverse=newest_first)
     for t in ordered:
         rel = _file_for_track(t, file_by_isrc, file_by_key, file_by_stem)
-        if not rel or rel in used:
+        if not rel or (newest_first is not None and rel in used):
             continue
         used.add(rel)
         lines.append(f"#EXTINF:{int((t['duration_ms'] or 0) / 1000)},{t['artist']} - {t['name']}")
@@ -588,34 +606,67 @@ def _diff_ids(current_ids, prev_files, unavailable):
     return [i for i in current_ids if i not in have], [i for i in have if i not in current]
 
 
-def _existing_audio(root, relative):
+def _existing_audio(root, relative, *, strict=False):
     if not isinstance(relative, str):
         return None
     rel = Path(relative)
-    if rel.is_absolute() or ".." in rel.parts or rel.suffix.lower() not in AUDIO_EXTS:
+    if rel.anchor or ".." in rel.parts or rel.suffix.lower() not in AUDIO_EXTS:
         return None
     path = root / rel
     try:
-        if path.resolve() == path and not path.is_symlink() and path.is_file():
+        for component in (path, *path.parents[:len(rel.parts) - 1]):
+            if component.is_symlink() or component.is_junction():
+                return None
+        resolved = path.resolve(strict=True)
+        if resolved.is_relative_to(root) and resolved == path and stat.S_ISREG(path.lstat().st_mode):
             return path
-    except (OSError, RuntimeError):
+    except (FileNotFoundError, NotADirectoryError):
         pass
+    except (OSError, RuntimeError):
+        if strict:
+            raise
     return None
 
 
-def _delete_removed(folder, removed_ids, prev_files, retained=()):
+def _delete_removed(folder, removed_ids, prev_files, retained=(), *, pending=None):
     """Delete only audio files inside this playlist that no current track uses."""
-    if folder.is_symlink():
+    removed = {rid: prev_files[rid] for rid in removed_ids if rid in prev_files}
+    if not removed:
+        return 0
+    pending = {} if pending is None else pending
+    if folder.is_symlink() or folder.is_junction():
+        pending.update(removed)
         return 0
     root = folder.resolve()
+    retained_ids = set()
+    try:
+        for relative in retained:
+            path = _existing_audio(root, relative, strict=True)
+            if path is None:
+                pending.update(removed)
+                return 0
+            info = path.stat()
+            retained_ids.add((info.st_dev, info.st_ino))
+    except OSError:
+        pending.update(removed)
+        return 0
     deleted = 0
-    for rid in removed_ids:
-        path = _existing_audio(root, prev_files.get(rid))
-        if path is None or path.relative_to(root).as_posix() in retained:
-            continue
+    for rid, relative in removed.items():
         try:
+            path = _existing_audio(root, relative, strict=True)
+            if path is None:
+                continue
+            info = path.stat()
+            if (info.st_dev, info.st_ino) in retained_ids:
+                continue
             path.unlink()
-            deleted += 1
+        except FileNotFoundError:
+            continue
+        except OSError:
+            pending[rid] = relative
+            continue
+        deleted += 1
+        try:
             for parent in (path.parent, path.parent.parent):
                 if parent.is_relative_to(root) and parent != root and not any(parent.iterdir()):
                     parent.rmdir()
@@ -641,6 +692,21 @@ class _SpotifySource:
 
     def read(self, playlist):
         return read_tracks(self._sp, playlist.get("id", ""))
+
+    def removals_verified(self, playlist, tracks):
+        # An unchanged snapshot brackets the strict, complete official read.
+        snapshot = playlist.get("snapshot_id")
+        if self._sp is None or not snapshot:
+            return False
+        pid = playlist["id"]
+        try:
+            confirmed = _read_tracks_api(self._sp, pid, verify=True)
+            if [row["id"] for row in confirmed] != [row["id"] for row in tracks]:
+                return False
+            current = spotify._retry(lambda: self._sp.playlist(pid, fields="snapshot_id"), "playlist snapshot")
+            return current.get("snapshot_id") == snapshot
+        except Exception:
+            return False
 
     def playlist_query(self, playlist):
         return ((playlist.get("external_urls") or {}).get("spotify")
@@ -689,22 +755,6 @@ class TargetSource:
                         "album": raw.get("album"), "image": raw.get("image")})
         return out, count
 
-    def incomplete(self, playlist, tracks, count, removing):
-        if any(not track["id"] for track in tracks):
-            return True
-        if not removing:
-            return False
-        try:
-            if count is None:
-                count = self._target.playlist_count(playlist)
-            # Some providers drop unavailable rows before returning the tracks.
-            if count is None:
-                return not tracks
-            expected = int(count)
-            return expected < 0 or len(tracks) < expected
-        except (TypeError, ValueError):
-            return True
-
     def playlist_query(self, playlist):
         return None
 
@@ -743,7 +793,7 @@ def _download_one(source, playlist, folder, timeout_s, tracks, new_ids, removed_
     """Delete removed tracks, download only the new ones (whole-playlist on the
     first/large sync, otherwise just the new tracks' URLs so spotDL skips its
     whole-playlist re-processing), then finalize. Returns
-    (clean, id_to_file, unavailable)."""
+    (clean, id_to_file, unavailable, pending_removals)."""
     name = playlist.get("name") or playlist["id"]
     folder.mkdir(parents=True, exist_ok=True)
     save_cover(playlist, folder)
@@ -773,7 +823,18 @@ def _download_one(source, playlist, folder, timeout_s, tracks, new_ids, removed_
 
     stamped, _, tagged, id_to_file, missing = finalize_folder(folder, tracks, newest_first)
     # Resolve current IDs before deleting: several IDs can share a recording.
-    removed = _delete_removed(folder, removed_ids, prev_files, set(id_to_file.values())) if not code else 0
+    pending_removals = {}
+    removed = 0
+    if not code and removed_ids:
+        if (isinstance(source, _SpotifySource) and source.removals_verified(playlist, tracks)
+                and _owned_by(folder, _folder_identity(source, playlist["id"]))):
+            retained = set(id_to_file.values())
+            retained.update(prev_files[track["id"]] for track in tracks if track.get("id") in prev_files)
+            removed = _delete_removed(folder, removed_ids, prev_files, retained, pending=pending_removals)
+        else:
+            pending_removals = {rid: prev_files[rid] for rid in removed_ids}
+        if pending_removals:
+            log_warn(f"'{name}': holding {len(pending_removals)} pending removal(s)", tag="local")
     if removed:
         stamped, _, tagged_again, id_to_file, missing = finalize_folder(folder, tracks, newest_first)
         tagged += tagged_again
@@ -786,7 +847,7 @@ def _download_one(source, playlist, folder, timeout_s, tracks, new_ids, removed_
     summary = ", ".join(parts) or "no changes"
     log_summary(f"{name}: {summary}, {stamped} date-stamped, m3u {order}"
                 f"  (in {fmt_secs(time.monotonic() - started)})", tag="local")
-    return (code == 0), id_to_file, set(missing)
+    return (code == 0), id_to_file, set(missing), pending_removals
 
 
 def _folder_for(base, playlist, used, previous=None):
@@ -806,7 +867,7 @@ def _folder_for(base, playlist, used, previous=None):
     used.add(folder_name.casefold())
     candidate = base / folder_name
     root, resolved = base.resolve(), candidate.resolve()
-    if candidate.is_symlink() or resolved.parent != root:
+    if candidate.is_symlink() or candidate.is_junction() or resolved.parent != root:
         raise ValueError("Playlist folder must stay inside the download directory")
     return candidate
 
@@ -820,12 +881,82 @@ def _date_order(source):
     return os.getenv("LOCAL_MIRROR_ORDER", "newest").strip().lower() != "oldest"
 
 
-def _mirror_playlists(source, playlists, base, state):
-    used = {path.name.casefold() for entry in state.values() if isinstance(entry, dict)
-            and isinstance(entry.get("folder"), str)
-            and (path := Path(entry["folder"])).parent == base}
+_FOLDER_OWNER = ".songmirror-owner"
+
+
+def _folder_identity(source, playlist_id):
+    scope = getattr(source, "scope", None) or ("spotify", "")
+    return hashlib.sha256(json.dumps([*scope, playlist_id]).encode()).hexdigest().encode()
+
+
+def _owned_by(folder, owner):
+    marker = folder / _FOLDER_OWNER
+    return (not folder.is_symlink() and not folder.is_junction() and not marker.is_symlink() and marker.is_file()
+            and marker.read_bytes() == owner)
+
+
+def _legacy_audio_is_accounted_for(folder, known):
+    # The ownership check cannot use rglob(), which skips unreadable subtrees.
+    directories = [folder]
+    try:
+        while directories:
+            for path in directories.pop().iterdir():
+                if path.is_symlink() or path.is_junction():
+                    return False
+                mode = path.lstat().st_mode
+                if stat.S_ISDIR(mode):
+                    directories.append(path)
+                elif (stat.S_ISREG(mode) and path.suffix.lower() in AUDIO_EXTS
+                      and path.relative_to(folder).as_posix() not in known):
+                    return False
+    except OSError:
+        return False
+    return True
+
+
+def _reserve_folder(base, playlist, owner, previous, legacy_files, *, create):
+    # Allocation spans state files and processes. The on-disk marker is written
+    # before any cover, M3U8, or audio, independently of the download outcome.
+    with _writer_lock(base / ".songmirror-folders"):
+        folders = list(base.iterdir())
+        owned = [folder for folder in folders if _owned_by(folder, owner)]
+        if len(owned) > 1:
+            raise ValueError("Conflicting playlist folder reservations")
+        if owned:
+            return _folder_for(base, playlist, set(), owned[0].name)
+        # Migrate a unique, populated folder from the previous format only
+        # when every existing audio path is accounted for by that binding.
+        folder = None
+        if previous and legacy_files is not None:
+            bound = _folder_for(base, playlist, set(), previous)
+            marker = bound / _FOLDER_OWNER
+            if bound.is_dir() and not marker.exists() and not marker.is_symlink():
+                mapped = {rel for rel in legacy_files if _existing_audio(bound, rel)}
+                if _legacy_audio_is_accounted_for(bound, mapped):
+                    folder = bound
+        if folder is None:
+            if not create:
+                return None
+            used = {path.name.casefold() for path in folders}
+            folder = _folder_for(base, playlist, used)
+            folder.mkdir()
+        with (folder / _FOLDER_OWNER).open("xb") as marker:
+            marker.write(owner)
+            marker.flush()
+            os.fsync(marker.fileno())
+        return folder
+
+
+def _mirror_playlists(source, playlists, base, state, *, create=True, should_continue=None):
+    bound_folders = {}
+    for entry in state.values():
+        if isinstance(entry, dict) and isinstance(entry.get("folder"), str):
+            folder = Path(entry["folder"])
+            bound_folders[folder] = bound_folders.get(folder, 0) + 1
     seen = set()
     for native in playlists:
+        if should_continue and should_continue() != "run":
+            return
         name = "playlist"
         try:
             playlist = source.playlist(native) if isinstance(source, TargetSource) else native
@@ -852,9 +983,14 @@ def _mirror_playlists(source, playlists, base, state):
                 continue
             stored = Path(prev["folder"]) if prev.get("folder") else None
             previous = stored.name if stored and stored.parent == base else None
-            folder = _folder_for(base, folder_playlist, used, previous)
+            owner = _folder_identity(source, pid)
+            legacy_files = prev.get("files", {}).values() if bound_folders.get(stored) == 1 else None
+            folder = _reserve_folder(base, folder_playlist, owner, previous, legacy_files, create=create)
             seen.add(key)
-            if not folder.is_dir() or (not previous and folder.name != sanitize_folder(folder_playlist["name"])):
+            if folder is None:
+                log_note(f"'{name}': no verified download folder - skipped", tag="local")
+                continue
+            if stored != folder:
                 prev = {}
             yield native, playlist, folder, key, prev
         except Exception as e:
@@ -879,15 +1015,18 @@ def refresh(source, spotify_playlists, download_dir):
         newest_first = _date_order(source)
         log_section("Refresh local playlists", f"{len(spotify_playlists)} playlist(s) -> {download_dir}", tag="local")
         state = _load_json(os.getenv("DOWNLOAD_STATE_FILE", "download_state.json"))
-        for native, playlist, folder, _, _ in _mirror_playlists(source, spotify_playlists, base, state):
+        for native, playlist, folder, _, _ in _mirror_playlists(source, spotify_playlists, base, state, create=False):
             name = playlist["name"]
             if not folder.exists():
                 log_note(f"'{name}': no download folder yet - skipped", tag="local")
                 continue
             try:
-                with media.trusted_origins(getattr(source, "media_origins", lambda: ())()):
-                    save_cover(playlist, folder)
-                    stamped, _, tagged, _, _ = finalize_folder(folder, source.read(native), newest_first)
+                with _writer_lock(folder / ".songmirror-run", lock_threads=False):
+                    if not _owned_by(folder, _folder_identity(source, playlist["id"])):
+                        raise ValueError("Playlist folder ownership changed")
+                    with media.trusted_origins(getattr(source, "media_origins", lambda: ())()):
+                        save_cover(playlist, folder)
+                        stamped, _, tagged, _, _ = finalize_folder(folder, source.read(native), newest_first)
                 order = _ORDER_LABEL[newest_first]
                 extra = f", {tagged} tagged" if tagged else ""
                 log_summary(f"{name}: m3u {order}, {stamped} date-stamped{extra}", tag="local")
@@ -924,44 +1063,39 @@ def run(source, spotify_playlists, download_dir, should_continue=None):
 
         state_file = os.getenv("DOWNLOAD_STATE_FILE", "download_state.json")
         state = _load_json(state_file)
-        changes = {}
-        for native, playlist, folder, key, prev in _mirror_playlists(source, spotify_playlists, base, state):
+        for native, playlist, folder, key, prev in _mirror_playlists(
+                source, spotify_playlists, base, state, should_continue=should_continue):
             if should_continue and should_continue() != "run":
                 break  # Stop/Pause requested — halt before the next download
             name = playlist["name"]
             snapshot = playlist.get("snapshot_id")
             try:
-                saved_files = prev.get("files", {})
-                prev_files = {tid: rel for tid, rel in saved_files.items() if _existing_audio(folder, rel)}
-                if snapshot and prev.get("snapshot") == snapshot and len(prev_files) == len(saved_files):
-                    log_note(f"'{name}': unchanged since last download - skipped", tag="local")
-                    continue
-                if isinstance(source, TargetSource):
-                    tracks, count = source.read_with_count(native)
-                else:
-                    tracks, count = source.read(native), None
-                current_ids = list(dict.fromkeys(t["id"] for t in tracks if t.get("id")))
-                new_ids, removed_ids = _diff_ids(current_ids, prev_files, prev.get("unavailable", []))
-                incomplete = isinstance(source, TargetSource) and source.incomplete(native, tracks, count, removed_ids)
-                if incomplete:
-                    log_warn(f"'{name}': incomplete playlist track list; holding removals", tag="local")
-                if removed_ids and not incomplete and prev.get("folder") != str(folder):
-                    log_warn(f"'{name}': previous state has no verified folder; holding legacy removals", tag="local")
-                if incomplete or prev.get("folder") != str(folder):
-                    removed_ids = []
-                if not new_ids and not removed_ids and prev:
-                    log_note(f"'{name}': no new or removed tracks - refreshing m3u only", tag="local")
-                with media.trusted_origins(getattr(source, "media_origins", lambda: ())()):
-                    clean, id_to_file, unavailable = _download_one(
-                        source, playlist, folder, timeout_s, tracks, new_ids, removed_ids, prev_files)
-                if clean:
-                    changes[key] = {"snapshot": None if incomplete else snapshot,
-                                    "folder": str(folder),
-                                    "files": (prev_files | id_to_file) if incomplete else id_to_file,
-                                    "unavailable": sorted(unavailable)}
+                with _writer_lock(folder / ".songmirror-run", lock_threads=False):
+                    if not _owned_by(folder, _folder_identity(source, playlist["id"])):
+                        raise ValueError("Playlist folder ownership changed")
+                    latest = _load_json(state_file).get(key) or {}
+                    if latest.get("folder") == str(folder):
+                        prev = latest
+                    saved_files = prev.get("files", {})
+                    prev_files = {tid: rel for tid, rel in saved_files.items() if _existing_audio(folder, rel)}
+                    if snapshot and prev.get("snapshot") == snapshot and len(prev_files) == len(saved_files):
+                        log_note(f"'{name}': unchanged since last download - skipped", tag="local")
+                        continue
+                    tracks = source.read(native)
+                    current_ids = list(dict.fromkeys(t["id"] for t in tracks if t.get("id")))
+                    new_ids, _ = _diff_ids(current_ids, prev_files, prev.get("unavailable", []))
+                    removed_ids = sorted(saved_files.keys() - set(current_ids))
+                    if not new_ids and not removed_ids and prev:
+                        log_note(f"'{name}': no new or removed tracks - refreshing m3u only", tag="local")
+                    with media.trusted_origins(getattr(source, "media_origins", lambda: ())()):
+                        clean, id_to_file, unavailable, pending = _download_one(
+                            source, playlist, folder, timeout_s, tracks, new_ids, removed_ids, saved_files)
+                    if clean:
+                        _save_json(state_file, {key: {"snapshot": None if pending else snapshot,
+                                                      "folder": str(folder),
+                                                      "files": pending | id_to_file,
+                                                      "unavailable": sorted(unavailable)}})
             except Exception as e:
                 log_warn(f"'{name}': local download failed ({type(e).__name__})", tag="local")
-        if changes:
-            _save_json(state_file, changes)
     except Exception as e:
         log_warn(f"local mirror failed ({type(e).__name__})", tag="local")

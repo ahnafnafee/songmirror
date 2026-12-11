@@ -6,7 +6,7 @@ import math
 import os
 import tempfile
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from pathlib import Path
 
@@ -260,9 +260,9 @@ def load_target_cache(target):
 
 
 @contextmanager
-def _writer_lock(path):
+def _writer_lock(path, *, lock_threads=True):
     """Serialize the read/merge/replace across threads and CLI/server processes."""
-    with _LOCK, open(str(path) + ".lock", "a+b") as lock:
+    with (_LOCK if lock_threads else nullcontext()), open(str(path) + ".lock", "a+b") as lock:
         if os.name == "nt":
             import msvcrt
 

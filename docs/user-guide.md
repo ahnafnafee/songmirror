@@ -373,7 +373,7 @@ Click a folder field or **Browse…** to open the built-in picker. Use **Locatio
 
 ## 💿 Local download mirror (Jellyfin)
 
-Keep an offline audio copy of each synced playlist, one folder per playlist, via [spotDL](https://github.com/spotDL/spotify-downloader). Sync is true mirroring: new tracks are downloaded, removed tracks are deleted locally. The layout is **Jellyfin-ready** — point a Jellyfin music library at the download dir and both the tracks and the playlists appear, staying updated every pass:
+Keep an offline audio copy of each synced playlist, one folder per playlist, via [spotDL](https://github.com/spotDL/spotify-downloader). The layout is **Jellyfin-ready** — point a Jellyfin music library at the download dir and both the tracks and the playlists appear:
 
 ```text
 <DOWNLOAD_DIR>/
@@ -392,11 +392,11 @@ uv tool install spotdl       # isolated CLI; or: pipx install spotdl
 # ffmpeg required: winget install ffmpeg   (or: spotdl --download-ffmpeg)
 ```
 
-- **Incremental** — after the first full download, only newly-added tracks are fetched; removed tracks (and their emptied album folders) are pruned. An interrupted run continues next pass.
-- **Newest-first `.m3u8`** — written in date-added order, newest at the top (set `LOCAL_MIRROR_ORDER=oldest` to flip). Rebuild covers / tags / mtimes from existing files with `uv run main.py --refresh-local`.
+- **Incremental** — after the first full download, only newly-added tracks are fetched. An interrupted run resumes in its reserved folder. The official source API must confirm an unchanged playlist revision and complete membership before files can be removed. Native and cookie-only reads currently lack that proof. Failed removals remain pending, and legacy folders without a reliable ownership binding stay separate. The old LOCAL_MIRROR_VERBOSE option has been removed. Logs show progress and errors without echoing raw downloader output.
+- **Local `.m3u8` order** — Spotify uses newest-first date ordering by default (set `LOCAL_MIRROR_ORDER=oldest` to flip). Native playlists follow source order and retain repeated entries. Rebuild covers, tags and mtimes from existing files with `uv run main.py --refresh-local`.
 - **Playlist covers in Jellyfin** — Jellyfin ignores a cover file next to an m3u, so set `JELLYFIN_URL` + `JELLYFIN_API_KEY` and each pass uploads the real playlist cover via the Jellyfin API.
 - **Jellyfin playlist sync**: Jellyfin playlists imported from these `.m3u8` files stay read-only to sync, so a sync that targets the same name skips that playlist. To sync other playlists into Jellyfin itself, see [Jellyfin](jellyfin-compatibility.md).
-- **Any source, not just Spotify**: the mirror reads whichever service the sync uses as its source. Spotify playlists are still downloaded by catalog URL; every other source (including Last.fm) is searched by artist and title.
+- **Source selection** — the mirror reads whichever service the sync uses as its source. Spotify playlists are downloaded by catalog URL. Every other source (including Last.fm) is searched by artist and title.
 - **Your own library first (real FLAC)**: point `LOCAL_LIBRARY_DIR` at an existing music tree and each track found there is **copied into the playlist folder in its original format**, so a library FLAC stays a FLAC. Only the tracks with no local match fall through to spotDL. Matching is ISRC tag first, then title plus artist, using the same rules as the sync engine. Files are copied rather than hard-linked on purpose: the mirror stamps mtimes and backfills tags on what it finds, and a hard link would let it rewrite your library originals. Empty means off.
 - **Audio quality of the spotDL fallback**: that path sources from YouTube, so without a YT Music **Premium** cookie the ceiling is roughly 128 to 160 kbps. `LOCAL_MIRROR_FORMAT=opus` keeps YouTube's native stream without an mp3 re-encode, and a Premium cookie (`LOCAL_MIRROR_COOKIE_FILE`) unlocks 256 kbps AAC. Selecting `flac` changes the output container but cannot turn a lossy source into lossless audio. For genuine lossless, use `LOCAL_LIBRARY_DIR`.
 
