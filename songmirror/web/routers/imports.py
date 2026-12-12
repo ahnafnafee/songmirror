@@ -50,7 +50,7 @@ async def search_track(
     query: str,
     limit: int = 10,
 ):
-    """Search for tracks or look up a Spotify reference for manual assignment."""
+    """Search for tracks or look up a destination track link for manual assignment."""
     service = _imports(request)
     try:
         results = await service.search_track(account, query, limit=limit)
