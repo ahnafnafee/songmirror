@@ -39,6 +39,8 @@ async function main() {
       const send = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
       if (url.pathname === '/api/accounts') {
         if (state.accountsReady) await state.accountsReady
+        if (state.accountList === 'failed') return send({ detail: 'Account list unavailable' }, 503)
+        if (state.accountList === 'empty') return send([])
         const account = { id: 'spotify', provider: 'spotify', provider_name: 'Spotify',
           label: 'Spotify', name: 'Spotify', state: 'connected', fields: [], transferable: true,
           capabilities: { library_read: true, library_write: true, public_playlist_read: true } }
@@ -63,8 +65,9 @@ async function main() {
           if (url.searchParams.get('query') === state.invalidLink && mode === 'link') {
             return send({ detail: 'Invalid video link' }, 422)
           }
-          return send({ results: [{ id: mode === 'text' ? 'catalog-hit' : 'HtmX1gFinUA',
-            name: mode === 'text' ? 'Catalog title match' : 'Linked video', artist: 'Artist' }] })
+          const direct = mode === 'link'
+          return send({ results: [{ id: direct ? 'HtmX1gFinUA' : 'catalog-hit',
+            name: direct ? 'Linked video' : 'Catalog title match', artist: 'Artist' }] })
         }
         if (url.searchParams.get('query') !== state.spotifyLink) return send({ results: [] })
         return send({ results: [{ id: '5gYvPf8SQBXm6ogGsyWhaG', name: 'Love of My Life - Live',
@@ -219,6 +222,22 @@ async function main() {
     assert.deepEqual(youtube.decision, { decision: 'selected', resolved_target_id: 'HtmX1gFinUA' })
     await ytReview.close()
     console.log('PASS: URL-shaped titles and pasted YouTube links support both explicit search modes')
+
+    for (const accountList of ['failed', 'empty']) {
+      const saved = { youtube: true, searches: [], reviewJob: youtube.reviewJob, track: youtube.track, accountList }
+      const page = await makePage(saved)
+      await page.goto(base + '/create-playlist?resume=review')
+      await page.getByRole('button', { name: 'Search & Assign', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: 'Search for Track' })
+      assert.equal(await dialog.getByRole('radio').count(), 0)
+      await dialog.getByRole('button', { name: 'Search', exact: true }).click({ timeout: 5000 })
+      await dialog.getByRole('button', { name: /Catalog title match/ }).click()
+      await dialog.waitFor({ state: 'hidden' })
+      assert.deepEqual(saved.searches, [[watchUrl, null]])
+      assert.deepEqual(saved.decision, { decision: 'selected', resolved_target_id: 'catalog-hit' })
+      await page.close()
+    }
+    console.log('PASS: resumed imports can search and assign when the account list fails or omits the destination')
 
     const tied = {
       reviewJob: { ...job, matched_tracks: 0, needs_review: 1 },
