@@ -706,7 +706,7 @@ class ImportService:
             if not decisions:
                 return None
             positions = [item.position for item in decisions]
-            write_states = self.archive.get_import_track_write_states(conn, job_id, positions)
+            review_states = self.archive.get_import_track_review_states(conn, job_id, positions)
             conn.commit()
             target_ids = [self._decision_track_id(original, item.decision, item.resolved_target_id)
                           for item in decisions]
@@ -717,11 +717,14 @@ class ImportService:
                 raise ImportServiceError("import status or destination changed; reload before saving decisions")
             if self._options_dict(current).get("creation_run_id") != self._options_dict(original).get("creation_run_id"):
                 raise ImportServiceError("playlist creation restarted; reload before saving decisions")
-            if self.archive.get_import_track_write_states(conn, job_id, positions) != write_states:
-                raise ImportServiceError("track write status changed; reload before saving decisions")
+            if self.archive.get_import_track_review_states(conn, job_id, positions) != review_states:
+                raise ImportServiceError("track decision or write status changed; reload before saving decisions")
 
             track = None
             for item, target_id in zip(decisions, target_ids, strict=True):
+                if item.position not in review_states:
+                    raise ImportServiceError("import track not found")
+                write_status, _ = review_states[item.position]
                 decision = item.decision
                 updates = {"decision": decision.value, "resolved_target_id": target_id}
                 if decision == TrackDecision.selected:
@@ -733,15 +736,14 @@ class ImportService:
 
                 # A reviewed skip never wrote to the provider. A fresh match
                 # for that row must be eligible when creation resumes.
-                if (write_states.get(item.position) == "skipped"
+                if (write_status == "skipped"
                         and decision in {TrackDecision.selected, TrackDecision.approved}
                         and current["status"] in {"paused", "failed", "ready"}):
                     updates.update(write_status="pending", write_error=None)
                 track = self.archive.update_import_track(conn, job_id, item.position, updates, commit=False)
-                if track is None:
-                    raise ImportServiceError("import track not found")
                 if decision == TrackDecision.selected:
                     self.archive.select_import_candidate(conn, job_id, item.position, target_id)
+            self.archive.advance_import_review_revisions(conn, job_id, positions)
             conn.commit()
             return track
 

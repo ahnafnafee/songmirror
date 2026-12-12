@@ -672,6 +672,44 @@ def test_slow_review_save_rejects_an_intervening_creation_run(tmp_path, monkeypa
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("bulk", [False, True], ids=["single", "bulk"])
+@pytest.mark.parametrize("new_id", ["222", "333"], ids=["reaffirm-selection", "change-selection"])
+def test_slow_link_save_preserves_newer_review_decision(tmp_path, monkeypatch, bulk, new_id):
+    service = _service(tmp_path, profiles=FakeProfiles({"deezer": "deezer"}))
+    job = asyncio.run(service.create_text_import(CreateTextImportRequest(
+        text="A - B\nC - D", destination_account="deezer")))
+    service._with_conn(lambda conn: archive.add_import_candidates(conn, [
+        {"import_id": job.id, "position": 1, "rank": rank, "target_id": track_id, "score": 0.8}
+        for rank, track_id in enumerate(("111", "222", "333"), start=1)
+    ]))
+
+    def select(track_id):
+        return service.update_track_decision(job.id, 1, UpdateTrackDecisionRequest(
+            decision=TrackDecision.selected, resolved_target_id=track_id))
+
+    asyncio.run(select("222"))
+
+    def during_redirect(url, *, timeout):
+        assert asyncio.run(select(new_id)).resolved_target_id == new_id
+        return "https://www.deezer.com/track/111"
+
+    monkeypatch.setattr("songmirror.engine.targets.deezer.share_location", during_redirect)
+    slow_link = "https://link.deezer.com/s/slow"
+    if bulk:
+        save = service.bulk_update_track_decisions(job.id, BulkDecisionRequest(decisions=[
+            TrackDecisionItem(position=0, decision=TrackDecision.selected, resolved_target_id="444"),
+            TrackDecisionItem(position=1, decision=TrackDecision.selected, resolved_target_id=slow_link),
+        ]))
+    else:
+        save = select(slow_link)
+    with pytest.raises(ImportServiceError, match="reload"):
+        asyncio.run(save)
+    result = asyncio.run(service.get_job(job.id))
+    assert result.tracks[0].resolved_target_id is None
+    assert (result.tracks[1].decision, result.tracks[1].resolved_target_id) == (TrackDecision.selected, new_id)
+    assert [candidate.target_id for candidate in result.candidates["1"] if candidate.selected] == [new_id]
+
+
 def test_bulk_review_rejects_changed_write_state_during_link_lookup(tmp_path, monkeypatch):
     service = _service(tmp_path, profiles=FakeProfiles({"deezer": "deezer"}))
     job = asyncio.run(service.create_text_import(CreateTextImportRequest(text="A - B\nC - D", destination_account="deezer")))
