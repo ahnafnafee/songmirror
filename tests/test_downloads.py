@@ -1177,7 +1177,7 @@ def test_review_unreadable_legacy_subtree_prevents_folder_adoption(monkeypatch, 
     assert hidden.is_file() and mapped.is_file()
 
 
-def test_round2_zero_exit_write_error_retries_and_preserves_existing_audio(monkeypatch, tmp_path):
+def test_round2_zero_exit_write_error_retries_and_preserves_existing_audio(monkeypatch, tmp_path, capsys):
     stream = lm._stream_spotdl
     sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
     set_tracks("A", "C")
@@ -1203,6 +1203,8 @@ def test_round2_zero_exit_write_error_retries_and_preserves_existing_audio(monke
         failing.setattr(lm.subprocess, "Popen", popen)
         run()
         assert old.is_file() and lm._load_json(state_file) == saved
+        output = capsys.readouterr().out
+        assert "1 retry pending" in output and "1 unavailable" not in output
         run()
     assert calls == [["Artist - B"], ["Artist - B"]]
     assert not old.exists()

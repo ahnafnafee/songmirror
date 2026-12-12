@@ -885,11 +885,12 @@ def _download_one(source, playlist, folder, timeout_s, tracks, new_ids, removed_
             folder, tracks, newest_first, omit_unmatched=set(pending_unlinks.values()))
         tagged += tagged_again
     order = _ORDER_LABEL[newest_first]
+    missing_label = "retry pending" if code else "unavailable"
     parts = [p for p in (f"{served} from library" if served else "",
                          f"{downloaded} downloaded" if downloaded else "",
                          f"{removed} removed" if removed else "",
                          f"{tagged} tagged" if tagged else "",
-                         f"{len(missing)} unavailable" if missing else "") if p]
+                         f"{len(missing)} {missing_label}" if missing else "") if p]
     summary = ", ".join(parts) or "no changes"
     log_summary(f"{name}: {summary}, {stamped} date-stamped, m3u {order}"
                 f"  (in {fmt_secs(time.monotonic() - started)})", tag="local")
