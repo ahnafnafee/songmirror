@@ -1,11 +1,13 @@
 """Read through sibling catalog caches and merge only profile-local edits."""
 
 import datetime
+import errno
 import json
 import math
 import os
 import tempfile
 import threading
+import time
 from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from pathlib import Path
@@ -260,7 +262,7 @@ def load_target_cache(target):
 
 
 @contextmanager
-def _writer_lock(path, *, lock_threads=True):
+def _writer_lock(path, *, lock_threads=True, should_continue=None):
     """Serialize the read/merge/replace across threads and CLI/server processes."""
     with (_LOCK if lock_threads else nullcontext()), open(str(path) + ".lock", "a+b") as lock:
         if os.name == "nt":
@@ -271,13 +273,33 @@ def _writer_lock(path, *, lock_threads=True):
                 lock.write(b"\0")
                 lock.flush()
             lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
         else:
             import fcntl
 
-            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        if should_continue is None:
+            if os.name == "nt":
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        else:
+            busy = ((errno.EAGAIN, errno.EACCES, errno.EDEADLK) if os.name == "nt"
+                    else (errno.EAGAIN, errno.EWOULDBLOCK))
+            while should_continue() == "run":
+                try:
+                    if os.name == "nt":
+                        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    else:
+                        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError as exc:
+                    if exc.errno not in busy:
+                        raise
+                    time.sleep(0.05)
+            else:
+                yield False
+                return
         try:
-            yield
+            yield should_continue is None or should_continue() == "run"
         finally:
             if os.name == "nt":
                 lock.seek(0)

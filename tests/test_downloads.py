@@ -130,7 +130,7 @@ def test_run_retries_track_after_spotdl_permission_error(monkeypatch, tmp_path):
         stdout=iter(next(results)), returncode=0, wait=lambda: None, poll=lambda: 0,
     ))
     files = iter([(0, 0, 0, {}, ["song"]), (0, 0, 0, {"song": "Artist/Album/Track.mp3"}, [])])
-    monkeypatch.setattr(lm, "finalize_folder", lambda *args: next(files))
+    monkeypatch.setattr(lm, "finalize_folder", lambda *args, **kwargs: next(files))
 
     lm.run(source, [playlist], str(tmp_path))
     assert not state.exists()
@@ -251,7 +251,7 @@ def test_run_name_collision():
     lm.importlib.util.find_spec = lambda name: object()
     lm.ffmpeg_available = lambda: True
     lm.read_tracks = lambda sp, pid: []
-    lm._download_one = lambda sp, pl, folder, t, tracks, new, rem, prev: (calls.append(folder.name), (True, {}, set(), {}))[1]
+    lm._download_one = lambda sp, pl, folder, t, tracks, new, rem, prev: (calls.append(folder.name), (True, {}, set(), {}, {}))[1]
     try:
         with tempfile.TemporaryDirectory() as tmp:
             os.environ["DOWNLOAD_STATE_FILE"] = os.path.join(tmp, "state.json")  # don't pollute cwd
@@ -639,10 +639,10 @@ def test_download_diagnostics_do_not_echo_provider_or_subprocess_output(monkeypa
                      "Error: --client-secret SYNTHETIC_SECRET\n"]),
         returncode=0, wait=lambda: None, poll=lambda: 0,
     ))
-    assert lm._stream_spotdl(["mock-spotdl"], tmp_path, 5) == (1, 0, 0)
+    assert lm._stream_spotdl(["mock-spotdl"], tmp_path, 5) == (1, 0, 1)
     output = capsys.readouterr().out
     assert "local download failed (RuntimeError)" in output
-    assert "spotDL reported an error" in output
+    assert "spotDL reported a retryable error" in output
     assert "SYNTHETIC_" not in output
 
 
@@ -823,10 +823,23 @@ def test_review_native_occurrences_survive_in_source_order():
                      "#EXTINF:1,Artist - A", "A.mp3", "Stray.mp3"]
 
 
+def _case_sensitive(directory):
+    probe = directory / "CaseProbe"
+    probe.touch()
+    try:
+        alias = directory / "caseprobe"
+        return not alias.exists() or not probe.samefile(alias)
+    finally:
+        probe.unlink()
+
+
 def test_review_ntfs_case_only_rename_keeps_retained_audio(tmp_path):
     if os.name != "nt":
         import pytest
         pytest.skip("requires native Windows on a case-insensitive NTFS volume")
+    if _case_sensitive(tmp_path):
+        import pytest
+        pytest.skip("temporary directory is case-sensitive")
     original = tmp_path / "Artist - Song.mp3"
     _synthetic_mp3(original, "Song", "Artist")
     temporary = original.rename(tmp_path / "temporary.mp3")
@@ -839,9 +852,9 @@ def test_review_ntfs_case_only_rename_keeps_retained_audio(tmp_path):
 
 
 def test_review_posix_case_distinct_audio_can_be_removed(tmp_path):
-    if os.name == "nt":
+    if not _case_sensitive(tmp_path):
         import pytest
-        pytest.skip("requires a case-sensitive POSIX volume")
+        pytest.skip("temporary directory does not support distinct case-only names")
     for name in ("Song.mp3", "song.mp3"):
         _synthetic_mp3(tmp_path / name, "Song")
     assert not os.path.samefile(tmp_path / "Song.mp3", tmp_path / "song.mp3")
@@ -1162,3 +1175,265 @@ def test_review_unreadable_legacy_subtree_prevents_folder_adoption(monkeypatch, 
     assert lm._load_json(state)["p"]["folder"] != str(legacy)
     assert not (legacy / ".songmirror-owner").exists()
     assert hidden.is_file() and mapped.is_file()
+
+
+def test_round2_zero_exit_write_error_retries_and_preserves_existing_audio(monkeypatch, tmp_path):
+    stream = lm._stream_spotdl
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    set_tracks("A", "C")
+    run()
+    state_file = tmp_path / "state.json"
+    saved = lm._load_json(state_file)
+    [old] = (tmp_path / "media").rglob("Artist - C.mp3")
+    calls = []
+
+    def popen(cmd, **kwargs):
+        calls.append(cmd[2:cmd.index("--output")])
+        if len(calls) == 2:
+            _synthetic_mp3(Path(kwargs["cwd"]) / "Artist - B.mp3", "B", "Artist")
+        lines = ['DownloadError: could not write output file\n'] if len(calls) == 1 else ['Downloaded "B"\n']
+        return types.SimpleNamespace(stdout=iter(lines), returncode=0, wait=lambda: None, poll=lambda: 0)
+
+    set_tracks("A", "B")
+    sp.snapshot = "two"
+    with monkeypatch.context() as failing:
+        failing.setattr(lm, "_stream_spotdl", stream)
+        failing.setattr(lm.subprocess, "Popen", popen)
+        run()
+        assert old.is_file() and lm._load_json(state_file) == saved
+        run()
+    assert calls == [["Artist - B"], ["Artist - B"]]
+    assert not old.exists()
+    assert lm._load_json(state_file)["p"]["files"]["B"] == "Artist - B.mp3"
+
+
+def test_round2_unreadable_marker_spares_other_folders(monkeypatch, tmp_path, capsys):
+    _, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    set_tracks("A")
+    run("blocked")
+    state_file = tmp_path / "state.json"
+    blocked = lm._load_json(state_file)["blocked"]
+    marker = Path(blocked["folder"]) / lm._FOLDER_OWNER
+    original = Path.read_bytes
+
+    def unreadable(path):
+        if path == marker:
+            raise PermissionError("private raw fixture detail")
+        return original(path)
+
+    monkeypatch.setattr(Path, "read_bytes", unreadable)
+    run("blocked")
+    set_tracks("B")
+    run("healthy")
+    updated = lm._load_json(state_file)
+    assert updated["blocked"] == blocked
+    assert updated["healthy"]["folder"] != blocked["folder"]
+    message = capsys.readouterr().out
+    assert "ownership marker" in message and "private raw fixture detail" not in message
+
+
+def test_round2_interrupted_marker_creation_keeps_legacy_binding(monkeypatch, tmp_path):
+    import pytest
+
+    folder = tmp_path / "Mix"
+    folder.mkdir()
+    _synthetic_mp3(folder / "Artist - A.mp3", "A", "Artist")
+    playlist = {"id": "one", "name": "Mix"}
+    owner = lm._folder_identity(None, "one")
+    marker = folder / lm._FOLDER_OWNER
+
+    def interrupt(*args):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as broken:
+        broken.setattr(lm.os, "fsync", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            lm._reserve_folder(tmp_path, playlist, owner, "Mix", ["Artist - A.mp3"], create=True)
+    assert not marker.exists()
+    assert lm._reserve_folder(tmp_path, playlist, owner, "Mix", ["Artist - A.mp3"], create=True) == folder
+    assert marker.read_bytes() == owner
+
+
+def test_round2_pending_unlink_is_hidden_but_revalidated_on_refresh(monkeypatch, tmp_path):
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    set_tracks("A", "C")
+    run()
+    [old] = (tmp_path / "media").rglob("Artist - C.mp3")
+    [manifest] = old.parent.glob("*.m3u8")
+    unlink = Path.unlink
+
+    def denied(path, *args, **kwargs):
+        if path == old:
+            raise PermissionError
+        return unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", denied)
+    set_tracks("A")
+    sp.snapshot = "two"
+    run()
+    assert old.is_file() and old.name not in manifest.read_text()
+    assert lm._load_json(tmp_path / "state.json")["p"]["files"]["C"] == old.name
+    lm.refresh(lm._SpotifySource(sp), [{"id": "p", "name": "Mix", "snapshot_id": "two"}], tmp_path / "media")
+    assert old.name not in manifest.read_text()
+    set_tracks("A", "C")
+    sp.snapshot = "three"
+    lm.refresh(lm._SpotifySource(sp), [{"id": "p", "name": "Mix", "snapshot_id": "three"}], tmp_path / "media")
+    assert old.name in manifest.read_text()
+
+
+def test_round2_spotify_local_rows_count_but_do_not_block_verified_catalog_removal(monkeypatch, tmp_path):
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    set_tracks("A", "C")
+    run()
+    [old] = (tmp_path / "media").rglob("Artist - C.mp3")
+    set_tracks("A")
+    catalog = sp._items[0]
+    local = {"is_local": True, "item": {"type": "track", "id": None, "uri": "spotify:local:Artist:Release:Title:1"}}
+    sp.playlist_items = lambda *a, **kw: {"total": 2, "offset": 0, "items": [local], "next": "second"}
+    sp.next = lambda _: {"total": 2, "offset": 1, "items": [catalog], "next": None}
+    sp.snapshot = "two"
+    run()
+    assert not old.exists()
+
+
+def test_round2_pause_can_interrupt_ownership_lock_wait(monkeypatch, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    _mock_audio_downloads(monkeypatch, tmp_path)
+    base = tmp_path / "media"
+    base.mkdir()
+    entered = Event()
+    paused = Event()
+    lock_path = base / ".songmirror-folders"
+    writer_lock = lm._writer_lock
+
+    def notify(path, **kwargs):
+        if path == lock_path:
+            entered.set()
+        return writer_lock(path, **kwargs)
+
+    monkeypatch.setattr(lm, "_writer_lock", notify)
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        with writer_lock(lock_path):
+            future = worker.submit(lm.run, FakeSp([]), [{"id": "p", "name": "Mix"}], base,
+                                   lambda: "pause" if paused.is_set() else "run")
+            assert entered.wait(5)
+            paused.set()
+            # A canceled wait returns before the holder releases the lock.
+            future.result(timeout=2)
+    with writer_lock(lock_path):
+        assert not (base / "Mix").exists()
+
+
+def test_round2_spotdl_exhausted_search_stays_unavailable(monkeypatch, tmp_path):
+    stream = lm._stream_spotdl
+    _, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    calls = []
+
+    def popen(*args, **kwargs):
+        calls.append(1)
+        return types.SimpleNamespace(stdout=iter(["No results found for fixture\n"]), returncode=0,
+                                     wait=lambda: None, poll=lambda: 0)
+
+    monkeypatch.setattr(lm.subprocess, "Popen", popen)
+    monkeypatch.setattr(lm, "_stream_spotdl", stream)
+    set_tracks("A")
+    run()
+    run()
+    assert calls == [1]
+    assert lm._load_json(tmp_path / "state.json")["p"]["unavailable"] == ["A"]
+
+
+def test_round2_corrupt_marker_is_not_claimed_by_legacy_state(tmp_path):
+    folder = tmp_path / "Mix"
+    folder.mkdir()
+    _synthetic_mp3(folder / "Artist - A.mp3", "A", "Artist")
+    marker = folder / lm._FOLDER_OWNER
+    marker.write_bytes(b"")
+    playlist = {"id": "one", "name": "Mix"}
+    owner = lm._folder_identity(None, "one")
+
+    assert lm._reserve_folder(tmp_path, playlist, owner, "Mix", ["Artist - A.mp3"], create=True) is None
+    assert marker.read_bytes() == b""
+    assert (folder / "Artist - A.mp3").is_file()
+
+
+def test_round2_process_exit_leaves_no_partial_legacy_marker(tmp_path):
+    import subprocess
+    import sys
+
+    folder = tmp_path / "Mix"
+    folder.mkdir()
+    _synthetic_mp3(folder / "Artist - A.mp3", "A", "Artist")
+    script = """
+import os
+import sys
+from pathlib import Path
+from songmirror.engine import downloads
+os.fsync = lambda fd: os._exit(24)
+playlist = {"id": "one", "name": "Mix"}
+downloads._reserve_folder(Path(sys.argv[1]), playlist, downloads._folder_identity(None, "one"),
+                          "Mix", ["Artist - A.mp3"], create=True)
+"""
+    child = subprocess.run([sys.executable, "-c", script, str(tmp_path)], check=False, timeout=15)
+    assert child.returncode == 24
+    marker = folder / lm._FOLDER_OWNER
+    assert not marker.exists()
+    playlist = {"id": "one", "name": "Mix"}
+    owner = lm._folder_identity(None, "one")
+    assert lm._reserve_folder(tmp_path, playlist, owner, "Mix", ["Artist - A.mp3"], create=True) == folder
+    assert marker.read_bytes() == owner
+
+
+def test_round2_spotify_malformed_local_row_cannot_authorize_removal(monkeypatch, tmp_path):
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    set_tracks("A", "C")
+    run()
+    [old] = (tmp_path / "media").rglob("Artist - C.mp3")
+    set_tracks("A")
+    sp._items.append({"is_local": True, "track": None})
+    sp.snapshot = "two"
+    run()
+    assert old.is_file()
+    assert lm._load_json(tmp_path / "state.json")["p"]["snapshot"] is None
+
+
+def test_round2_stop_interrupts_playlist_lock_without_reading_source(monkeypatch, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    set_tracks("A")
+    run()
+    [audio] = (tmp_path / "media").rglob("*.mp3")
+    entered = Event()
+    stopped = Event()
+    provider_reads = []
+    lock_path = audio.parent / ".songmirror-run"
+    writer_lock = lm._writer_lock
+
+    def notify(path, **kwargs):
+        if path == lock_path:
+            entered.set()
+        return writer_lock(path, **kwargs)
+
+    def read(*args, **kwargs):
+        provider_reads.append(True)
+        raise AssertionError("Canceled wait accessed the provider")
+
+    monkeypatch.setattr(lm, "_writer_lock", notify)
+    monkeypatch.setattr(sp, "playlist_items", read)
+    set_tracks("A", "B")
+    sp.snapshot = "two"
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        with writer_lock(lock_path, lock_threads=False):
+            future = worker.submit(lm.run, lm._SpotifySource(sp), [
+                {"id": "p", "name": "Mix", "snapshot_id": "two"},
+            ], tmp_path / "media", lambda: "stop" if stopped.is_set() else "run")
+            assert entered.wait(5)
+            stopped.set()
+            future.result(timeout=2)
+    assert not provider_reads
+    with writer_lock(lock_path, lock_threads=False):
+        assert lm._load_json(tmp_path / "state.json")["p"]["snapshot"] == "one"
