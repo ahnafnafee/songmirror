@@ -967,6 +967,21 @@ def test_validate_target_id_rethrows_transient_errors():
         matcher._validate_target_id("cached-id")
 
 
+@pytest.mark.parametrize("title", ["example.com/track", "https://www.youtube.com/watch?v=HtmX1gFinUA"])
+def test_ytmusic_candidate_search_treats_url_shaped_titles_as_text(title):
+    from songmirror.engine.targets.ytmusic import YTMusicTarget
+
+    target = YTMusicTarget.__new__(YTMusicTarget)
+    target._ytm = Mock()
+    target._ytm.search.return_value = [{"videoId": "catalog-hit", "title": title}]
+
+    hit, = target.search_candidates(title, limit=5)
+
+    assert hit["id"] == "catalog-hit"
+    target._ytm.search.assert_called_once_with(title, filter="songs", limit=5)
+    target._ytm.get_song.assert_not_called()
+
+
 def test_ytmusic_search_promotes_403_transport_errors(monkeypatch):
     from songmirror.engine.targets.base import TargetTransientError
     from songmirror.engine.targets.ytmusic import YTMusicTarget
