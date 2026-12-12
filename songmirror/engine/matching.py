@@ -573,7 +573,7 @@ def same_unresolved_recording(source_track, existing_track, threshold=0.8):
 
 
 def compute_diff(sp_tracks, target_tracks, expected_by_sp, target_id_of, threshold=FUZZY_THRESHOLD,
-                 trusted=frozenset()):
+                 trusted=frozenset(), superseded=None, replacements=None):
     """Set diff shared by every target.
 
     expected_by_sp: {spotify_track_id: set(target_ids)} the Spotify track is
@@ -588,7 +588,16 @@ def compute_diff(sp_tracks, target_tracks, expected_by_sp, target_id_of, thresho
     trusted: {(source track id, str(target id))} pairs accepted on purpose
     across versions (an original-song match); those skip the recording
     compatibility check, for that exact pair only.
+    superseded: {source track id: set(str target ids)} entries a target has
+    deliberately replaced with a better edition. They never satisfy that source
+    track by title key, and stop being protected by it once its replacement
+    (a non-empty expected set) is already on the target.
+    replacements: {source track id: set(str target ids)} the replacement ids of
+    superseded tracks. When given, a superseded entry is only retired once one
+    of those ids is present in the track's expected set; other expected ids
+    (an original-song match) neither retire it nor stop the track being added.
     """
+    superseded = superseded or {}
     target_by_id, target_by_key = {}, {}
     for track in target_tracks:
         if target_id_of(track):
@@ -614,10 +623,17 @@ def compute_diff(sp_tracks, target_tracks, expected_by_sp, target_id_of, thresho
         expected_all |= expected
         keys = spotify_track_keys(tr)
         version = recording_version_signature(tr.get("name"))
-        sp_by_version.setdefault(version, []).append((keys, tr))
-        if expected:
+        replaced = {str(x) for x in superseded.get(tr_id) or ()}
+        replacement_present = bool(expected)
+        if replaced and replacements is not None:
+            replacement_present = bool(
+                {str(t) for t in expected} & replacements.get(tr_id, set()))
+        sp_by_version.setdefault(version, []).append(
+            (keys, tr, replaced if replacement_present else frozenset()))
+        if expected and (replacement_present or not replaced):
             continue
-        if any(compatible(tr, target) for key in keys for target in target_by_key.get(key, [])):
+        if any(compatible(tr, target) for key in keys for target in target_by_key.get(key, [])
+               if not replaced or str(target_id_of(target)) not in replaced):
             continue
         to_add.append(tr)
     to_add = tracks_oldest_first(to_add)
@@ -632,7 +648,8 @@ def compute_diff(sp_tracks, target_tracks, expected_by_sp, target_id_of, thresho
             recording_version_signature(t.get("name")), []
         )
         if any((key in keys or fuzzy_in(key, keys, threshold)) and compatible(source, t)
-               for keys, source in sources):
+               and not (blocked and str(tid) in blocked)
+               for keys, source, blocked in sources):
             continue
         to_remove.append(t)
     return to_add, to_remove

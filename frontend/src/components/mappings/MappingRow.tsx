@@ -4,6 +4,7 @@ import { LuCircleHelp, LuExternalLink } from 'react-icons/lu'
 
 import { api, errorMessage } from '@/api'
 import { cn } from '@/lib/cn'
+import { editionBadge } from '@/lib/quality'
 import type { ResolveCacheEntry } from '@/types'
 
 import { Button } from '../ui/Button'
@@ -62,6 +63,11 @@ export function MappingRow({ provider, entry, onChanged }: MappingRowProps) {
   const [error, setError] = useState<string | null>(null)
   const errorId = useId()
   const visibleError = error || entry.validation_error
+  const badge = entry.target_id ? editionBadge(entry.quality) : null
+  const edition = !badge ? null
+    : badge.kind === 'cd' ? t("CD")
+    : badge.kind === 'hires' ? t("hi-res")
+    : badge.text
 
   async function run(action: () => Promise<unknown>) {
     if (busy) return
@@ -90,7 +96,7 @@ export function MappingRow({ provider, entry, onChanged }: MappingRowProps) {
 
         {/* Fixed-width status column so every row's id chip starts on the same
             line, whatever the id's length or whether the row is unmatched. */}
-        <div className="flex shrink-0 items-center justify-start gap-1.5 sm:min-w-[184px] sm:justify-end">
+        <div className="flex shrink-0 flex-wrap items-center justify-start gap-1.5 sm:min-w-[184px] sm:flex-nowrap sm:justify-end">
           {entry.manual && (
             <StatusBadge
               label={t("set by hand")}
@@ -109,26 +115,35 @@ export function MappingRow({ provider, entry, onChanged }: MappingRowProps) {
           )}
           {entry.target_id ? (
             <>
-              {/* A fixed box, not max-width: with the column end-aligned and
-                  the link slot a fixed size, this is what puts every row's id
-                  on the same left edge regardless of how long the id is. */}
-              <code className="w-[14ch] shrink-0 truncate rounded bg-inset px-1.5 py-0.5 font-mono text-xs text-text-2">
-                {entry.target_id}
-              </code>
-              {/* A placeholder keeps the chip column steady when a row has no
-                  linkable URL, so ids do not jog sideways row to row. */}
-              <span className="inline-flex size-6 shrink-0 items-center justify-center">
-                {entry.url && (
-                  <a
-                    href={entry.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={t("Open {{entryName}} on the provider", { entryName: entry.name })}
-                    className="inline-flex size-6 items-center justify-center rounded-chip text-text-3 hover:text-text"
-                  >
-                    <LuExternalLink className="size-3.5" />
-                  </a>
-                )}
+              {edition && (
+                <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-neutral-soft px-2.5 text-xs font-semibold text-neutral">
+                  {edition}
+                </span>
+              )}
+              {/* The id and its link travel as one unit, so a narrow row wraps
+                  the pair together instead of leaving the link alone. */}
+              <span className="inline-flex shrink-0 items-center gap-1.5">
+                {/* A fixed box, not max-width: with the column end-aligned and
+                    the link slot a fixed size, this is what puts every row's id
+                    on the same left edge regardless of how long the id is. */}
+                <code className="w-[14ch] shrink-0 truncate rounded bg-inset px-1.5 py-0.5 font-mono text-xs text-text-2">
+                  {entry.target_id}
+                </code>
+                {/* A placeholder keeps the chip column steady when a row has no
+                    linkable URL, so ids do not jog sideways row to row. */}
+                <span className="inline-flex size-6 shrink-0 items-center justify-center">
+                  {entry.url && (
+                    <a
+                      href={entry.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={t("Open {{entryName}} on the provider", { entryName: entry.name })}
+                      className="inline-flex size-6 items-center justify-center rounded-chip text-text-3 hover:text-text"
+                    >
+                      <LuExternalLink className="size-3.5" />
+                    </a>
+                  )}
+                </span>
               </span>
             </>
           ) : (
