@@ -369,7 +369,7 @@ SongMirror 将会发布`https://music.example.com/oauth/spotify/callback`；在 
 
 ## 💿本地下载镜像(Jellyfin)
 
-通过 [spotDL](https://github.com/spotDL/spotify-downloader) 保留每个同步播放列表的离线音频副本，每个播放列表一个文件夹。同步是真正的镜像：下载新曲目，删除本地曲目。布局已准备好 Jellyfin — 将 Jellyfin 音乐库指向下载目录，曲目和播放列表都会出现，并在每次传递时保持更新：
+使用 [spotDL](https://github.com/spotDL/spotify-downloader) 将每个已同步歌单的音频保存在单独的文件夹中，便于离线收听。将下载目录设为 Jellyfin 音乐库的路径，即可在 Jellyfin 中看到歌曲和歌单。
 
 ```text
 <DOWNLOAD_DIR>/
@@ -388,11 +388,11 @@ uv tool install spotdl       # isolated CLI; or: pipx install spotdl
 # ffmpeg required: winget install ffmpeg   (or: spotdl --download-ffmpeg)
 ```
 
-- 增量 - 第一次完整下载后，仅获取新添加的曲目；删除的曲目（及其清空的专辑文件夹）将被修剪。中断的运行将在下一次传递中继续。
-- 最新在先 `.m3u8` — 按添加日期的顺序书写，最新的位于顶部（设置 `LOCAL_MIRROR_ORDER=oldest` 为翻转）。使用`uv run main.py --refresh-local`从现有文件重建封面/标签/mtimes。
+- **增量更新** — 首次完整下载后，系统会下载新增歌曲，并重试之前失败的下载。中断后会在原先预留的文件夹中继续。只有来源的官方 API 确认歌单版本未变且已读取全部曲目，系统才会删除文件。其他服务以及仅通过 Cookie 读取的方式目前还无法提供这项确认。如果确认后删除失败，系统会保留文件和映射关系以便重试。只要能确认歌曲已从来源移除，且当前没有曲目使用该文件，M3U8 就可以省略此文件。无法确认归属的旧文件夹会单独保留。LOCAL_MIRROR_VERBOSE 选项已移除。日志显示进度和错误，不再显示下载工具的原始输出。
+- **`.m3u8` 排序** — Spotify 默认按添加时间从新到旧排列。设置 `LOCAL_MIRROR_ORDER=oldest` 可反转顺序。其他歌单保留来源中的曲目顺序和重复项。运行 `uv run main.py --refresh-local` 可根据现有文件更新封面、标签和修改时间。
 - Jellyfin - Jellyfin 中的播放列表封面会忽略 m3u 旁边的封面文件，因此设置 `JELLYFIN_URL` + `JELLYFIN_API_KEY`，并且每次传递都会通过 Jellyfin API 上传真实的播放列表封面。
 - **Jellyfin 播放列表同步**：从这些 `.m3u8` 文件导入的 Jellyfin 播放列表对同步是只读的，因此以相同名称为目标的同步会跳过该播放列表。如需把其他播放列表直接同步到 Jellyfin，请参阅[Jellyfin](../jellyfin-compatibility.md)。
-- **任意来源，不只是 Spotify**：镜像会读取同步所使用的来源服务。Spotify 歌单仍按目录地址下载；其他来源（包括 Last.fm）按艺人和曲名搜索。
+- **选择来源** — 系统从同步时选择的服务读取歌单。Spotify 歌单通过目录 URL 下载。对于包括 Last.fm 在内的其他来源，系统按艺人和歌名搜索。
 - **先用你自己的音乐库（真正的 FLAC）**：把 `LOCAL_LIBRARY_DIR` 指向已有的音乐目录树，在那里找到的每首歌都会**按原始格式复制到歌单文件夹**，所以 FLAC 仍是 FLAC。只有本地没有匹配的歌曲才会交给 spotDL。匹配先看 ISRC 标签，再看曲名加艺人，规则与同步引擎完全一致。这里刻意选择复制而非硬链接：镜像会写入修改时间并补全标签，硬链接会改写你的原始文件。留空表示关闭。
 - 音频质量 — 源为 YouTube，因此如果没有 YT Music Premium cookie，上限约为 128–160 kbps。 `LOCAL_MIRROR_FORMAT=opus` 保留 YouTube 的本机流，无需 mp3 重新编码； Premium cookie (`LOCAL_MIRROR_COOKIE_FILE`) 解锁 256 kbps AAC。选择 `flac` 会更改输出容器，但无法将有损源转换为无损音频。 需要真正的无损音频时，请使用 `LOCAL_LIBRARY_DIR`。
 

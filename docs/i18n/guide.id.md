@@ -369,7 +369,7 @@ Folder baru membuat subfolder bernama di lokasi yang sedang dibuka, lalu membuka
 
 ## 💿 Cermin unduhan lokal (Jellyfin)
 
-Simpan salinan audio offline dari setiap daftar putar yang disinkronkan, satu folder per daftar putar, melalui [spotDL](https://github.com/spotDL/spotify-downloader). Sinkronisasi adalah pencerminan yang sebenarnya: trek baru diunduh, trek yang dihapus dihapus secara lokal. Tata letaknya sudah Jellyfin siap — arahkan perpustakaan musik Jellyfin ke direktori unduhan dan lagu serta daftar putar akan muncul, terus diperbarui setiap kali lewat:
+Gunakan [spotDL](https://github.com/spotDL/spotify-downloader) untuk menyimpan salinan audio setiap daftar putar yang disinkronkan dalam folder terpisah agar dapat diputar secara luring. Agar lagu dan daftar putar muncul di Jellyfin, pilih folder unduhan sebagai lokasi pustaka musik Jellyfin.
 
 ```text
 <DOWNLOAD_DIR>/
@@ -388,11 +388,11 @@ uv tool install spotdl       # isolated CLI; or: pipx install spotdl
 # ffmpeg required: winget install ffmpeg   (or: spotdl --download-ffmpeg)
 ```
 
-- Inkremental — setelah pengunduhan penuh pertama, hanya trek yang baru ditambahkan yang diambil; trek yang dihapus (dan folder albumnya yang dikosongkan) dipangkas. Lari yang terputus berlanjut pada lintasan berikutnya.
-- Terbaru-pertama `.m3u8` — ditulis dalam urutan penambahan tanggal, terbaru di atas (atur `LOCAL_MIRROR_ORDER=oldest` untuk membalik). Bangun kembali sampul / tag / mtimes dari file yang ada dengan `uv run main.py --refresh-local`.
+- **Pembaruan bertahap** — Setelah unduhan lengkap pertama, lagu baru diunduh dan unduhan yang gagal dicoba lagi. Proses yang terputus dilanjutkan di folder yang sudah disediakan. Sebelum berkas dihapus, API resmi sumber harus memastikan bahwa versi daftar putar tidak berubah dan semua lagu telah terbaca. Layanan lain dan pembacaan yang hanya menggunakan kuki belum dapat memastikannya. Jika penghapusan yang sudah diverifikasi gagal, berkas beserta pemetaannya disimpan untuk percobaan berikutnya. Berkas dapat dikecualikan dari M3U8 selama lagu dipastikan tidak ada di sumber dan berkas tidak dipakai lagu mana pun dalam daftar saat ini. Folder lama yang kaitannya dengan daftar putar tidak jelas tetap terpisah. Opsi LOCAL_MIRROR_VERBOSE telah dihapus. Log menampilkan kemajuan dan kesalahan tanpa menyalin keluaran mentah pengunduh.
+- **Urutan `.m3u8`** — Secara bawaan, Spotify menampilkan lagu yang terakhir ditambahkan di urutan teratas. Gunakan `LOCAL_MIRROR_ORDER=oldest` untuk membalik urutannya. Daftar putar lain mempertahankan urutan asli dan lagu yang berulang. Jalankan `uv run main.py --refresh-local` untuk memperbarui sampul, tag, dan waktu perubahan dari berkas yang ada.
 - Sampul daftar putar di Jellyfin — Jellyfin mengabaikan file sampul di sebelah m3u, jadi atur `JELLYFIN_URL` + `JELLYFIN_API_KEY` dan setiap pass mengunggah sampul daftar putar sebenarnya melalui Jellyfin API.
 - **Sinkronisasi playlist Jellyfin**: playlist Jellyfin yang diimpor dari file `.m3u8` ini bersifat hanya-baca bagi sinkronisasi, sehingga sinkronisasi dengan nama yang sama melewati playlist tersebut. Untuk menyinkronkan playlist lain langsung ke Jellyfin, lihat [Jellyfin](../jellyfin-compatibility.md).
-- **Sumber apa pun, bukan hanya Spotify**: cermin membaca layanan yang dipakai sinkronisasi sebagai sumber. Daftar putar Spotify tetap diunduh melalui URL katalognya; sumber lain (termasuk Last.fm) dicari berdasarkan artis dan judul.
+- **Pemilihan sumber** — Daftar putar dibaca dari layanan yang dipilih untuk sinkronisasi. Daftar putar Spotify diunduh melalui URL katalog. Untuk sumber lain, termasuk Last.fm, pencarian menggunakan nama artis dan judul lagu.
 - **Pustaka Anda lebih dulu (FLAC asli)**: arahkan `LOCAL_LIBRARY_DIR` ke pohon musik yang sudah ada, lalu setiap lagu yang ditemukan di sana **disalin ke folder daftar putar dalam format aslinya**, sehingga FLAC tetap FLAC. Hanya lagu tanpa padanan lokal yang diteruskan ke spotDL. Pencocokan memakai tag ISRC lebih dulu, lalu judul dan artis, dengan aturan yang sama seperti mesin sinkronisasi. Penyalinan dipilih alih-alih tautan keras dengan sengaja: cermin menulis waktu modifikasi dan melengkapi tag, dan tautan keras akan mengubah berkas asli Anda. Kosong berarti nonaktif.
 - Kualitas audio — sumbernya adalah YouTube, jadi tanpa cookie YT Music Premium, batas maksimumnya adalah ~128–160 kbps. `LOCAL_MIRROR_FORMAT=opus` menyimpan aliran asli YouTube tanpa pengkodean ulang mp3; cookie Premium (`LOCAL_MIRROR_COOKIE_FILE`) membuka 256 kbps AAC. Memilih `flac` akan mengubah wadah keluaran tetapi tidak dapat mengubah sumber lossy menjadi audio lossless. Untuk audio tanpa kompresi yang sebenarnya, gunakan `LOCAL_LIBRARY_DIR`.
 

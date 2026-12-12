@@ -369,7 +369,7 @@ Thư mục mới tạo một thư mục con có tên ở vị trí hiện đang 
 
 ## 💿 Nhân bản tải xuống cục bộ (Jellyfin)
 
-Giữ bản sao âm thanh ngoại tuyến của mỗi danh sách phát đã đồng bộ hóa, một thư mục cho mỗi danh sách phát, qua [spotDL](https://github.com/spotDL/spotify-downloader). Đồng bộ hóa là phản chiếu chân thực: các bản nhạc mới được tải xuống, các bản nhạc đã xóa sẽ bị xóa cục bộ. Bố cục đã sẵn sàng Jellyfin — trỏ thư viện nhạc Jellyfin vào thư mục tải xuống và cả các bản nhạc cũng như danh sách phát đều xuất hiện, luôn được cập nhật mỗi lượt:
+Dùng [spotDL](https://github.com/spotDL/spotify-downloader) để lưu bản âm thanh của từng danh sách phát đã đồng bộ vào một thư mục riêng để nghe ngoại tuyến. Để xem cả bài hát và danh sách phát trong Jellyfin, hãy chọn thư mục tải xuống làm đường dẫn cho thư viện nhạc Jellyfin.
 
 ```text
 <DOWNLOAD_DIR>/
@@ -388,11 +388,11 @@ uv tool install spotdl       # isolated CLI; or: pipx install spotdl
 # ffmpeg required: winget install ffmpeg   (or: spotdl --download-ffmpeg)
 ```
 
-- Tăng dần - sau lần tải xuống đầy đủ đầu tiên, chỉ các bản nhạc mới được thêm vào mới được tìm nạp; các bản nhạc đã xóa (và các thư mục album trống của chúng) sẽ được cắt bớt. Một lượt chạy bị gián đoạn sẽ tiếp tục lượt tiếp theo.
-- Mới nhất trước `.m3u8` — được viết theo thứ tự ngày thêm, mới nhất ở trên cùng (đặt `LOCAL_MIRROR_ORDER=oldest` để lật). Xây dựng lại bìa / thẻ / mtimes từ các tệp hiện có với `uv run main.py --refresh-local`.
+- **Cập nhật từng phần** — Sau lần tải toàn bộ đầu tiên, hệ thống tải các bài mới thêm và thử lại các lượt tải bị lỗi. Nếu bị gián đoạn, quá trình sẽ tiếp tục trong thư mục đã dành riêng. Trước khi xóa tệp, API chính thức của nguồn phải xác nhận rằng phiên bản danh sách phát không đổi và hệ thống đã đọc đủ các bài hát. Các dịch vụ khác và cách đọc chỉ dùng cookie hiện chưa thể xác nhận điều này. Nếu đã xác minh mà vẫn không xóa được, hệ thống giữ lại tệp và liên kết tương ứng để thử lại. Có thể bỏ tệp khỏi M3U8 khi chắc chắn bài hát không còn ở nguồn và không bài nào trong danh sách hiện tại dùng tệp đó. Các thư mục cũ chưa xác định rõ thuộc danh sách nào vẫn được giữ riêng. Tùy chọn LOCAL_MIRROR_VERBOSE đã bị loại bỏ. Nhật ký hiển thị tiến độ và lỗi mà không ghi lại đầu ra thô của trình tải.
+- **Thứ tự trong `.m3u8`** — Theo mặc định, Spotify xếp các bài vừa thêm lên đầu. Đặt `LOCAL_MIRROR_ORDER=oldest` để đảo thứ tự. Các danh sách khác giữ nguyên thứ tự và các lần lặp của bài hát ở nguồn. Chạy `uv run main.py --refresh-local` để cập nhật ảnh bìa, thẻ và thời gian sửa đổi từ các tệp hiện có.
 - Danh sách phát bao gồm Jellyfin — Jellyfin bỏ qua tệp bìa bên cạnh m3u, vì vậy hãy đặt `JELLYFIN_URL` + `JELLYFIN_API_KEY` và mỗi lượt tải lên bìa danh sách phát thực thông qua Jellyfin API.
 - **Đồng bộ danh sách phát Jellyfin**: các danh sách phát Jellyfin được nhập từ các tệp `.m3u8` này là chỉ đọc đối với việc đồng bộ, nên một lần đồng bộ nhắm tới cùng tên sẽ bỏ qua danh sách phát đó. Để đồng bộ các danh sách phát khác trực tiếp vào Jellyfin, xem [Jellyfin](../jellyfin-compatibility.md).
-- **Mọi nguồn, không chỉ Spotify**: bản sao đọc đúng dịch vụ mà lần đồng bộ dùng làm nguồn. Danh sách phát Spotify vẫn được tải qua địa chỉ danh mục; mọi nguồn khác (kể cả Last.fm) được tìm theo nghệ sĩ và tên bài.
+- **Chọn nguồn** — Hệ thống đọc danh sách phát từ dịch vụ đã chọn để đồng bộ. Danh sách phát Spotify được tải qua URL danh mục. Với các nguồn khác, kể cả Last.fm, hệ thống tìm theo nghệ sĩ và tên bài hát.
 - **Thư viện của bạn trước (FLAC thật)**: trỏ `LOCAL_LIBRARY_DIR` tới một cây nhạc có sẵn, mỗi bài tìm thấy ở đó sẽ được **sao chép vào thư mục danh sách phát ở định dạng gốc**, nên FLAC vẫn là FLAC. Chỉ những bài không có bản khớp cục bộ mới chuyển sang spotDL. Việc đối khớp dùng thẻ ISRC trước, rồi tới tên bài và nghệ sĩ, theo đúng quy tắc của bộ máy đồng bộ. Sao chép thay cho liên kết cứng là lựa chọn có chủ đích: bản sao ghi lại thời điểm sửa và bổ sung thẻ, còn liên kết cứng sẽ sửa chính tệp gốc của bạn. Để trống nghĩa là tắt.
 - Chất lượng âm thanh - nguồn là YouTube, vì vậy nếu không có cookie YT Music Premium thì mức trần là ~128–160 kbps. `LOCAL_MIRROR_FORMAT=opus` giữ luồng gốc của YouTube mà không cần mã hóa lại mp3; cookie Premium (`LOCAL_MIRROR_COOKIE_FILE`) mở khóa 256 kbps AAC. Chọn `flac` chỉ thay đổi vùng chứa đầu ra; nguồn âm thanh nén mất dữ liệu không thể trở thành âm thanh không mất dữ liệu. Muốn âm thanh không mất dữ liệu thật sự, hãy dùng `LOCAL_LIBRARY_DIR`.
 
