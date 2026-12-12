@@ -216,21 +216,22 @@ class TestImportsRouter:
 
         youtube_url = f"https://www.youtube.com/watch?v={video_id}"
         for title in (youtube_url, "example.com/track"):
-            literal = search(title, mode="text")
-            assert literal.status_code == 200, literal.text
-            assert [hit["id"] for hit in literal.json()["results"]] == ["otherResult"]
-            catalog.search.assert_called_with(title, filter="songs", limit=10)
+            for options in ({}, {"mode": "text"}):
+                literal = search(title, **options)
+                assert literal.status_code == 200, literal.text
+                assert [hit["id"] for hit in literal.json()["results"]] == ["otherResult"]
+                catalog.search.assert_called_with(title, filter="songs", limit=10)
         catalog.get_song.assert_not_called()
         catalog.search.reset_mock()
-        assert search(youtube_url + " bad").status_code == 422
-        assert search(youtube_url + "&t=1 bad").status_code == 422
+        assert search(youtube_url + " bad", mode="auto").status_code == 422
+        assert search(youtube_url + "&t=1 bad", mode="auto").status_code == 422
         catalog.get_song.assert_not_called()
         catalog.search.assert_not_called()
         assert search("example.com/track", mode="link").status_code == 422
         assert search(youtube_url, mode="invalid-mode").status_code == 422
         assert [hit["id"] for hit in search(youtube_url, mode="link").json()["results"]] == [video_id]
         for link in (youtube_url, f"https://music.youtube.com/watch?v={video_id}", f"youtu.be/{video_id}"):
-            response = search(link)
+            response = search(link, mode="auto")
             assert response.status_code == 200, response.text
             hit, = response.json()["results"]
             assert (hit["id"], hit["name"], hit["artist"], hit["duration_ms"]) == (
@@ -246,8 +247,8 @@ class TestImportsRouter:
         assert (track["decision"], track["resolved_target_id"]) == ("selected", video_id)
 
         catalog.get_song.return_value["playabilityStatus"]["status"] = "UNPLAYABLE"
-        assert search(youtube_url).json() == {"results": []}
-        assert search("https://www.youtube.com/playlist?list=PL123").status_code == 422
+        assert search(youtube_url, mode="link").json() == {"results": []}
+        assert search("https://www.youtube.com/playlist?list=PL123", mode="auto").status_code == 422
         catalog.search.assert_not_called()
 
         catalog.get_song.reset_mock()

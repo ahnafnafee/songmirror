@@ -50,9 +50,9 @@ async def search_track(
     account: str,
     query: str,
     limit: int = 10,
-    mode: ImportSearchMode = "auto",
+    mode: ImportSearchMode | None = None,
 ):
-    """Search for tracks or look up a destination track link for manual assignment."""
+    """Search a destination catalog. YouTube Music defaults to text; use link or auto for video URLs."""
     service = _imports(request)
     try:
         results = await service.search_track(account, query, limit=limit, mode=mode)

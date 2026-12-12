@@ -752,12 +752,12 @@ class ImportService:
         return await asyncio.to_thread(self._with_conn, write)
 
     async def search_track(
-        self, account: str, query: str, *, limit: int = 10, mode: ImportSearchMode = "auto"
+        self, account: str, query: str, *, limit: int = 10, mode: ImportSearchMode | None = None
     ) -> list[dict]:
         """Search a destination account's catalog for manual track assignment."""
         return await asyncio.to_thread(self._search_track, account, query, limit, mode)
 
-    def _search_track(self, account: str, query: str, limit: int, mode: ImportSearchMode) -> list[dict]:
+    def _search_track(self, account: str, query: str, limit: int, mode: ImportSearchMode | None) -> list[dict]:
         account_id = self._account(account)
         provider = self._provider_of(account_id)
         if not is_peer(provider) or not supports_playlist_writes(provider):
@@ -768,7 +768,9 @@ class ImportService:
         if not query:
             raise ImportServiceError("query is required")
         limit = max(1, min(int(limit or 10), 25))
-        if mode != "auto" and provider != "ytmusic":
+        if mode is None:
+            mode = "text" if provider == "ytmusic" else "auto"
+        elif mode != "auto" and provider != "ytmusic":
             raise ImportServiceError("explicit search modes are only supported for YouTube Music")
 
         if provider == "ytmusic" and self._profiles is not None:
