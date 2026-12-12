@@ -59,6 +59,9 @@ async function main() {
         if (state.youtube) {
           const mode = url.searchParams.get('mode')
           state.searches.push([url.searchParams.get('query'), mode])
+          if (url.searchParams.get('query') === state.invalidLink && mode === 'link') {
+            return send({ detail: 'Invalid video link' }, 422)
+          }
           return send({ results: [{ id: mode === 'text' ? 'catalog-hit' : 'HtmX1gFinUA',
             name: mode === 'text' ? 'Catalog title match' : 'Linked video', artist: 'Artist' }] })
         }
@@ -177,7 +180,7 @@ async function main() {
     await review.close()
 
     const watchUrl = 'https://www.youtube.com/watch?v=HtmX1gFinUA'
-    const youtube = { youtube: true, searches: [],
+    const youtube = { youtube: true, searches: [], invalidLink: watchUrl + ' bad',
       reviewJob: { ...shazam.reviewJob, destination_account: 'profile-yt' },
       track: { ...shazam.track, title: watchUrl, artist: '' } }
     const ytReview = await makePage(youtube)
@@ -188,6 +191,9 @@ async function main() {
     assert.equal(await input.inputValue(), watchUrl)
     await input.press('Enter')
     await picker.getByRole('button', { name: /Catalog title match/ }).waitFor()
+    await input.fill(youtube.invalidLink)
+    await input.press('Enter')
+    await picker.getByText('Invalid video link').waitFor()
     await input.fill('https://youtu.be/HtmX1gFinUA')
     await input.press('Enter')
     await picker.getByRole('button', { name: /Linked video/ }).waitFor()
@@ -198,7 +204,7 @@ async function main() {
     await picker.getByRole('radio', { name: 'Paste a link' }).click()
     await input.press('Enter')
     await picker.getByRole('button', { name: /Linked video/ }).click()
-    assert.deepEqual(youtube.searches, [[watchUrl, 'text'], ['https://youtu.be/HtmX1gFinUA', 'link'],
+    assert.deepEqual(youtube.searches, [[watchUrl, 'text'], [youtube.invalidLink, 'link'], ['https://youtu.be/HtmX1gFinUA', 'link'],
       ['https://youtu.be/HtmX1gFinUA', 'text'], [watchUrl, 'link']])
     await picker.waitFor({ state: 'hidden' })
     assert.deepEqual(youtube.decision, { decision: 'selected', resolved_target_id: 'HtmX1gFinUA' })

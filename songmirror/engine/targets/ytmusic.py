@@ -948,10 +948,13 @@ class YTMusicTarget(MirrorTarget):
         query = str(query or "").strip()
         if not query:
             return []
-        if mode == "link" or (
-            mode == "auto" and re.fullmatch(r"(?:https?://|(?:[\w-]+\.)+[\w-]+/)\S+", query, re.IGNORECASE)
-        ):
-            return cls._lookup_video_link(client, query)
+        if mode == "auto":
+            looks_like_link = query.lower().startswith(("http://", "https://")) or re.fullmatch(
+                r"(?:[\w-]+\.)+[\w-]+/\S+", query
+            )
+            mode = "link" if looks_like_link else "text"
+        if mode == "link":
+            return cls._lookup_video_link(client, query, retry=retry)
         out = []
         seen = set()
         for filt in ("songs", "videos"):
@@ -980,9 +983,15 @@ class YTMusicTarget(MirrorTarget):
         return out
 
     @classmethod
-    def _lookup_video_link(cls, client, link):
+    def _lookup_video_link(cls, client, link, *, retry):
         video_id = cls.normalize_manual_track_id(link)
-        song = client.get_song(video_id)
+        if any(char.isspace() for char in link):
+            raise ValueError("Paste a YouTube Music track link without spaces.")
+
+        def fetch():
+            return client.get_song(video_id)
+
+        song = _with_backoff(fetch, "get_song") if retry else fetch()
         details = song.get("videoDetails") or {}
         if (song.get("playabilityStatus") or {}).get("status") != "OK":
             return []

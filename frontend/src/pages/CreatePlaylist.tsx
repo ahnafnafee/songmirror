@@ -204,7 +204,8 @@ export default function CreatePlaylist() {
   const destinationAccountRecord = writableAccounts.find((a) => a.id === destinationAccount)
   const youtubeSearch = accounts?.find((account) => account.id === job?.destination_account)?.provider === 'ytmusic'
   const originalQuery = searchModalTrack ? trackSearchQuery(searchModalTrack) : ''
-  const enteredLink = searchQuery.trim() !== originalQuery && /^(?:https?:\/\/|(?:[\w-]+\.)+[\w-]+\/)\S+$/i.test(searchQuery.trim())
+  const enteredLink = searchQuery.trim() !== originalQuery
+    && /^(?:https?:\/\/|(?:[\w-]+\.)+[\w-]+\/\S+$)/i.test(searchQuery.trim())
   const searchMode = searchModeOverride ?? (enteredLink ? 'link' : 'text')
   const canPublish = Boolean(destinationAccountRecord?.public_playlists)
   const destinationAccountName = destinationAccountRecord?.name ?? t('This account')

@@ -180,6 +180,10 @@ class TestImportsRouter:
             catalog.search.assert_called_with(title, filter="songs", limit=10)
         catalog.get_song.assert_not_called()
         catalog.search.reset_mock()
+        assert search(youtube_url + " bad").status_code == 422
+        assert search(youtube_url + "&t=1 bad").status_code == 422
+        catalog.get_song.assert_not_called()
+        catalog.search.assert_not_called()
         assert search("example.com/track", mode="link").status_code == 422
         assert search(youtube_url, mode="invalid-mode").status_code == 422
         assert [hit["id"] for hit in search(youtube_url, mode="link").json()["results"]] == [video_id]
@@ -231,6 +235,31 @@ class TestImportsRouter:
         assert hit["id"] == "catalog-hit"
         catalog.search.assert_called_once_with(link, filter="songs", limit=10)
         catalog.get_song.assert_not_called()
+
+    def test_video_link_retries_only_on_target_backed_lookup(self, monkeypatch):
+        catalog = Mock()
+        sleep = Mock()
+        monkeypatch.setattr("ytmusicapi.YTMusic", Mock(return_value=catalog))
+        monkeypatch.setattr("songmirror.engine.targets.ytmusic.time.sleep", sleep)
+        video_id = "HtmX1gFinUA"
+        link = f"https://youtu.be/{video_id}"
+        song = {"playabilityStatus": {"status": "OK"}, "videoDetails": {"videoId": video_id, "title": "Who Are You"}}
+        catalog.get_song.side_effect = [RuntimeError("HTTP 429"), song]
+        target = object.__new__(YTMusicTarget)
+        target._ytm = catalog
+        hit, = target.search_import_catalog(link, limit=10)
+        assert hit["id"] == video_id
+        assert catalog.get_song.call_count == 2
+        sleep.assert_called_once()
+
+        sleep.reset_mock()
+        catalog.get_song.reset_mock()
+        catalog.get_song.side_effect = RuntimeError("HTTP 429")
+        with pytest.raises(RuntimeError, match="429"):
+            YTMusicTarget.search_public_catalog(link, limit=10)
+        catalog.get_song.assert_called_once_with(video_id)
+        sleep.assert_not_called()
+        catalog.search.assert_not_called()
 
     def test_bulk_decisions_empty(self, client):
         response = client.post(
