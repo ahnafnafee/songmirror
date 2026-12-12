@@ -9,6 +9,7 @@ from ...services.import_models import (
     CreateTextImportRequest,
     CreateUrlImportRequest,
     ImportListResponse,
+    ImportSearchMode,
     UpdateJobRequest,
     UpdateTrackDecisionRequest,
 )
@@ -49,11 +50,12 @@ async def search_track(
     account: str,
     query: str,
     limit: int = 10,
+    mode: ImportSearchMode = "auto",
 ):
-    """Search for tracks or look up a Spotify reference for manual assignment."""
+    """Search for tracks or look up a destination track link for manual assignment."""
     service = _imports(request)
     try:
-        results = await service.search_track(account, query, limit=limit)
+        results = await service.search_track(account, query, limit=limit, mode=mode)
     except ImportServiceError as exc:
         raise _http_error(exc) from exc
     return {"results": results}

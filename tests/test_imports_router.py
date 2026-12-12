@@ -9,6 +9,7 @@ from spotify_scraper.errors import NotFoundError
 
 from songmirror.engine import spotify_cookie
 from songmirror.engine.targets.spotify_target import SpotifyTarget
+from songmirror.engine.targets.ytmusic import YTMusicTarget
 from songmirror.services.settings import SettingsStore
 from songmirror.web import create_app
 
@@ -143,6 +144,122 @@ class TestImportsRouter:
             json={"decision": "skipped"},
         )
         assert response.status_code == 404
+
+    def test_select_youtube_link_persists_exact_video(self, client, monkeypatch, tmp_path):
+        profiles = client.app.state.account_profiles
+        account = profiles.default_id("ytmusic")
+        profiles.settings_for(account).save({"YTMUSIC_PREFER_BROWSER": "on"})
+        (tmp_path / "ytmusic_browser.json").write_text("{}", encoding="utf-8")
+        video_id = "HtmX1gFinUA"
+        catalog = Mock()
+        catalog.get_song.return_value = {
+            "playabilityStatus": {"status": "OK"},
+            "videoDetails": {
+                "videoId": video_id, "title": "Who Are You", "author": "Flavio Jerome - Topic",
+                "lengthSeconds": "196", "thumbnail": {"thumbnails": [{"url": "https://example.org/cover"}]},
+            },
+        }
+        catalog.search.return_value = [{"videoId": "otherResult", "title": "Unrelated"}]
+        monkeypatch.setattr("ytmusicapi.YTMusic", Mock(return_value=catalog))
+        monkeypatch.setattr("songmirror.engine.targets.ytmusic.rotate_browser_cookie", lambda path: False)
+
+        created = client.post("/api/imports/text", json={
+            "destination_account": account, "text": "Flavio Jerome - Who Are You",
+        })
+        assert created.status_code == 201, created.text
+        job_url = f"/api/imports/{created.json()['id']}"
+
+        def search(query, **options):
+            return client.get("/api/imports/search-track", params={"account": account, "query": query, **options})
+
+        youtube_url = f"https://www.youtube.com/watch?v={video_id}"
+        for title in (youtube_url, "example.com/track"):
+            literal = search(title, mode="text")
+            assert literal.status_code == 200, literal.text
+            assert [hit["id"] for hit in literal.json()["results"]] == ["otherResult"]
+            catalog.search.assert_called_with(title, filter="songs", limit=10)
+        catalog.get_song.assert_not_called()
+        catalog.search.reset_mock()
+        assert search(youtube_url + " bad").status_code == 422
+        assert search(youtube_url + "&t=1 bad").status_code == 422
+        catalog.get_song.assert_not_called()
+        catalog.search.assert_not_called()
+        assert search("example.com/track", mode="link").status_code == 422
+        assert search(youtube_url, mode="invalid-mode").status_code == 422
+        assert [hit["id"] for hit in search(youtube_url, mode="link").json()["results"]] == [video_id]
+        for link in (youtube_url, f"https://music.youtube.com/watch?v={video_id}", f"youtu.be/{video_id}"):
+            response = search(link)
+            assert response.status_code == 200, response.text
+            hit, = response.json()["results"]
+            assert (hit["id"], hit["name"], hit["artist"], hit["duration_ms"]) == (
+                video_id, "Who Are You", "Flavio Jerome", 196000,
+            )
+            assert hit["image"] == "https://example.org/cover"
+            assert hit["external_url"] == f"https://music.youtube.com/watch?v={video_id}"
+            catalog.get_song.assert_called_with(video_id)
+
+        saved = client.patch(f"{job_url}/tracks/0", json={"decision": "selected", "resolved_target_id": hit["id"]})
+        assert saved.status_code == 200, saved.text
+        track, = client.get(job_url).json()["tracks"]
+        assert (track["decision"], track["resolved_target_id"]) == ("selected", video_id)
+
+        catalog.get_song.return_value["playabilityStatus"]["status"] = "UNPLAYABLE"
+        assert search(youtube_url).json() == {"results": []}
+        assert search("https://www.youtube.com/playlist?list=PL123").status_code == 422
+        catalog.search.assert_not_called()
+
+        catalog.get_song.reset_mock()
+        for query in ("Radioactive", "Who Are You Flavio Jerome"):
+            assert search(query).json()["results"][0]["id"] == "otherResult"
+            catalog.search.assert_called_with(query, filter="songs", limit=10)
+        catalog.get_song.assert_not_called()
+
+    def test_public_youtube_catalog_checks_the_returned_video_id(self, monkeypatch):
+        catalog = Mock()
+        video_id = "HtmX1gFinUA"
+        response = {
+            "playabilityStatus": {"status": "OK"},
+            "videoDetails": {"videoId": video_id, "title": "Who Are You"},
+        }
+        catalog.get_song.return_value = response
+        monkeypatch.setattr("ytmusicapi.YTMusic", Mock(return_value=catalog))
+        link = f"https://www.youtube.com/watch?v={video_id}"
+        hit, = YTMusicTarget.search_public_catalog(link, limit=10)
+        assert hit["id"] == video_id
+        response["videoDetails"]["videoId"] = "otherResult"
+        assert YTMusicTarget.search_public_catalog(link, limit=10) == []
+        catalog.search.assert_not_called()
+        catalog.get_song.reset_mock()
+        catalog.search.return_value = [{"videoId": "catalog-hit", "title": link}]
+        hit, = YTMusicTarget.search_public_catalog(link, limit=10, mode="text")
+        assert hit["id"] == "catalog-hit"
+        catalog.search.assert_called_once_with(link, filter="songs", limit=10)
+        catalog.get_song.assert_not_called()
+
+    def test_video_link_retries_only_on_target_backed_lookup(self, monkeypatch):
+        catalog = Mock()
+        sleep = Mock()
+        monkeypatch.setattr("ytmusicapi.YTMusic", Mock(return_value=catalog))
+        monkeypatch.setattr("songmirror.engine.targets.ytmusic.time.sleep", sleep)
+        video_id = "HtmX1gFinUA"
+        link = f"https://youtu.be/{video_id}"
+        song = {"playabilityStatus": {"status": "OK"}, "videoDetails": {"videoId": video_id, "title": "Who Are You"}}
+        catalog.get_song.side_effect = [RuntimeError("HTTP 429"), song]
+        target = object.__new__(YTMusicTarget)
+        target._ytm = catalog
+        hit, = target.search_import_catalog(link, limit=10)
+        assert hit["id"] == video_id
+        assert catalog.get_song.call_count == 2
+        sleep.assert_called_once()
+
+        sleep.reset_mock()
+        catalog.get_song.reset_mock()
+        catalog.get_song.side_effect = RuntimeError("HTTP 429")
+        with pytest.raises(RuntimeError, match="429"):
+            YTMusicTarget.search_public_catalog(link, limit=10)
+        catalog.get_song.assert_called_once_with(video_id)
+        sleep.assert_not_called()
+        catalog.search.assert_not_called()
 
     def test_bulk_decisions_empty(self, client):
         response = client.post(

@@ -31,15 +31,19 @@ async function main() {
     parse_status: 'parsed', decision: 'auto', resolved_target_id: 'track-1', score: 0.99, write_status: 'pending' }
 
   async function makePage(state = {}) {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+    const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1440, height: 1000 } })
     page.on('pageerror', error => errors.push(error.message))
     await page.route('**/api/**', async route => {
       const req = route.request()
       const url = new URL(req.url())
       const send = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-      if (url.pathname === '/api/accounts') return send([{ id: 'spotify', provider: 'spotify', provider_name: 'Spotify',
-        label: 'Spotify', name: 'Spotify', state: 'connected', fields: [], transferable: true,
-        capabilities: { library_read: true, library_write: true, public_playlist_read: true } }])
+      if (url.pathname === '/api/accounts') {
+        const account = { id: 'spotify', provider: 'spotify', provider_name: 'Spotify',
+          label: 'Spotify', name: 'Spotify', state: 'connected', fields: [], transferable: true,
+          capabilities: { library_read: true, library_write: true, public_playlist_read: true } }
+        return send(state.youtube ? [account, { ...account, id: 'profile-yt', provider: 'ytmusic',
+          provider_name: 'YouTube Music', name: 'My YouTube account' }] : [account])
+      }
       if (url.pathname === '/api/settings') return send({ create_playlist_default_source: 'text' })
       if (url.pathname === '/api/playlists' || url.pathname === '/api/links') return send([])
       if (url.pathname === '/api/imports') {
@@ -51,7 +55,16 @@ async function main() {
       if (url.pathname === '/api/imports/text') return send(job, 201)
       if (url.pathname === '/api/imports/review/match') return send({ ...job, status: 'matching', matched_tracks: 0 }, 202)
       if (url.pathname === '/api/imports/search-track') {
-        assert.equal(url.searchParams.get('account'), job.destination_account)
+        assert.equal(url.searchParams.get('account'), (state.reviewJob || job).destination_account)
+        if (state.youtube) {
+          const mode = url.searchParams.get('mode')
+          state.searches.push([url.searchParams.get('query'), mode])
+          if (url.searchParams.get('query') === state.invalidLink && mode === 'link') {
+            return send({ detail: 'Invalid video link' }, 422)
+          }
+          return send({ results: [{ id: mode === 'text' ? 'catalog-hit' : 'HtmX1gFinUA',
+            name: mode === 'text' ? 'Catalog title match' : 'Linked video', artist: 'Artist' }] })
+        }
         if (url.searchParams.get('query') !== state.spotifyLink) return send({ results: [] })
         return send({ results: [{ id: '5gYvPf8SQBXm6ogGsyWhaG', name: 'Love of My Life - Live',
           artist: 'Scorpions', album: 'CAPITAL ROCK 100 X 100' }] })
@@ -165,6 +178,38 @@ async function main() {
     assert.deepEqual(shazam.decision, { decision: 'selected', resolved_target_id: '5gYvPf8SQBXm6ogGsyWhaG' })
     console.log('PASS: unmatched Shazam row can be assigned by a Spotify track link')
     await review.close()
+
+    const watchUrl = 'https://www.youtube.com/watch?v=HtmX1gFinUA'
+    const youtube = { youtube: true, searches: [], invalidLink: watchUrl + ' bad',
+      reviewJob: { ...shazam.reviewJob, destination_account: 'profile-yt' },
+      track: { ...shazam.track, title: watchUrl, artist: '' } }
+    const ytReview = await makePage(youtube)
+    await ytReview.goto(base + '/create-playlist?resume=review')
+    await ytReview.getByRole('button', { name: 'Search & Assign', exact: true }).click()
+    const picker = ytReview.getByRole('dialog', { name: 'Search for Track' })
+    const input = picker.getByRole('textbox', { name: 'Search' })
+    assert.equal(await input.inputValue(), watchUrl)
+    await input.press('Enter')
+    await picker.getByRole('button', { name: /Catalog title match/ }).waitFor()
+    await input.fill(youtube.invalidLink)
+    await input.press('Enter')
+    await picker.getByText('Invalid video link').waitFor()
+    await input.fill('https://youtu.be/HtmX1gFinUA')
+    await input.press('Enter')
+    await picker.getByRole('button', { name: /Linked video/ }).waitFor()
+    await picker.getByRole('radio', { name: 'Text', exact: true }).click()
+    await picker.getByRole('button', { name: 'Search', exact: true }).click()
+    await picker.getByRole('button', { name: /Catalog title match/ }).waitFor()
+    await input.fill(watchUrl)
+    await picker.getByRole('radio', { name: 'Paste a link' }).click()
+    await input.press('Enter')
+    await picker.getByRole('button', { name: /Linked video/ }).click()
+    assert.deepEqual(youtube.searches, [[watchUrl, 'text'], [youtube.invalidLink, 'link'], ['https://youtu.be/HtmX1gFinUA', 'link'],
+      ['https://youtu.be/HtmX1gFinUA', 'text'], [watchUrl, 'link']])
+    await picker.waitFor({ state: 'hidden' })
+    assert.deepEqual(youtube.decision, { decision: 'selected', resolved_target_id: 'HtmX1gFinUA' })
+    await ytReview.close()
+    console.log('PASS: URL-shaped titles and pasted YouTube links support both explicit search modes')
 
     const tied = {
       reviewJob: { ...job, matched_tracks: 0, needs_review: 1 },

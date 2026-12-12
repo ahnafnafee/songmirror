@@ -870,7 +870,8 @@ class YTMusicTarget(MirrorTarget):
         polite_sleep(0.4)
         return best_id, method
 
-    def _normalize_search_result(self, cand):
+    @staticmethod
+    def _normalize_search_result(cand):
         vid = cand.get("videoId")
         if not vid:
             return None
@@ -898,7 +899,8 @@ class YTMusicTarget(MirrorTarget):
             "external_url": f"https://music.youtube.com/watch?v={vid}",
         }
 
-    def _promote_transport_error(self, exc, filt):
+    @staticmethod
+    def _promote_transport_error(exc, filt):
         """Promote ytmusicapi-wrapped transport failures so callers do not cache empty misses.
 
         ytmusicapi often surfaces bot-detection/throttle and connection failures as
@@ -929,26 +931,47 @@ class YTMusicTarget(MirrorTarget):
             ) from exc
 
     def search_candidates(self, query, *, limit=5):
+        return self._catalog_candidates(self._ytm, query, limit, retry=True)
+
+    def search_import_catalog(self, query, *, limit, mode="auto"):
+        return self._catalog_candidates(self._ytm, query, limit, retry=True, mode=mode)
+
+    @classmethod
+    def search_public_catalog(cls, query, *, limit, mode="auto"):
+        """Interactive lookup uses a separate anonymous client and surfaces throttling immediately."""
+        from ytmusicapi import YTMusic
+
+        return cls._catalog_candidates(YTMusic(), query, limit, retry=False, mode=mode)
+
+    @classmethod
+    def _catalog_candidates(cls, client, query, limit, *, retry, mode="text"):
         query = str(query or "").strip()
         if not query:
             return []
+        if mode == "auto":
+            looks_like_link = query.lower().startswith(("http://", "https://")) or re.fullmatch(
+                r"(?:[\w-]+\.)+[\w-]+/\S+", query
+            )
+            mode = "link" if looks_like_link else "text"
+        if mode == "link":
+            return cls._lookup_video_link(client, query, retry=retry)
         out = []
         seen = set()
         for filt in ("songs", "videos"):
             try:
-                results = _with_backoff(
-                    lambda q=query, f=filt: self._ytm.search(q, filter=f, limit=max(limit, 1)),
-                    f"{filt}",
-                )
+                def fetch():
+                    return client.search(query, filter=filt, limit=max(limit, 1))
+
+                results = _with_backoff(fetch, filt) if retry else fetch()
             except TargetAuthError:
                 raise
             except TargetTransientError:
                 raise
             except Exception as exc:
-                self._promote_transport_error(exc, filt)
+                cls._promote_transport_error(exc, filt)
                 results = []
             for cand in results or []:
-                normalized = self._normalize_search_result(cand)
+                normalized = cls._normalize_search_result(cand)
                 if not normalized or normalized["id"] in seen:
                     continue
                 seen.add(normalized["id"])
@@ -958,6 +981,29 @@ class YTMusicTarget(MirrorTarget):
             if out:
                 return out
         return out
+
+    @classmethod
+    def _lookup_video_link(cls, client, link, *, retry):
+        video_id = cls.normalize_manual_track_id(link)
+        if any(char.isspace() for char in link):
+            raise ValueError("Paste a YouTube Music track link without spaces.")
+
+        def fetch():
+            return client.get_song(video_id)
+
+        song = _with_backoff(fetch, "get_song") if retry else fetch()
+        details = song.get("videoDetails") or {}
+        if (song.get("playabilityStatus") or {}).get("status") != "OK":
+            return []
+        if details.get("videoId") != video_id or not details.get("title"):
+            return []
+        return [cls._normalize_search_result({
+            "videoId": video_id,
+            "title": details["title"],
+            "author": _artist_from_channel(details.get("author")),
+            "duration_seconds": _parse_count(details.get("lengthSeconds")),
+            "thumbnails": (details.get("thumbnail") or {}).get("thumbnails"),
+        })]
 
     def _search(self, track, primary):
         """Resolve via ytmusicapi's public search (no Data API quota). Prefer a

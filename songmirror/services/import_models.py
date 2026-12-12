@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field
 # Frontend mirrors this as AUTO_MATCH_THRESHOLD — keep in sync.
 REVIEW_THRESHOLD = 0.85
 from .import_limits import MAX_TRACKS_PER_IMPORT, MAX_UPLOAD_SIZE
+
+ImportSearchMode = Literal["auto", "text", "link"]
 
 
 class ImportSourceKind(str, Enum):
