@@ -12,6 +12,7 @@ from songmirror.engine import archive
 from songmirror.engine.targets.base import MirrorTarget
 from datetime import datetime, timedelta, timezone
 
+from songmirror.services.import_matching import MatchCandidate, MatchResult
 from songmirror.services.import_models import (
     BulkDecisionRequest,
     CreateTextImportRequest,
@@ -668,6 +669,109 @@ def test_slow_review_save_rejects_an_intervening_creation_run(tmp_path, monkeypa
         await _run_and_wait(service, service.resume(job.id))
         expected_ids = ["456", "22"] if position == 0 else ["456"]
         assert dest.added == [(playlist["id"], target_id) for target_id in expected_ids]
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("resume_early", [False, True], ids=["after-add", "during-add"])
+def test_pause_during_final_add_keeps_new_selection_resumable(tmp_path, monkeypatch, resume_early):
+    dest = FakeDest()
+    service = _service(tmp_path, targets={"spotify": dest})
+    job = _seed_ready_job(service, tracks=[
+        {"decision": "unmatched"}, {"decision": "auto", "resolved_target_id": "t1"},
+    ])
+    adding, release = Event(), Event()
+    add = dest.add
+
+    def slow_add(playlist, ids):
+        adding.set()
+        assert release.wait(10)
+        return add(playlist, ids)
+
+    monkeypatch.setattr(dest, "add", slow_add)
+    selected = "B" * 22
+
+    async def run():
+        await service.create_playlist(job.id)
+        worker = service._tasks[job.id]
+        try:
+            assert await asyncio.to_thread(adding.wait, 5)
+            await service.pause(job.id)
+            saved = await service.update_track_decision(job.id, 0, UpdateTrackDecisionRequest(
+                decision=TrackDecision.selected, resolved_target_id=selected))
+            assert saved.write_status == "pending"
+            if resume_early:
+                resume = asyncio.create_task(_run_and_wait(service, service.resume(job.id)))
+                await asyncio.sleep(0)  # Let resume reach the still-running worker.
+                assert not resume.done()
+                assert job.id not in service._creation_starts
+        finally:
+            release.set()
+            await worker
+
+        if resume_early:
+            await resume
+        else:
+            paused = await service.get_job(job.id)
+            assert paused.job.status == ImportStatus.paused
+            assert [track.write_status for track in paused.tracks] == ["pending", "added"]
+            await _run_and_wait(service, service.resume(job.id))
+        assert (await service.get_job(job.id)).job.status == ImportStatus.done
+        assert dest.added == [("pl-1", "t1"), ("pl-1", selected)]
+
+    asyncio.run(run())
+
+
+def test_paused_match_rejects_stale_save_and_keeps_fresh_selection(tmp_path, monkeypatch):
+    service = _service(tmp_path, profiles=FakeProfiles({"deezer": "deezer"}), targets={"deezer": FakeDest()})
+    job = asyncio.run(service.create_text_import(CreateTextImportRequest(
+        text="Artist - Title", destination_account="deezer")))
+    service._with_conn(lambda conn: archive.update_import_job(conn, job.id, {
+        "status": "paused", "options_json": '{"resume_phase":"match"}',
+    }))
+    resolving, release_link = Event(), Event()
+    matching, release_match = Event(), Event()
+
+    def slow_redirect(url, *, timeout):
+        resolving.set()
+        assert release_link.wait(10)
+        return "https://www.deezer.com/track/222"
+
+    def slow_match(self, track):
+        matching.set()
+        assert release_match.wait(10)
+        candidate = MatchCandidate("111", "Title", "Artist", score=1.0)
+        return MatchResult("exact", best=candidate, candidates=[candidate], confidence=1.0)
+
+    monkeypatch.setattr("songmirror.engine.targets.deezer.share_location", slow_redirect)
+    monkeypatch.setattr("songmirror.services.imports.ImportMatcher.match_track", slow_match)
+    monkeypatch.setattr("songmirror.services.imports.load_target_cache", lambda dest: {})
+
+    async def select(value):
+        return await service.update_track_decision(job.id, 0, UpdateTrackDecisionRequest(
+            decision=TrackDecision.selected, resolved_target_id=value))
+
+    async def run():
+        stale = asyncio.create_task(select("https://link.deezer.com/s/slow"))
+        try:
+            assert await asyncio.to_thread(resolving.wait, 5)
+            await service.resume(job.id)
+            worker = service._tasks[job.id]
+            assert await asyncio.to_thread(matching.wait, 5)
+            await service.pause(job.id)
+            release_link.set()
+            with pytest.raises(ImportServiceError, match="reload"):
+                await stale
+            assert (await select("333")).resolved_target_id == "333"
+        finally:
+            release_link.set()
+            release_match.set()
+        await worker
+        paused = await service.get_job(job.id)
+        assert paused.job.status == ImportStatus.paused
+        assert paused.tracks[0].decision == TrackDecision.selected
+        assert paused.tracks[0].resolved_target_id == "333"
+        assert not paused.candidates.get("0")
 
     asyncio.run(run())
 

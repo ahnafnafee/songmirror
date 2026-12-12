@@ -715,8 +715,9 @@ class ImportService:
             if any(current[key] != original[key] for key in
                    ("status", "destination_account", "destination_mode", "destination_playlist_id")):
                 raise ImportServiceError("import status or destination changed; reload before saving decisions")
-            if self._options_dict(current).get("creation_run_id") != self._options_dict(original).get("creation_run_id"):
-                raise ImportServiceError("playlist creation restarted; reload before saving decisions")
+            before, after = self._options_dict(original), self._options_dict(current)
+            if any(before.get(key) != after.get(key) for key in ("creation_run_id", "matching_run_id")):
+                raise ImportServiceError("import restarted; reload before saving decisions")
             if self.archive.get_import_track_review_states(conn, job_id, positions) != review_states:
                 raise ImportServiceError("track decision or write status changed; reload before saving decisions")
 
@@ -833,10 +834,21 @@ class ImportService:
 
     # ------------------------------------------------------------------ control
 
-    def _set_status(self, job_id: str, status: ImportStatus, **extra):
+    @staticmethod
+    def _begin_if_active(conn, job_id, phase):
+        # Serialize the phase check and its writes with pause and review saves.
+        # _with_conn closes the connection on an early return.
+        conn.execute("BEGIN IMMEDIATE")
+        return conn.execute(
+            "SELECT 1 FROM playlist_import WHERE id = ? AND status = ?", (job_id, phase.value)
+        ).fetchone() is not None
+
+    def _set_status(self, job_id: str, status: ImportStatus, *, expected=None, **extra):
         updates = {"status": status.value, **extra}
 
         def write(conn):
+            if expected is not None and not self._begin_if_active(conn, job_id, expected):
+                return None
             return self.archive.update_import_job(conn, job_id, updates)
 
         return self._with_conn(write)
@@ -848,7 +860,15 @@ class ImportService:
             options = {}
         return options if isinstance(options, dict) else {}
 
+    async def _wait_for_paused_worker(self, job_id):
+        # Pause returns immediately. A new run must not reuse the control flag
+        # or replace the task until the previous provider call has settled.
+        worker = self._tasks.get(job_id)
+        if worker is not None and self._control(job_id) == "pause":
+            await asyncio.wait([worker])
+
     async def start_matching(self, job_id: str) -> ImportJob:
+        await self._wait_for_paused_worker(job_id)
         await self._wait_for_creation_start(job_id)
         row = self._with_conn(lambda conn: self.archive.get_import_job(conn, job_id))
         if row is None:
@@ -860,6 +880,7 @@ class ImportService:
             raise ImportServiceError(f"cannot match a {status.value} import")
         options = self._options_dict(row)
         options["resume_phase"] = "match"
+        options["matching_run_id"] = uuid.uuid4().hex
         self._controls[job_id] = "run"
         self._set_status(
             job_id,
@@ -959,6 +980,7 @@ class ImportService:
 
     async def create_playlist(self, job_id: str) -> ImportJob:
         """Claim the import and schedule its worker even if the requester disconnects."""
+        await self._wait_for_paused_worker(job_id)
         if job_id in self._creation_starts:
             raise ImportServiceError("import job is already creating")
 
@@ -995,8 +1017,11 @@ class ImportService:
         updated = self._set_status(
             job_id,
             ImportStatus.paused,
+            expected=ImportStatus(row["status"]),
             options_json=json.dumps(options, ensure_ascii=False),
         )
+        if updated is None:
+            raise ImportServiceError("import finished before it could be paused")
         return self._job_from_row(updated)
 
     async def resume(self, job_id: str) -> ImportJob:
@@ -1103,6 +1128,7 @@ class ImportService:
             self._set_status(
                 job_id,
                 ImportStatus.failed,
+                expected=ImportStatus.matching,
                 error=redact_text(exc),
                 finished_at=_utc_now_iso(),
             )
@@ -1126,7 +1152,15 @@ class ImportService:
         tracks = self._with_conn(
             lambda conn: self.archive.get_import_tracks(conn, job_id, offset=0, limit=1_000_000)
         )
-        self._with_conn(lambda conn: self.archive.clear_import_candidates(conn, job_id))
+
+        def clear_candidates(conn):
+            if not self._begin_if_active(conn, job_id, ImportStatus.matching):
+                return False
+            self.archive.clear_import_candidates(conn, job_id)
+            return True
+
+        if not self._with_conn(clear_candidates):
+            return
         recording_lookup = None
         if target_provider(dest) == "spotify" and os.getenv("SONGMIRROR_IMPORT_MUSICBRAINZ") == "1":
             recording_lookup = MusicBrainzImportLookup()
@@ -1163,6 +1197,18 @@ class ImportService:
                 except Exception as exc:
                     log_note(f"import prefetch skipped: {exc!r}", tag="import")
 
+        def persist(conn, position, updates, candidates):
+            # A provider call can finish after the user paused and edited this
+            # row. Publish the match and its candidates together, or neither.
+            if not self._begin_if_active(conn, job_id, ImportStatus.matching):
+                return False
+            self.archive.update_import_track(conn, job_id, position, updates, commit=False)
+            if candidates:
+                self.archive.add_import_candidates(conn, candidates)
+            else:
+                conn.commit()
+            return True
+
         for index, track in enumerate(tracks):
             if self._control(job_id) == "cancel":
                 self._set_status(
@@ -1172,7 +1218,6 @@ class ImportService:
                 )
                 return
             if self._control(job_id) == "pause":
-                self._set_status(job_id, ImportStatus.paused)
                 return
             if track.get("decision") in {
                 TrackDecision.skipped.value,
@@ -1181,19 +1226,13 @@ class ImportService:
             }:
                 continue
             if track.get("parse_status") == ParseStatus.invalid.value:
-                self._with_conn(
-                    lambda conn, position=track["position"]: self.archive.update_import_track(
-                        conn,
-                        job_id,
-                        position,
-                        {
-                            "decision": TrackDecision.unmatched.value,
-                            "resolved_target_id": None,
-                            "resolved_method": None,
-                            "score": None,
-                        },
-                    )
-                )
+                if not self._with_conn(persist, track["position"], {
+                    "decision": TrackDecision.unmatched.value,
+                    "resolved_target_id": None,
+                    "resolved_method": None,
+                    "score": None,
+                }, []):
+                    return
                 continue
 
             try:
@@ -1264,14 +1303,8 @@ class ImportService:
                         "selected": selected,
                     })
 
-            def persist(conn, position=track["position"], track_updates=updates, cand=candidates):
-                self.archive.update_import_track(conn, job_id, position, track_updates)
-                if cand:
-                    usable = [item for item in cand if item.get("target_id")]
-                    if usable:
-                        self.archive.add_import_candidates(conn, usable)
-
-            self._with_conn(persist)
+            if not self._with_conn(persist, track["position"], updates, candidates):
+                return
             self._emit(
                 "note",
                 f"import matching {index + 1}/{total}",
@@ -1293,11 +1326,11 @@ class ImportService:
             )
             return
         if control == "pause":
-            self._set_status(job_id, ImportStatus.paused)
             return
 
         save_cache(dest.cache_file, cache)
-        self._set_status(job_id, ImportStatus.ready)
+        if not self._set_status(job_id, ImportStatus.ready, expected=ImportStatus.matching):
+            return
         self._emit("note", f"import matching ready: {job_id}", data={"job_id": job_id})
 
     async def _create_job(self, job_id: str):
@@ -1318,6 +1351,7 @@ class ImportService:
             self._set_status(
                 job_id,
                 ImportStatus.failed,
+                expected=ImportStatus.creating,
                 error=redact_text(exc),
                 finished_at=_utc_now_iso(),
             )
@@ -1438,7 +1472,6 @@ class ImportService:
                     failed += flushed["failed"]
                     already_present += flushed["already_present"]
                     pending_id_to_positions = {}
-                self._set_status(job_id, ImportStatus.paused)
                 return
 
             processed += 1
@@ -1532,16 +1565,19 @@ class ImportService:
         if failed and added == 0 and already_present == 0:
             raise RuntimeError("failed to add any tracks to the destination playlist")
 
-        # Cancel can land after the last flush; don't overwrite cancelled status.
         if self._control(job_id) == "cancel":
             return
 
-        self._set_status(
+        # A pause during the final add may already have made new tracks
+        # eligible for resume. Keep the completed writes and respect the pause.
+        if not self._set_status(
             job_id,
             ImportStatus.done,
+            expected=ImportStatus.creating,
             finished_at=_utc_now_iso(),
             error=None,
-        )
+        ):
+            return
         self._emit(
             "summary",
             f"import created playlist: {job['destination_name']}",
