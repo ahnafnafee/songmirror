@@ -1191,7 +1191,9 @@ def test_round2_zero_exit_write_error_retries_and_preserves_existing_audio(monke
         calls.append(cmd[2:cmd.index("--output")])
         if len(calls) == 2:
             _synthetic_mp3(Path(kwargs["cwd"]) / "Artist - B.mp3", "B", "Artist")
-        lines = ['DownloadError: could not write output file\n'] if len(calls) == 1 else ['Downloaded "B"\n']
+        lines = ['SONGMIRROR_SPOTDL ERROR could not write output file\n'] if len(calls) == 1 else [
+            'SONGMIRROR_SPOTDL INFO Downloaded "B"\n',
+        ]
         return types.SimpleNamespace(stdout=iter(lines), returncode=0, wait=lambda: None, poll=lambda: 0)
 
     set_tracks("A", "B")
@@ -1333,7 +1335,10 @@ def test_round2_spotdl_exhausted_search_stays_unavailable(monkeypatch, tmp_path)
 
     def popen(*args, **kwargs):
         calls.append(1)
-        return types.SimpleNamespace(stdout=iter(["No results found for fixture\n"]), returncode=0,
+        return types.SimpleNamespace(stdout=iter([
+            "SONGMIRROR_SPOTDL INFO Artist - A: Error\n",
+            "SONGMIRROR_SPOTDL ERROR LookupError: No results found for fixture\n",
+        ]), returncode=0,
                                      wait=lambda: None, poll=lambda: 0)
 
     monkeypatch.setattr(lm.subprocess, "Popen", popen)
@@ -1437,3 +1442,24 @@ def test_round2_stop_interrupts_playlist_lock_without_reading_source(monkeypatch
     assert not provider_reads
     with writer_lock(lock_path, lock_threads=False):
         assert lm._load_json(tmp_path / "state.json")["p"]["snapshot"] == "one"
+
+
+def test_round2_spotdl_progress_is_not_mistaken_for_a_failure(monkeypatch, tmp_path):
+    monkeypatch.setattr(lm.subprocess, "Popen", lambda *a, **kw: types.SimpleNamespace(
+        stdout=iter([
+            "Processing query: Michael Jackson - Man in the Mirror\n",
+            "SONGMIRROR_SPOTDL INFO Processing query: Error: Example\n",
+            'SONGMIRROR_SPOTDL INFO Downloaded "Man in the Mirror"\n',
+        ]),
+        returncode=0, wait=lambda: None, poll=lambda: 0,
+    ))
+    assert lm._stream_spotdl(["mock-spotdl"], tmp_path, 5) == (1, 0, 0)
+
+
+def test_round2_spotdl_initialization_and_missing_fields_are_retryable(monkeypatch, tmp_path):
+    for failure in ("Error occurred while reinitializing song: fixture",
+                    "Song is missing required fields: fixture", "DownloadError: fixture"):
+        monkeypatch.setattr(lm.subprocess, "Popen", lambda *a, **kw: types.SimpleNamespace(
+            stdout=iter([failure + "\n"]), returncode=0, wait=lambda: None, poll=lambda: 0,
+        ))
+        assert lm._stream_spotdl(["mock-spotdl"], tmp_path, 5) == (0, 0, 1)

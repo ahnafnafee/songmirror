@@ -38,6 +38,7 @@ from .targets.base import _normalize
 
 AUDIO_EXTS = {".mp3", ".flac", ".ogg", ".opus", ".m4a", ".wav"}
 DEFAULT_TIMEOUT_S = 3600  # ponytail: blunt per-playlist cap; a killed run resumes next pass
+_SPOTDL_LOG_PREFIX = "SONGMIRROR_SPOTDL "
 
 
 def _load_json(path):
@@ -497,6 +498,7 @@ def build_download_cmd(queries):
         "--output", "{album-artist}/{album}/{artists} - {title}.{output-ext}",
         "--overwrite", "skip",  # never re-download a file that already exists (resume-friendly)
         "--simple-tui",
+        "--log-format", _SPOTDL_LOG_PREFIX + "%(levelname)s %(message)s",
     ]
     # Fall back from YouTube Music to plain YouTube: OSTs / instrumentals /
     # indie tracks that aren't catalog "songs" exist there as videos.
@@ -581,6 +583,9 @@ def _stream_spotdl(cmd, folder, timeout_s):
             if raw is None:
                 break
             line = raw.strip()
+            level = None
+            if line.startswith(_SPOTDL_LOG_PREFIX):
+                level, _, line = line[len(_SPOTDL_LOG_PREFIX):].partition(" ")
             if not line:
                 continue
             if line.startswith("Downloaded"):
@@ -588,16 +593,17 @@ def _stream_spotdl(cmd, folder, timeout_s):
                 log_download(f"track {counts['downloaded']} downloaded", tag="local")
             elif line.startswith("Skipping"):
                 counts["skipped"] += 1
-            elif "No results found" in line:
+            elif re.match(r"(?:LookupError: )?No results found\b", line):
                 log_miss("spotDL found no audio source for a track", tag="local")
             elif line.startswith("--- Logging error") or "charmap_encode" in line or line.startswith("self.handleError"):
                 continue  # spotDL child logging noise (defused by the UTF-8 env above)
-            elif "reinitializing song" in line or "Could not get artist by ID" in line:
-                continue  # spotDL's transient metadata re-fetch (Spotify API blips); it retries, so not a real failure
-            elif "PermissionError" in line or "[Errno 13] Permission denied" in line:
+            elif line.startswith(("PermissionError:", "[Errno 13] Permission denied")):
                 retryable_error = True
                 log_warn("Permission denied writing to the download folder. Check its write permissions.", tag="local")
-            elif "rror" in line or "Exception" in line:  # Error / *Error
+            elif (level in ("ERROR", "CRITICAL") or (level is None and (
+                    re.match(r"(?:[\w.]*(?:Error|Exception)|ERROR):", line)
+                    or line.startswith(("Error occurred while reinitializing song:",
+                                        "Song is missing required fields:"))))):
                 retryable_error = True
                 log_warn("spotDL reported a retryable error", tag="local")
         proc.wait()
