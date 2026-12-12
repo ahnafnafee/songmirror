@@ -699,11 +699,15 @@ class ImportService:
             return job
 
         def write(conn):
+            # Read the job and the affected tracks from a single snapshot, then
+            # release it before resolving a share link on the network.
+            conn.execute("BEGIN")
             original = editable_job(conn)
             if not decisions:
                 return None
-            # A share link can need a network request. Resolve it before reserving
-            # the SQLite writer, then verify that the edit still applies.
+            positions = [item.position for item in decisions]
+            write_states = self.archive.get_import_track_write_states(conn, job_id, positions)
+            conn.commit()
             target_ids = [self._decision_track_id(original, item.decision, item.resolved_target_id)
                           for item in decisions]
             conn.execute("BEGIN IMMEDIATE")
@@ -711,6 +715,10 @@ class ImportService:
             if any(current[key] != original[key] for key in
                    ("status", "destination_account", "destination_mode", "destination_playlist_id")):
                 raise ImportServiceError("import status or destination changed; reload before saving decisions")
+            if self._options_dict(current).get("creation_run_id") != self._options_dict(original).get("creation_run_id"):
+                raise ImportServiceError("playlist creation restarted; reload before saving decisions")
+            if self.archive.get_import_track_write_states(conn, job_id, positions) != write_states:
+                raise ImportServiceError("track write status changed; reload before saving decisions")
 
             track = None
             for item, target_id in zip(decisions, target_ids, strict=True):
@@ -723,6 +731,12 @@ class ImportService:
                 elif decision in {TrackDecision.skipped, TrackDecision.unmatched}:
                     updates.update(resolved_method=None, score=None)
 
+                # A reviewed skip never wrote to the provider. A fresh match
+                # for that row must be eligible when creation resumes.
+                if (write_states.get(item.position) == "skipped"
+                        and decision in {TrackDecision.selected, TrackDecision.approved}
+                        and current["status"] in {"paused", "failed", "ready"}):
+                    updates.update(write_status="pending", write_error=None)
                 track = self.archive.update_import_track(conn, job_id, item.position, updates, commit=False)
                 if track is None:
                     raise ImportServiceError("import track not found")
@@ -921,6 +935,7 @@ class ImportService:
         if any(self._track_is_writable(track) for track in tracks):
             options = self._options_dict(row)
             options["resume_phase"] = "create"
+            options["creation_run_id"] = uuid.uuid4().hex
             updates = {
                 "status": ImportStatus.creating.value,
                 "started_at": row.get("started_at") or _utc_now_iso(),
@@ -1155,22 +1170,7 @@ class ImportService:
                 )
                 return
             if self._control(job_id) == "pause":
-                self._with_conn(
-                    lambda conn: self.archive.update_import_job(
-                        conn,
-                        job_id,
-                        {
-                            "status": ImportStatus.paused.value,
-                            "options_json": json.dumps(
-                                {
-                                    **json.loads(job.get("options_json") or "{}"),
-                                    "resume_phase": "match",
-                                },
-                                ensure_ascii=False,
-                            ),
-                        },
-                    )
-                )
+                self._set_status(job_id, ImportStatus.paused)
                 return
             if track.get("decision") in {
                 TrackDecision.skipped.value,
@@ -1291,18 +1291,7 @@ class ImportService:
             )
             return
         if control == "pause":
-            options = self._options_dict(job)
-            options["resume_phase"] = "match"
-            self._with_conn(
-                lambda conn: self.archive.update_import_job(
-                    conn,
-                    job_id,
-                    {
-                        "status": ImportStatus.paused.value,
-                        "options_json": json.dumps(options, ensure_ascii=False),
-                    },
-                )
-            )
+            self._set_status(job_id, ImportStatus.paused)
             return
 
         save_cache(dest.cache_file, cache)
@@ -1447,22 +1436,7 @@ class ImportService:
                     failed += flushed["failed"]
                     already_present += flushed["already_present"]
                     pending_id_to_positions = {}
-                self._with_conn(
-                    lambda conn: self.archive.update_import_job(
-                        conn,
-                        job_id,
-                        {
-                            "status": ImportStatus.paused.value,
-                            "options_json": json.dumps(
-                                {
-                                    **json.loads(job.get("options_json") or "{}"),
-                                    "resume_phase": "create",
-                                },
-                                ensure_ascii=False,
-                            ),
-                        },
-                    )
-                )
+                self._set_status(job_id, ImportStatus.paused)
                 return
 
             processed += 1

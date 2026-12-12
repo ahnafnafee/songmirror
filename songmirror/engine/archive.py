@@ -1527,6 +1527,15 @@ def get_import_tracks(conn, job_id, offset=0, limit=100):
     return [_row_to_dict(_IMPORT_TRACK_COLUMNS, row) for row in rows]
 
 
+def get_import_track_write_states(conn, job_id, positions):
+    """Read only the rows being reviewed, including for a large bulk edit."""
+    return dict(conn.execute(
+        "SELECT position, write_status FROM playlist_import_track "
+        "WHERE import_id = ? AND position IN (SELECT value FROM json_each(?))",
+        (str(job_id), json.dumps(positions)),
+    ))
+
+
 def update_import_track(conn, job_id, position, updates, *, commit=True):
     """Patch one import track. Returns the updated row, or None if missing."""
     if not isinstance(updates, dict) or not updates:

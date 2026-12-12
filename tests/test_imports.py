@@ -606,6 +606,91 @@ def test_deezer_link_resolution_leaves_writer_free_and_rechecks_job(tmp_path, mo
     assert asyncio.run(service.get_job(other.id)).job.destination_name == "Edited during lookup"
 
 
+@pytest.mark.parametrize("position", [0, 1], ids=["track-skipped", "track-still-pending"])
+def test_slow_review_save_rejects_an_intervening_creation_run(tmp_path, monkeypatch, position):
+    class DeezerDest(FakeDest):
+        provider = "deezer"
+
+    dest = DeezerDest()
+    playlist = dest.create({"name": "Existing"})
+    profiles = FakeProfiles({"spotify": "spotify", "deezer": "deezer"})
+    service = _service(tmp_path, profiles=profiles, targets={"deezer": dest})
+    job = _seed_ready_job(service, playlist_id=playlist["id"], tracks=[
+        {"decision": "unmatched"}, {"decision": "auto", "resolved_target_id": "22"},
+    ])
+    service._with_conn(lambda conn: archive.update_import_job(conn, job.id, {
+        "status": "paused", "destination_account": "deezer", "options_json": '{"resume_phase":"create"}',
+    }))
+    resolving, release_lookup = Event(), Event()
+    skipped, release_worker = Event(), Event()
+    original_update = archive.update_import_track
+
+    def slow_redirect(url, *, timeout):
+        resolving.set()
+        assert release_lookup.wait(10)
+        return "https://www.deezer.com/track/123"
+
+    def wait_after_skip(conn, job_id, position, updates, **kwargs):
+        row = original_update(conn, job_id, position, updates, **kwargs)
+        if updates.get("write_status") == "skipped":
+            skipped.set()
+            assert release_worker.wait(10)
+        return row
+
+    monkeypatch.setattr("songmirror.engine.targets.deezer.share_location", slow_redirect)
+    monkeypatch.setattr(archive, "update_import_track", wait_after_skip)
+
+    async def run():
+        # Creation skips the first row and pauses before it touches the second.
+        save = asyncio.create_task(service.update_track_decision(job.id, position, UpdateTrackDecisionRequest(
+            decision=TrackDecision.selected, resolved_target_id="https://link.deezer.com/s/slow")))
+        try:
+            assert await asyncio.to_thread(resolving.wait, 5)
+            await service.resume(job.id)
+            worker = service._tasks[job.id]
+            assert await asyncio.to_thread(skipped.wait, 5)
+            await service.pause(job.id)
+            release_worker.set()
+            await worker
+        finally:
+            release_worker.set()
+            release_lookup.set()
+        with pytest.raises(ImportServiceError, match="reload"):
+            await save
+        current = await service.get_job(job.id)
+        assert current.job.status == ImportStatus.paused
+        assert [(t.resolved_target_id, t.write_status) for t in current.tracks] == [
+            (None, "skipped"), ("22", "pending"),
+        ]
+        fresh = await service.update_track_decision(job.id, position, UpdateTrackDecisionRequest(
+            decision=TrackDecision.selected, resolved_target_id="456"))
+        assert fresh.write_status == "pending"
+        await _run_and_wait(service, service.resume(job.id))
+        expected_ids = ["456", "22"] if position == 0 else ["456"]
+        assert dest.added == [(playlist["id"], target_id) for target_id in expected_ids]
+
+    asyncio.run(run())
+
+
+def test_bulk_review_rejects_changed_write_state_during_link_lookup(tmp_path, monkeypatch):
+    service = _service(tmp_path, profiles=FakeProfiles({"deezer": "deezer"}))
+    job = asyncio.run(service.create_text_import(CreateTextImportRequest(text="A - B\nC - D", destination_account="deezer")))
+    service._with_conn(lambda conn: archive.update_import_job(conn, job.id, {"status": "paused"}))
+
+    def during_redirect(url, *, timeout):
+        service._with_conn(lambda conn: archive.update_import_track(conn, job.id, 1, {"write_status": "skipped"}))
+        return "https://www.deezer.com/track/123"
+
+    monkeypatch.setattr("songmirror.engine.targets.deezer.share_location", during_redirect)
+    with pytest.raises(ImportServiceError, match="reload"):
+        asyncio.run(service.bulk_update_track_decisions(job.id, BulkDecisionRequest(decisions=[
+            TrackDecisionItem(position=0, decision=TrackDecision.selected, resolved_target_id="456"),
+            TrackDecisionItem(position=1, decision=TrackDecision.selected, resolved_target_id="https://link.deezer.com/s/slow"),
+        ])))
+    result = asyncio.run(service.get_job(job.id))
+    assert [(t.resolved_target_id, t.write_status) for t in result.tracks] == [(None, "pending"), (None, "skipped")]
+
+
 @pytest.mark.parametrize("resume", [False, True], ids=["skip-last-track", "select-next-track-on-resume"])
 def test_creation_uses_committed_review_decisions(tmp_path, monkeypatch, resume):
     dest = FakeDest()
