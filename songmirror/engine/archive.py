@@ -248,6 +248,14 @@ CREATE INDEX IF NOT EXISTS idx_playlist_import_track_import
 ON playlist_import_track (import_id, position)
 """,
     """
+CREATE TABLE IF NOT EXISTS playlist_import_review_revision (
+    import_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    revision INTEGER NOT NULL,
+    PRIMARY KEY (import_id, position)
+) WITHOUT ROWID
+""",
+    """
 CREATE TABLE IF NOT EXISTS playlist_import_candidate (
     import_id     TEXT NOT NULL,
     position      INTEGER NOT NULL,
@@ -1477,14 +1485,16 @@ def update_import_job(conn, job_id, updates):
         f"UPDATE playlist_import SET {assignments} WHERE id = ?",
         [*payload.values(), str(job_id)],
     )
+    updated = get_import_job(conn, job_id)
     conn.commit()
-    return get_import_job(conn, job_id)
+    return updated
 
 
 def delete_import_job(conn, job_id):
     """Delete an import job and its tracks/candidates. Returns True when removed."""
     job_id = str(job_id)
     conn.execute("DELETE FROM playlist_import_candidate WHERE import_id = ?", (job_id,))
+    conn.execute("DELETE FROM playlist_import_review_revision WHERE import_id = ?", (job_id,))
     conn.execute("DELETE FROM playlist_import_track WHERE import_id = ?", (job_id,))
     cursor = conn.execute("DELETE FROM playlist_import WHERE id = ?", (job_id,))
     conn.commit()
@@ -1526,7 +1536,27 @@ def get_import_tracks(conn, job_id, offset=0, limit=100):
     return [_row_to_dict(_IMPORT_TRACK_COLUMNS, row) for row in rows]
 
 
-def update_import_track(conn, job_id, position, updates):
+def get_import_track_review_states(conn, job_id, positions):
+    """A track without a manual review (including a legacy row) starts at revision zero."""
+    rows = conn.execute(
+        "SELECT t.position, t.write_status, COALESCE(r.revision, 0) "
+        "FROM playlist_import_track t LEFT JOIN playlist_import_review_revision r USING (import_id, position) "
+        "WHERE t.import_id = ? AND t.position IN (SELECT value FROM json_each(?))",
+        (str(job_id), json.dumps(positions)),
+    )
+    return {position: (status, revision) for position, status, revision in rows}
+
+
+def advance_import_review_revisions(conn, job_id, positions):
+    """Record each acknowledged edit in the same transaction as the decision."""
+    conn.executemany(
+        "INSERT INTO playlist_import_review_revision (import_id, position, revision) VALUES (?, ?, 1) "
+        "ON CONFLICT(import_id, position) DO UPDATE SET revision = revision + 1",
+        ((str(job_id), position) for position in set(positions)),
+    )
+
+
+def update_import_track(conn, job_id, position, updates, *, commit=True):
     """Patch one import track. Returns the updated row, or None if missing."""
     if not isinstance(updates, dict) or not updates:
         raise ValueError("updates must be a non-empty object")
@@ -1540,13 +1570,23 @@ def update_import_track(conn, job_id, position, updates):
         "WHERE import_id = ? AND position = ?",
         [*payload.values(), str(job_id), int(position)],
     )
-    conn.commit()
+    if commit:
+        conn.commit()
     row = conn.execute(
         f"SELECT {', '.join(_IMPORT_TRACK_COLUMNS)} FROM playlist_import_track "
         "WHERE import_id = ? AND position = ?",
         (str(job_id), int(position)),
     ).fetchone()
     return _row_to_dict(_IMPORT_TRACK_COLUMNS, row)
+
+
+def select_import_candidate(conn, job_id, position, target_id):
+    """Mark the matching candidate as part of the caller's decision transaction."""
+    conn.execute(
+        "UPDATE playlist_import_candidate SET selected = (target_id = ?) "
+        "WHERE import_id = ? AND position = ?",
+        (target_id, job_id, position),
+    )
 
 
 def add_import_candidates(conn, candidates):

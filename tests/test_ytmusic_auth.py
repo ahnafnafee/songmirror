@@ -69,6 +69,7 @@ def test_oauth_wizard_account_can_browse_playlists_and_build_sync_target(oauth_s
         saved_path = Path(connector._auth_file())
         assert saved_path.is_file()
 
+    assert ytmusic.catalog_configured(profiles.environment_snapshot(account_id))
     rows = PlaylistService(settings, profiles).browse(account_id)
 
     assert [(row["id"], row["name"]) for row in rows] == [("PL-test", "My playlist")]
@@ -119,3 +120,4 @@ def test_configured_account_never_borrows_a_default_accounts_token(oauth_setup, 
         connector = YTMusicConnector(profiles.settings_for(account_id))
         assert connector.status().state == "unconfigured"
         assert ytmusic.build() is None
+    assert not ytmusic.catalog_configured(profiles.environment_snapshot(account_id))
