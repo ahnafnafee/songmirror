@@ -38,6 +38,7 @@ async function main() {
       const url = new URL(req.url())
       const send = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
       if (url.pathname === '/api/accounts') {
+        if (state.accountsReady) await state.accountsReady
         const account = { id: 'spotify', provider: 'spotify', provider_name: 'Spotify',
           label: 'Spotify', name: 'Spotify', state: 'connected', fields: [], transferable: true,
           capabilities: { library_read: true, library_write: true, public_playlist_read: true } }
@@ -180,7 +181,9 @@ async function main() {
     await review.close()
 
     const watchUrl = 'https://www.youtube.com/watch?v=HtmX1gFinUA'
+    let releaseAccounts
     const youtube = { youtube: true, searches: [], invalidLink: watchUrl + ' bad',
+      accountsReady: new Promise(resolve => { releaseAccounts = resolve }),
       reviewJob: { ...shazam.reviewJob, destination_account: 'profile-yt' },
       track: { ...shazam.track, title: watchUrl, artist: '' } }
     const ytReview = await makePage(youtube)
@@ -189,6 +192,12 @@ async function main() {
     const picker = ytReview.getByRole('dialog', { name: 'Search for Track' })
     const input = picker.getByRole('textbox', { name: 'Search' })
     assert.equal(await input.inputValue(), watchUrl)
+    await picker.getByText('Loading accounts…').waitFor()
+    await input.press('Enter')
+    assert.equal(await picker.getByRole('button', { name: 'Search', exact: true }).isDisabled(), true)
+    assert.deepEqual(youtube.searches, [])
+    releaseAccounts()
+    await picker.getByRole('radio', { name: 'Text', exact: true }).waitFor()
     await input.press('Enter')
     await picker.getByRole('button', { name: /Catalog title match/ }).waitFor()
     await input.fill(youtube.invalidLink)

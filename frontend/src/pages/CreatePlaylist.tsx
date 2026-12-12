@@ -143,7 +143,7 @@ function resolveSourceMethod(value: string | undefined): SourceMethod {
 export default function CreatePlaylist() {
   useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { accounts } = useAccounts()
+  const { accounts, loading: loadingAccounts, error: accountsError, refresh: refreshAccounts } = useAccounts()
   const { settings } = useSettings()
   const tracksFieldId = useId()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -202,7 +202,9 @@ export default function CreatePlaylist() {
   const destinationPlaylists = destinationPlaylistEntries[destinationAccount]?.playlists ?? []
   const destinationPlaylistsLoading = Boolean(destinationPlaylistEntries[destinationAccount]?.loading)
   const destinationAccountRecord = writableAccounts.find((a) => a.id === destinationAccount)
-  const youtubeSearch = accounts?.find((account) => account.id === job?.destination_account)?.provider === 'ytmusic'
+  const searchProvider = accounts?.find((account) => account.id === job?.destination_account
+    || (account.is_default && account.provider === job?.destination_account))?.provider
+  const youtubeSearch = searchProvider === 'ytmusic'
   const originalQuery = searchModalTrack ? trackSearchQuery(searchModalTrack) : ''
   const enteredLink = searchQuery.trim() !== originalQuery
     && /^(?:https?:\/\/|(?:[\w-]+\.)+[\w-]+\/\S+$)/i.test(searchQuery.trim())
@@ -484,7 +486,7 @@ export default function CreatePlaylist() {
 
   async function handleSearch() {
     const query = searchQuery.trim()
-    if (!query || !job || searching || assigning) return
+    if (!query || !job || !searchProvider || searching || assigning) return
     const controller = new AbortController()
     searchRequest.current = controller
     setSearching(true)
@@ -1352,7 +1354,7 @@ export default function CreatePlaylist() {
               setHasSearched(false)
             }}
             placeholder={youtubeSearch && searchMode === 'link' ? t('Paste a link') : t('Search by artist and title...')}
-            help={destinationAccountRecord?.provider === 'spotify'
+            help={searchProvider === 'spotify'
               ? t('You can also paste a Spotify track link or ID.')
               : undefined}
             onKeyDown={(e) => {
@@ -1363,10 +1365,20 @@ export default function CreatePlaylist() {
             }}
           />
           <div>
-            <Button onClick={() => void handleSearch()} loading={searching} disabled={!searchQuery.trim() || assigning}>
+            <Button onClick={() => void handleSearch()} loading={searching} disabled={!searchProvider || !searchQuery.trim() || assigning}>
               {t('Search')}
             </Button>
           </div>
+          {!searchProvider && (
+            <div role="status" className="flex items-center gap-2 text-sm text-text-3">
+              {loadingAccounts ? t('Loading accounts…') : (
+                <>
+                  {accountsError ? t('Could not load accounts: {{accountsError}}', { accountsError }) : t('Unavailable')}
+                  <Button variant="secondary" onClick={() => void refreshAccounts()}>{t('Retry')}</Button>
+                </>
+              )}
+            </div>
+          )}
 
           {searchError && (
             <div role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">{searchError}</div>

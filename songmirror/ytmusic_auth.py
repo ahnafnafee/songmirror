@@ -28,10 +28,10 @@ def browser_session_alive(api, *, playlists=None):
         return False
 
 
-def oauth_token_path(configured=None):
+def oauth_token_path(configured=None, *, environ=os.environ):
     # Explicit paths include Docker mounts and isolated account profiles.
     # Never fall back to another account's token when one is configured.
-    if path := os.getenv("YTMUSIC_AUTH_FILE") or configured:
+    if path := environ.get("YTMUSIC_AUTH_FILE") or configured:
         return path
     if os.path.exists(DEFAULT_AUTH_FILE):
         return DEFAULT_AUTH_FILE

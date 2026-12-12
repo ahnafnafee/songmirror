@@ -149,13 +149,29 @@ def rotate_browser_cookie(auth_file):
         return False
 
 
+def _preferred_browser_file(config):
+    browser = config.get("YTMUSIC_BROWSER_AUTH")
+    preferred = config.get("YTMUSIC_PREFER_BROWSER", "").lower() in ("1", "on", "true", "yes")
+    if preferred and browser and os.path.isfile(browser):
+        return browser
+    return None
+
+
+def catalog_configured(config):
+    """Check the selected profile without rotating cookies or refreshing tokens."""
+    if _preferred_browser_file(config):
+        return True
+    return bool(config.get("YTMUSIC_OAUTH_CLIENT_ID") and config.get("YTMUSIC_OAUTH_CLIENT_SECRET")
+                and os.path.isfile(oauth_token_path(environ=config)))
+
+
 def build():
     """A ready YT target, or None (logged) when YT isn't set up. Prefers the
     no-quota browser (youtubei) backend when YTMUSIC_PREFER_BROWSER is on and
     YTMUSIC_BROWSER_AUTH points at a ytmusicapi browser-auth file; otherwise the
     durable OAuth Data API (the default)."""
-    browser = os.getenv("YTMUSIC_BROWSER_AUTH", "")
-    if os.getenv("YTMUSIC_PREFER_BROWSER", "").lower() in ("1", "on", "true", "yes") and browser and os.path.exists(browser):
+    browser = _preferred_browser_file(os.environ)
+    if browser:
         try:
             if rotate_browser_cookie(browser):
                 log_note("refreshed the YouTube Music session cookie", tag="yt")
@@ -934,6 +950,7 @@ class YTMusicTarget(MirrorTarget):
         return self._catalog_candidates(self._ytm, query, limit, retry=True)
 
     def search_import_catalog(self, query, *, limit, mode="auto"):
+        query, mode = self.prepare_import_query(query, mode)
         return self._catalog_candidates(self._ytm, query, limit, retry=True, mode=mode)
 
     @classmethod
@@ -941,20 +958,31 @@ class YTMusicTarget(MirrorTarget):
         """Interactive lookup uses a separate anonymous client and surfaces throttling immediately."""
         from ytmusicapi import YTMusic
 
+        query, mode = cls.prepare_import_query(query, mode)
         return cls._catalog_candidates(YTMusic(), query, limit, retry=False, mode=mode)
 
     @classmethod
-    def _catalog_candidates(cls, client, query, limit, *, retry, mode="text"):
+    def prepare_import_query(cls, query, mode):
+        """Resolve an explicit link to a video ID without setting up a catalog client."""
         query = str(query or "").strip()
-        if not query:
-            return []
         if mode == "auto":
             looks_like_link = query.lower().startswith(("http://", "https://")) or re.fullmatch(
                 r"(?:[\w-]+\.)+[\w-]+/\S+", query
             )
             mode = "link" if looks_like_link else "text"
         if mode == "link":
-            return cls._lookup_video_link(client, query, retry=retry)
+            if any(char.isspace() for char in query):
+                raise ValueError("Paste a YouTube Music track link without spaces.")
+            query = cls.normalize_manual_track_id(query)
+        return query, mode
+
+    @classmethod
+    def _catalog_candidates(cls, client, query, limit, *, retry, mode="text"):
+        query = str(query or "").strip()
+        if not query:
+            return []
+        if mode == "link":
+            return cls._lookup_video(client, query, retry=retry)
         out = []
         seen = set()
         for filt in ("songs", "videos"):
@@ -983,11 +1011,7 @@ class YTMusicTarget(MirrorTarget):
         return out
 
     @classmethod
-    def _lookup_video_link(cls, client, link, *, retry):
-        video_id = cls.normalize_manual_track_id(link)
-        if any(char.isspace() for char in link):
-            raise ValueError("Paste a YouTube Music track link without spaces.")
-
+    def _lookup_video(cls, client, video_id, *, retry):
         def fetch():
             return client.get_song(video_id)
 
