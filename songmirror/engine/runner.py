@@ -1236,6 +1236,7 @@ def _post_sync(opts, sp, selected, source_is_spotify=True, should_continue=None,
             log_note("download mirror skipped: the job did not supply a source target",
                      tag="local")
         return
+    covers = selected
     if opts.download_dir and opts.execute and target_provider(source) == "soundcloud":
         log_note("Download mirror skipped: SoundCloud supports playlist metadata sync only", tag="local")
     elif opts.download_dir and opts.execute:
@@ -1243,16 +1244,18 @@ def _post_sync(opts, sp, selected, source_is_spotify=True, should_continue=None,
             from . import downloads
 
             mirror = _mirror_source(source, sp)
-            downloads.run(mirror, selected, opts.download_dir,
-                          should_continue=should_continue)
+            exported = downloads.run(mirror, selected, opts.download_dir,
+                                     should_continue=should_continue)
+            if exported is not None:
+                covers = exported
         except Exception as e:
             log_warn(f"local download mirror failed ({type(e).__name__})", tag="local")
 
     # Push real playlist covers to Jellyfin (opt-in; no-op without JELLYFIN_*).
-    if opts.execute:
+    if opts.execute and covers:
         from . import jellyfin
 
-        jellyfin.push_covers(selected)
+        jellyfin.push_covers(covers)
 
 
 def _run_nway(opts, sp, selected, songs, should_continue=None):
