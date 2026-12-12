@@ -506,11 +506,13 @@ export const importApi = {
     account: string,
     query: string,
     signal?: AbortSignal,
+    mode?: 'text' | 'link',
   ): Promise<ImportSearchResult[]> {
     const params = new URLSearchParams({
       account,
       query,
     })
+    if (mode) params.set('mode', mode)
     const res = await request<{ results: ImportSearchResult[] }>(
       `/api/imports/search-track?${params.toString()}`,
       { signal },

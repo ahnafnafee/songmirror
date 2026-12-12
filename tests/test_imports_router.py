@@ -169,10 +169,20 @@ class TestImportsRouter:
         assert created.status_code == 201, created.text
         job_url = f"/api/imports/{created.json()['id']}"
 
-        def search(query):
-            return client.get("/api/imports/search-track", params={"account": account, "query": query})
+        def search(query, **options):
+            return client.get("/api/imports/search-track", params={"account": account, "query": query, **options})
 
         youtube_url = f"https://www.youtube.com/watch?v={video_id}"
+        for title in (youtube_url, "example.com/track"):
+            literal = search(title, mode="text")
+            assert literal.status_code == 200, literal.text
+            assert [hit["id"] for hit in literal.json()["results"]] == ["otherResult"]
+            catalog.search.assert_called_with(title, filter="songs", limit=10)
+        catalog.get_song.assert_not_called()
+        catalog.search.reset_mock()
+        assert search("example.com/track", mode="link").status_code == 422
+        assert search(youtube_url, mode="invalid-mode").status_code == 422
+        assert [hit["id"] for hit in search(youtube_url, mode="link").json()["results"]] == [video_id]
         for link in (youtube_url, f"https://music.youtube.com/watch?v={video_id}", f"youtu.be/{video_id}"):
             response = search(link)
             assert response.status_code == 200, response.text
@@ -215,6 +225,12 @@ class TestImportsRouter:
         response["videoDetails"]["videoId"] = "otherResult"
         assert YTMusicTarget.search_public_catalog(link, limit=10) == []
         catalog.search.assert_not_called()
+        catalog.get_song.reset_mock()
+        catalog.search.return_value = [{"videoId": "catalog-hit", "title": link}]
+        hit, = YTMusicTarget.search_public_catalog(link, limit=10, mode="text")
+        assert hit["id"] == "catalog-hit"
+        catalog.search.assert_called_once_with(link, filter="songs", limit=10)
+        catalog.get_song.assert_not_called()
 
     def test_bulk_decisions_empty(self, client):
         response = client.post(

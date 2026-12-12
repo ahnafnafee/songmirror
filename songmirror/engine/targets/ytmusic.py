@@ -933,22 +933,24 @@ class YTMusicTarget(MirrorTarget):
     def search_candidates(self, query, *, limit=5):
         return self._catalog_candidates(self._ytm, query, limit, retry=True)
 
-    def search_import_catalog(self, query, *, limit):
-        return self._catalog_candidates(self._ytm, query, limit, retry=True, allow_links=True)
+    def search_import_catalog(self, query, *, limit, mode="auto"):
+        return self._catalog_candidates(self._ytm, query, limit, retry=True, mode=mode)
 
     @classmethod
-    def search_public_catalog(cls, query, *, limit):
+    def search_public_catalog(cls, query, *, limit, mode="auto"):
         """Interactive lookup uses a separate anonymous client and surfaces throttling immediately."""
         from ytmusicapi import YTMusic
 
-        return cls._catalog_candidates(YTMusic(), query, limit, retry=False, allow_links=True)
+        return cls._catalog_candidates(YTMusic(), query, limit, retry=False, mode=mode)
 
     @classmethod
-    def _catalog_candidates(cls, client, query, limit, *, retry, allow_links=False):
+    def _catalog_candidates(cls, client, query, limit, *, retry, mode="text"):
         query = str(query or "").strip()
         if not query:
             return []
-        if allow_links and re.fullmatch(r"(?:https?://|(?:[\w-]+\.)+[\w-]+/)\S+", query, re.IGNORECASE):
+        if mode == "link" or (
+            mode == "auto" and re.fullmatch(r"(?:https?://|(?:[\w-]+\.)+[\w-]+/)\S+", query, re.IGNORECASE)
+        ):
             return cls._lookup_video_link(client, query)
         out = []
         seen = set()

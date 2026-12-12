@@ -39,6 +39,7 @@ from .import_models import (
     ImportJob,
     ImportJobResponse,
     ImportListResponse,
+    ImportSearchMode,
     ImportSourceKind,
     ImportStatus,
     ImportTrack,
@@ -799,7 +800,9 @@ class ImportService:
             raise ImportServiceError("import job not found")
         return {"updated": int(updated)}
 
-    async def search_track(self, account: str, query: str, *, limit: int = 10) -> list[dict]:
+    async def search_track(
+        self, account: str, query: str, *, limit: int = 10, mode: ImportSearchMode = "auto"
+    ) -> list[dict]:
         """Search a destination account's catalog for manual track assignment."""
         account_id = self._account(account)
         provider = self._provider_of(account_id)
@@ -811,6 +814,8 @@ class ImportService:
         if not query:
             raise ImportServiceError("query is required")
         limit = max(1, min(int(limit or 10), 25))
+        if mode != "auto" and provider != "ytmusic":
+            raise ImportServiceError("explicit search modes are only supported for YouTube Music")
 
         settings = self._require_settings()
         settings.apply_to_env()
@@ -826,7 +831,8 @@ class ImportService:
             raise ImportServiceError("destination provider does not support catalog search")
 
         try:
-            raw = await asyncio.to_thread(search, query, limit=limit)
+            options = {"mode": mode} if mode != "auto" else {}
+            raw = await asyncio.to_thread(search, query, limit=limit, **options)
         except Exception as exc:
             raise ImportServiceError(f"catalog search failed: {exc}") from exc
 
