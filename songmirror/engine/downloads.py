@@ -498,6 +498,7 @@ def build_download_cmd(queries):
         "--output", "{album-artist}/{album}/{artists} - {title}.{output-ext}",
         "--overwrite", "skip",  # never re-download a file that already exists (resume-friendly)
         "--simple-tui",
+        "--log-level", "INFO",
         "--log-format", _SPOTDL_LOG_PREFIX + "%(levelname)s %(message)s",
     ]
     # Fall back from YouTube Music to plain YouTube: OSTs / instrumentals /
@@ -539,6 +540,7 @@ def _stream_spotdl(cmd, folder, timeout_s):
     next pass resumes."""
     counts = {"downloaded": 0, "skipped": 0}
     retryable_error = False
+    exhausted_search = False
     # PYTHONUNBUFFERED so spotDL's lines reach us promptly (a piped child
     # block-buffers otherwise); PYTHONUTF8/IOENCODING so its own logging doesn't
     # crash (cp1252) on non-Latin track names.
@@ -586,7 +588,7 @@ def _stream_spotdl(cmd, folder, timeout_s):
             level = None
             if line.startswith(_SPOTDL_LOG_PREFIX):
                 level, _, line = line[len(_SPOTDL_LOG_PREFIX):].partition(" ")
-            if not line:
+            if not line and level is None:
                 continue
             if line.startswith("Downloaded"):
                 counts["downloaded"] += 1
@@ -594,6 +596,7 @@ def _stream_spotdl(cmd, folder, timeout_s):
             elif line.startswith("Skipping"):
                 counts["skipped"] += 1
             elif re.match(r"(?:LookupError: )?No results found\b", line):
+                exhausted_search = True
                 log_miss("spotDL found no audio source for a track", tag="local")
             elif line.startswith("--- Logging error") or "charmap_encode" in line or line.startswith("self.handleError"):
                 continue  # spotDL child logging noise (defused by the UTF-8 env above)
@@ -615,6 +618,9 @@ def _stream_spotdl(cmd, folder, timeout_s):
         killer.cancel()
         _kill_tree(proc)
     # spotDL can report a per-track write failure while the process exits zero.
+    if not proc.returncode and not (retryable_error or counts["downloaded"] or counts["skipped"] or exhausted_search):
+        log_warn("spotDL provided no acquisition result; this attempt will be retried", tag="local")
+        retryable_error = True
     return counts["downloaded"], counts["skipped"], proc.returncode or int(retryable_error)
 
 

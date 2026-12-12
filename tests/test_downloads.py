@@ -1463,3 +1463,22 @@ def test_round2_spotdl_initialization_and_missing_fields_are_retryable(monkeypat
             stdout=iter([failure + "\n"]), returncode=0, wait=lambda: None, poll=lambda: 0,
         ))
         assert lm._stream_spotdl(["mock-spotdl"], tmp_path, 5) == (0, 0, 1)
+
+
+def test_round2_silent_spotdl_cannot_authorize_cleanup(monkeypatch, tmp_path):
+    stream = lm._stream_spotdl
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    set_tracks("A", "C")
+    run()
+    state = tmp_path / "state.json"
+    before = state.read_bytes()
+    [old] = (tmp_path / "media").rglob("Artist - C.mp3")
+    monkeypatch.setattr(lm, "_stream_spotdl", stream)
+    monkeypatch.setattr(lm.subprocess, "Popen", lambda *a, **kw: types.SimpleNamespace(
+        stdout=iter(()), returncode=0, wait=lambda: None, poll=lambda: 0,
+    ))
+    set_tracks("A", "B")
+    sp.snapshot = "two"
+    run()
+    assert state.read_bytes() == before
+    assert old.is_file()
