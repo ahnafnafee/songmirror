@@ -1,5 +1,7 @@
 """HTTP-layer tests for Create Playlist import routes."""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -101,6 +103,45 @@ class TestImportsRouter:
     def test_search_track_missing_params(self, client):
         response = client.get("/api/imports/search-track")
         assert response.status_code == 422  # Missing required params
+
+    def test_youtube_manual_match_during_profile_activation(self, client, monkeypatch, tmp_path):
+        profiles = client.app.state.account_profiles
+        account = profiles.default_id("ytmusic")
+        other = profiles.create("ytmusic", "Other channel")
+        profiles.settings_for(account).save({"YTMUSIC_PREFER_BROWSER": "on"})
+        (tmp_path / "ytmusic_browser.json").write_text("{}", encoding="utf-8")
+        imported = client.post("/api/imports/text", json={"text": "Artist - Track", "destination_account": account})
+        assert imported.status_code == 201
+        job = imported.json()["id"]
+        searching, release = Event(), Event()
+        video_id = "abcdefghijk"
+
+        def search(query, *, filter, limit):
+            assert (query, filter, limit) == ("Artist Track", "songs", 10)
+            searching.set()
+            assert release.wait(5)
+            return [{"videoId": video_id, "title": "Track"}]
+
+        public_client = Mock(return_value=SimpleNamespace(search=search))
+        monkeypatch.setattr("ytmusicapi.YTMusic", public_client)
+        url = "/api/imports/search-track"
+        with ThreadPoolExecutor() as pool, profiles.activate(other.id):
+            pending = pool.submit(client.get, url, params={"account": account, "query": "Artist Track"})
+            try:
+                assert searching.wait(5), "search waited for the busy profile"
+                assert pool.submit(client.get, "/api/sync/status").result(5).status_code == 200
+            finally:
+                release.set()
+            result = pending.result(5)
+            assert result.status_code == 200, result.text
+            hit, = result.json()["results"]
+            assert hit["id"] == video_id
+            saved = pool.submit(client.patch, f"/api/imports/{job}/tracks/0",
+                                json={"decision": "selected", "resolved_target_id": video_id}).result(5)
+            assert saved.json()["resolved_target_id"] == video_id
+            disconnected = pool.submit(client.get, url, params={"account": other.id, "query": "Track"}).result(5)
+            assert disconnected.status_code == 422
+        public_client.assert_called_once_with()
 
     def test_search_track_resolves_spotify_references_without_text_search(self, client, monkeypatch):
         account = client.app.state.account_profiles.default_id("spotify")

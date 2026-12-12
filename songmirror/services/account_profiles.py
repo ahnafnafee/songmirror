@@ -218,10 +218,10 @@ class ProfileSettings:
             for key, value in self.environment().items():
                 os.environ[key] = str(value)
 
-    def environment(self):
+    def environment(self, *, fallback=None):
         values = self._local.load()
         if self.profile.is_default:
-            values.update(self._fallback_values())
+            values.update(self._fallback_values() if fallback is None else fallback)
         if not self.profile.is_default or self.profile.provider in {"soundcloud", "anghami"}:
             root = self.data_dir
             for key, filename in _FILE_DEFAULTS.get(self.profile.provider, {}).items():
@@ -371,10 +371,9 @@ class AccountProfileStore:
         if profile is None:
             raise KeyError(f"unknown account profile: {identity}")
         keys = PROVIDER_KEYS[profile.provider]
-        values = SettingsStore(dir=self.profile_dir(profile.id), project_env=False).load()
-        if profile.is_default:
-            values.update({key: value for key, value in self._base_environment.items() if key in keys})
-            values.update({key: value for key, value in self.settings.load().items() if key in keys})
+        fallback = {key: value for key, value in self._base_environment.items() if key in keys}
+        fallback.update({key: value for key, value in self.settings.load().items() if key in keys})
+        values = self.settings_for(profile.id).environment(fallback=fallback)
         return {key: str(value) for key, value in values.items() if key in keys and value is not None}
 
     def create(self, provider, label=None):

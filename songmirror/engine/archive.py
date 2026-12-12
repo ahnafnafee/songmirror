@@ -1526,7 +1526,7 @@ def get_import_tracks(conn, job_id, offset=0, limit=100):
     return [_row_to_dict(_IMPORT_TRACK_COLUMNS, row) for row in rows]
 
 
-def update_import_track(conn, job_id, position, updates):
+def update_import_track(conn, job_id, position, updates, *, commit=True):
     """Patch one import track. Returns the updated row, or None if missing."""
     if not isinstance(updates, dict) or not updates:
         raise ValueError("updates must be a non-empty object")
@@ -1540,13 +1540,23 @@ def update_import_track(conn, job_id, position, updates):
         "WHERE import_id = ? AND position = ?",
         [*payload.values(), str(job_id), int(position)],
     )
-    conn.commit()
+    if commit:
+        conn.commit()
     row = conn.execute(
         f"SELECT {', '.join(_IMPORT_TRACK_COLUMNS)} FROM playlist_import_track "
         "WHERE import_id = ? AND position = ?",
         (str(job_id), int(position)),
     ).fetchone()
     return _row_to_dict(_IMPORT_TRACK_COLUMNS, row)
+
+
+def select_import_candidate(conn, job_id, position, target_id):
+    """Mark the matching candidate as part of the caller's decision transaction."""
+    conn.execute(
+        "UPDATE playlist_import_candidate SET selected = (target_id = ?) "
+        "WHERE import_id = ? AND position = ?",
+        (target_id, job_id, position),
+    )
 
 
 def add_import_candidates(conn, candidates):

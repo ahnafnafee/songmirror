@@ -24,7 +24,7 @@ from ..engine.logs import Event, log_note, log_warn
 from ..engine.runner import save_cache
 from ..engine.resolve_cache import load_target_cache
 from ..engine.targets import (
-    build_one, is_peer, supports_playlist_writes, target_class, target_provider, writable_target,
+    build_one, is_peer, supports_playlist_writes, target_class, target_provider, writable_target, ytmusic,
 )
 from ..engine.targets.base import TargetAuthError, TargetTransientError, _normalize
 from .import_matching import ImportMatcher
@@ -44,6 +44,7 @@ from .import_models import (
     ImportTrack,
     ParseStatus,
     TrackDecision,
+    TrackDecisionItem,
     UpdateJobRequest,
     UpdateTrackDecisionRequest,
 )
@@ -153,8 +154,7 @@ class ImportService:
 
     def _cache_path(self) -> str:
         settings = self._require_settings()
-        settings.apply_to_env()
-        return song_archive_path(settings.data_dir)
+        return settings.get("SONG_CACHE_FILE") or song_archive_path(settings.data_dir)
 
     def _connect(self):
         return self.archive.connect_imports(self._cache_path())
@@ -677,130 +677,54 @@ class ImportService:
         position: int,
         request: UpdateTrackDecisionRequest,
     ) -> ImportTrack:
-        decision = request.decision
-        resolved_target_id = request.resolved_target_id
-        if decision in {TrackDecision.selected, TrackDecision.approved} and not resolved_target_id:
-            raise ImportServiceError("resolved_target_id is required for selected/approved decisions")
-        if decision in {TrackDecision.skipped, TrackDecision.unmatched}:
-            resolved_target_id = None
-
-        def write(conn):
-            job = self.archive.get_import_job(conn, job_id)
-            if job is None:
-                return None
-            if job["status"] in {
-                ImportStatus.matching.value,
-                ImportStatus.creating.value,
-            }:
-                raise ImportServiceError("cannot change decisions while matching or creating")
-            normalized_id = self._decision_track_id(job, decision, resolved_target_id)
-            updates = {
-                "decision": decision.value,
-                "resolved_target_id": normalized_id,
-            }
-            if decision == TrackDecision.selected:
-                updates["resolved_method"] = "manual"
-            elif decision == TrackDecision.approved:
-                updates["resolved_method"] = "approved"
-            elif decision in {TrackDecision.skipped, TrackDecision.unmatched}:
-                updates["resolved_method"] = None
-                updates["score"] = None
-            track = self.archive.update_import_track(conn, job_id, position, updates)
-            if track is None:
-                raise ImportServiceError("import track not found")
-            if decision == TrackDecision.selected and resolved_target_id:
-                candidates = self.archive.get_import_candidates(conn, job_id, position)
-                if candidates:
-                    self.archive.clear_import_candidates(conn, job_id, position)
-                    for candidate in candidates:
-                        candidate["selected"] = (
-                            str(candidate["target_id"]) == str(normalized_id)
-                        )
-                    self.archive.add_import_candidates(conn, candidates)
-            return track
-
-        try:
-            row = self._with_conn(write)
-        except ImportServiceError:
-            raise
-        if row is None:
-            raise ImportServiceError("import job not found")
+        item = TrackDecisionItem(position=position, **request.model_dump())
+        row = await self._save_decisions(job_id, [item])
         return self._track_from_row(row)
 
     async def bulk_update_track_decisions(
-        self,
-        job_id: str,
-        request: BulkDecisionRequest,
+        self, job_id: str, request: BulkDecisionRequest,
     ) -> dict[str, int]:
-        """Apply many track decisions in one request."""
+        await self._save_decisions(job_id, request.decisions)
+        return {"updated": len(request.decisions)}
 
+    async def _save_decisions(self, job_id, decisions):
         def write(conn):
+            # Check the job state and apply the whole edit in one transaction.
+            # SQLite can wait for a sync writer here without blocking the UI loop.
+            conn.execute("BEGIN IMMEDIATE")
             job = self.archive.get_import_job(conn, job_id)
             if job is None:
-                return None
-            if not request.decisions:
-                return 0
-            if job["status"] in {
-                ImportStatus.matching.value,
-                ImportStatus.creating.value,
-            }:
+                raise ImportServiceError("import job not found")
+            if decisions and job["status"] in {ImportStatus.matching.value, ImportStatus.creating.value}:
                 raise ImportServiceError("cannot change decisions while matching or creating")
 
-            # Validate the entire request before touching any row: archive helpers
-            # commit individual updates, so a late invalid paste must not leave
-            # earlier decisions saved.
-            normalized_ids = [
-                self._decision_track_id(job, item.decision, item.resolved_target_id)
-                for item in request.decisions
-            ]
-            updated = 0
-            for item, normalized_id in zip(request.decisions, normalized_ids):
+            track = None
+            for item in decisions:
                 decision = item.decision
-                resolved_target_id = item.resolved_target_id
-                updates = {
-                    "decision": decision.value,
-                    "resolved_target_id": normalized_id,
-                }
+                target_id = self._decision_track_id(job, decision, item.resolved_target_id)
+                updates = {"decision": decision.value, "resolved_target_id": target_id}
                 if decision == TrackDecision.selected:
                     updates["resolved_method"] = "manual"
                 elif decision == TrackDecision.approved:
                     updates["resolved_method"] = "approved"
                 elif decision in {TrackDecision.skipped, TrackDecision.unmatched}:
-                    updates["resolved_method"] = None
-                    updates["score"] = None
+                    updates.update(resolved_method=None, score=None)
 
-                track = self.archive.update_import_track(
-                    conn, job_id, item.position, updates
-                )
+                track = self.archive.update_import_track(conn, job_id, item.position, updates, commit=False)
                 if track is None:
                     raise ImportServiceError("import track not found")
+                if decision == TrackDecision.selected:
+                    self.archive.select_import_candidate(conn, job_id, item.position, target_id)
+            conn.commit()
+            return track
 
-                if decision == TrackDecision.selected and resolved_target_id:
-                    candidates = self.archive.get_import_candidates(
-                        conn, job_id, item.position
-                    )
-                    if candidates:
-                        self.archive.clear_import_candidates(
-                            conn, job_id, item.position
-                        )
-                        for candidate in candidates:
-                            candidate["selected"] = (
-                                str(candidate["target_id"]) == str(normalized_id)
-                            )
-                        self.archive.add_import_candidates(conn, candidates)
-                updated += 1
-            return updated
-
-        try:
-            updated = self._with_conn(write)
-        except ImportServiceError:
-            raise
-        if updated is None:
-            raise ImportServiceError("import job not found")
-        return {"updated": int(updated)}
+        return await asyncio.to_thread(self._with_conn, write)
 
     async def search_track(self, account: str, query: str, *, limit: int = 10) -> list[dict]:
         """Search a destination account's catalog for manual track assignment."""
+        return await asyncio.to_thread(self._search_track, account, query, limit)
+
+    def _search_track(self, account: str, query: str, limit: int) -> list[dict]:
         account_id = self._account(account)
         provider = self._provider_of(account_id)
         if not is_peer(provider) or not supports_playlist_writes(provider):
@@ -812,21 +736,28 @@ class ImportService:
             raise ImportServiceError("query is required")
         limit = max(1, min(int(limit or 10), 25))
 
-        settings = self._require_settings()
-        settings.apply_to_env()
-        opts = parse_args([])
-        opts.account_profiles = self._profiles
-        dest = self._build_target(account_id, opts)
-        if dest is None:
-            raise ImportServiceError("destination account is not connected")
-        if not writable_target(dest):
-            raise ImportServiceError(f"{dest.name} cannot be a playlist destination")
-        search = getattr(dest, "search_import_catalog", None) or getattr(dest, "search_candidates", None)
-        if not callable(search):
-            raise ImportServiceError("destination provider does not support catalog search")
+        if provider == "ytmusic" and self._profiles is not None:
+            profile = self._profiles.resolve(account_id)
+            if profile is None or profile.show_in_accounts is False:
+                raise ImportServiceError("destination account is not connected")
+            if not ytmusic.catalog_configured(self._profiles.environment_snapshot(account_id)):
+                raise ImportServiceError("destination account is not connected")
+            search = ytmusic.YTMusicTarget.search_public_catalog
+        else:
+            self._require_settings().apply_to_env()
+            opts = parse_args([])
+            opts.account_profiles = self._profiles
+            dest = self._build_target(account_id, opts)
+            if dest is None:
+                raise ImportServiceError("destination account is not connected")
+            if not writable_target(dest):
+                raise ImportServiceError(f"{dest.name} cannot be a playlist destination")
+            search = getattr(dest, "search_import_catalog", None) or getattr(dest, "search_candidates", None)
+            if not callable(search):
+                raise ImportServiceError("destination provider does not support catalog search")
 
         try:
-            raw = await asyncio.to_thread(search, query, limit=limit)
+            raw = search(query, limit=limit)
         except Exception as exc:
             raise ImportServiceError(f"catalog search failed: {exc}") from exc
 
