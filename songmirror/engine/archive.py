@@ -1477,8 +1477,9 @@ def update_import_job(conn, job_id, updates):
         f"UPDATE playlist_import SET {assignments} WHERE id = ?",
         [*payload.values(), str(job_id)],
     )
+    updated = get_import_job(conn, job_id)
     conn.commit()
-    return get_import_job(conn, job_id)
+    return updated
 
 
 def delete_import_job(conn, job_id):

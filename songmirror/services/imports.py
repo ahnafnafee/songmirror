@@ -144,6 +144,7 @@ class ImportService:
         self._profiles = profiles
         self._controls: dict[str, str] = {}
         self._tasks: dict[str, asyncio.Task] = {}
+        self._creation_starts: dict[str, asyncio.Task] = {}
 
     # ------------------------------------------------------------------ wiring
 
@@ -159,10 +160,10 @@ class ImportService:
     def _connect(self):
         return self.archive.connect_imports(self._cache_path())
 
-    def _with_conn(self, callback):
+    def _with_conn(self, callback, *args):
         conn = self._connect()
         try:
-            return callback(conn)
+            return callback(conn, *args)
         finally:
             conn.close()
 
@@ -614,6 +615,7 @@ class ImportService:
         return int(self._with_conn(cleanup) or 0)
 
     async def update_job(self, job_id: str, request: UpdateJobRequest) -> ImportJob:
+        await self._wait_for_creation_start(job_id)
         updates = {}
         if request.name is not None:
             name = request.name.strip()
@@ -688,20 +690,31 @@ class ImportService:
         return {"updated": len(request.decisions)}
 
     async def _save_decisions(self, job_id, decisions):
-        def write(conn):
-            # Check the job state and apply the whole edit in one transaction.
-            # SQLite can wait for a sync writer here without blocking the UI loop.
-            conn.execute("BEGIN IMMEDIATE")
+        def editable_job(conn):
             job = self.archive.get_import_job(conn, job_id)
             if job is None:
                 raise ImportServiceError("import job not found")
             if decisions and job["status"] in {ImportStatus.matching.value, ImportStatus.creating.value}:
                 raise ImportServiceError("cannot change decisions while matching or creating")
+            return job
+
+        def write(conn):
+            original = editable_job(conn)
+            if not decisions:
+                return None
+            # A share link can need a network request. Resolve it before reserving
+            # the SQLite writer, then verify that the edit still applies.
+            target_ids = [self._decision_track_id(original, item.decision, item.resolved_target_id)
+                          for item in decisions]
+            conn.execute("BEGIN IMMEDIATE")
+            current = editable_job(conn)
+            if any(current[key] != original[key] for key in
+                   ("status", "destination_account", "destination_mode", "destination_playlist_id")):
+                raise ImportServiceError("import status or destination changed; reload before saving decisions")
 
             track = None
-            for item in decisions:
+            for item, target_id in zip(decisions, target_ids, strict=True):
                 decision = item.decision
-                target_id = self._decision_track_id(job, decision, item.resolved_target_id)
                 updates = {"decision": decision.value, "resolved_target_id": target_id}
                 if decision == TrackDecision.selected:
                     updates["resolved_method"] = "manual"
@@ -820,6 +833,7 @@ class ImportService:
         return options if isinstance(options, dict) else {}
 
     async def start_matching(self, job_id: str) -> ImportJob:
+        await self._wait_for_creation_start(job_id)
         row = self._with_conn(lambda conn: self.archive.get_import_job(conn, job_id))
         if row is None:
             raise ImportServiceError("import job not found")
@@ -885,9 +899,11 @@ class ImportService:
             return False
         return True
 
-    async def create_playlist(self, job_id: str) -> ImportJob:
-        """Create or append the destination playlist for a matched import job."""
-        row = self._with_conn(lambda conn: self.archive.get_import_job(conn, job_id))
+    def _claim_creation(self, conn, job_id):
+        # Review saves use the same writer lock. Decide whether to start, finish
+        # or reject creation against the decisions that actually committed.
+        conn.execute("BEGIN IMMEDIATE")
+        row = self.archive.get_import_job(conn, job_id)
         if row is None:
             raise ImportServiceError("import job not found")
         status = ImportStatus(row["status"])
@@ -901,38 +917,50 @@ class ImportService:
             raise ImportServiceError(
                 f"import job must be ready before creating (currently {status.value})"
             )
-        tracks = self._with_conn(
-            lambda conn: self.archive.get_import_tracks(conn, job_id, offset=0, limit=1_000_000)
-        )
-        writable = [track for track in tracks if self._track_is_writable(track)]
-        already_written = any(self._write_done(track) for track in tracks)
-        if not writable and not already_written:
+        tracks = self.archive.get_import_tracks(conn, job_id, offset=0, limit=1_000_000)
+        if any(self._track_is_writable(track) for track in tracks):
+            options = self._options_dict(row)
+            options["resume_phase"] = "create"
+            updates = {
+                "status": ImportStatus.creating.value,
+                "started_at": row.get("started_at") or _utc_now_iso(),
+                "finished_at": None,
+                "error": None,
+                "options_json": json.dumps(options, ensure_ascii=False),
+            }
+        elif any(self._write_done(track) for track in tracks):
+            updates = dict(status=ImportStatus.done.value, finished_at=_utc_now_iso(), error=None)
+        else:
             raise ImportServiceError("no matched tracks are ready to write")
-        if not writable and already_written:
-            updated = self._set_status(
-                job_id,
-                ImportStatus.done,
-                finished_at=_utc_now_iso(),
-                error=None,
-            )
-            return self._job_from_row(updated)
+        return self.archive.update_import_job(conn, job_id, updates)
 
-        options = self._options_dict(row)
-        options["resume_phase"] = "create"
-        self._controls[job_id] = "run"
-        self._set_status(
-            job_id,
-            ImportStatus.creating,
-            started_at=row.get("started_at") or _utc_now_iso(),
-            finished_at=None,
-            error=None,
-            options_json=json.dumps(options, ensure_ascii=False),
-        )
-        self._tasks[job_id] = asyncio.create_task(self._create_job(job_id))
-        refreshed = self._with_conn(lambda conn: self.archive.get_import_job(conn, job_id))
-        return self._job_from_row(refreshed)
+    async def _wait_for_creation_start(self, job_id):
+        # A control request can arrive between the database commit and the
+        # registration of its worker. Wait only for that job's startup.
+        if task := self._creation_starts.get(job_id):
+            await asyncio.wait([task])
+
+    async def create_playlist(self, job_id: str) -> ImportJob:
+        """Claim the import and schedule its worker even if the requester disconnects."""
+        if job_id in self._creation_starts:
+            raise ImportServiceError("import job is already creating")
+
+        async def start():
+            try:
+                row = await asyncio.to_thread(self._with_conn, self._claim_creation, job_id)
+                if row["status"] == ImportStatus.creating.value:
+                    self._controls[job_id] = "run"
+                    self._tasks[job_id] = asyncio.create_task(self._create_job(job_id))
+                return self._job_from_row(row)
+            finally:
+                self._creation_starts.pop(job_id, None)
+
+        task = asyncio.create_task(start())
+        self._creation_starts[job_id] = task
+        return await asyncio.shield(task)
 
     async def pause(self, job_id: str) -> ImportJob:
+        await self._wait_for_creation_start(job_id)
         row = self._with_conn(lambda conn: self.archive.get_import_job(conn, job_id))
         if row is None:
             raise ImportServiceError("import job not found")
@@ -955,6 +983,7 @@ class ImportService:
         return self._job_from_row(updated)
 
     async def resume(self, job_id: str) -> ImportJob:
+        await self._wait_for_creation_start(job_id)
         row = self._with_conn(lambda conn: self.archive.get_import_job(conn, job_id))
         if row is None:
             raise ImportServiceError("import job not found")
@@ -973,6 +1002,7 @@ class ImportService:
         return await self.start_matching(job_id)
 
     async def cancel(self, job_id: str) -> ImportJob:
+        await self._wait_for_creation_start(job_id)
         row = self._with_conn(lambda conn: self.archive.get_import_job(conn, job_id))
         if row is None:
             raise ImportServiceError("import job not found")
@@ -996,6 +1026,7 @@ class ImportService:
         return self._job_from_row(updated)
 
     async def delete_job(self, job_id: str) -> None:
+        await self._wait_for_creation_start(job_id)
         row = self._with_conn(lambda conn: self.archive.get_import_job(conn, job_id))
         if row is None:
             raise ImportServiceError("import job not found")
