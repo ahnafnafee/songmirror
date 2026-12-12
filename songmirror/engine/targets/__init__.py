@@ -299,6 +299,7 @@ class AccountBoundTarget:
         self._target = target
         self._profiles = profiles
         self.account_id = profile.id
+        self.is_default_account = profile.is_default
         self.profile_label = profile.label
         self.provider = target.source
         self.source = profile.id

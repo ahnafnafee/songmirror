@@ -802,13 +802,19 @@ class YTMusicTarget(MirrorTarget):
             )) is not None
         ]
 
-    def playlist_tracks(self, playlist):
+    def playlist_tracks_for_download(self, playlist):
+        return self.playlist_tracks(playlist, require_complete=True), None
+
+    def playlist_tracks(self, playlist, *, require_complete=False):
         items = list(self._paged("playlistItems", {
             "part": "snippet,contentDetails",
             "playlistId": playlist["playlistId"],
             "maxResults": 50,
         }))
-        return self._playlist_items(playlist["playlistId"], items)
+        tracks = self._playlist_items(playlist["playlistId"], items)
+        if require_complete and len(tracks) != len(items):
+            raise TargetTransientError("YouTube Music returned playlist entries without a video ID")
+        return tracks
 
     def _liked_playlist_id(self):
         data = self._request(
@@ -1255,10 +1261,21 @@ class YTMusicBrowserTarget(YTMusicTarget):
             "thumbnails": data.get("thumbnails"),
         }
 
-    def playlist_tracks(self, playlist):
-        data = _expired(lambda: self._api.get_playlist(playlist["playlistId"], limit=None),
+    def _read_music_playlist(self, playlist):
+        return _expired(lambda: self._api.get_playlist(playlist["playlistId"], limit=None),
                         f"playlist '{playlist.get('title', '')}'") or {}
-        return self._music_tracks(data.get("tracks") or [])
+
+    def playlist_tracks(self, playlist):
+        return self._music_tracks(self._read_music_playlist(playlist).get("tracks") or [])
+
+    def playlist_tracks_for_download(self, playlist):
+        data = self._read_music_playlist(playlist)
+        rows = data.get("tracks")
+        tracks = self._music_tracks(rows or [])
+        count = _parse_count(data.get("trackCount"))
+        if rows is None or len(tracks) != len(rows) or (count is not None and len(tracks) < count):
+            raise TargetTransientError("YouTube Music returned an incomplete playlist")
+        return tracks, count
 
     def _music_tracks(self, rows):
         """Recover original video credits while retaining Music occurrences.

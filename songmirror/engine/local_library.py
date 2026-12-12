@@ -126,20 +126,18 @@ def place(src, folder, track):
     album = _first(tags, "album") or track.get("album") or "Unknown Album"
     dest = (folder / sanitize(album_artist or "Unknown Artist") / sanitize(album)
             / (sanitize(f"{artist} - {title}") + src.suffix.lower()))
-    rel = None
     try:
-        rel = dest.relative_to(folder).as_posix()
-    except ValueError:
-        return None
-    if dest.exists():
-        return rel
-    try:
+        rel = dest.relative_to(folder)
+        if dest.resolve() != folder.resolve() / rel or dest.is_symlink():
+            return None
+        if dest.exists():
+            return rel.as_posix()
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
-    except OSError as exc:
-        log_warn(f"could not copy '{src.name}': {exc!r}", tag=TAG)
+    except (OSError, RuntimeError, ValueError) as exc:
+        log_warn(f"could not copy '{src.name}' ({type(exc).__name__})", tag=TAG)
         return None
-    return rel
+    return rel.as_posix()
 
 
 def configured(root=None):
