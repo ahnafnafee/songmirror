@@ -149,13 +149,29 @@ def rotate_browser_cookie(auth_file):
         return False
 
 
+def _preferred_browser_file(config):
+    browser = config.get("YTMUSIC_BROWSER_AUTH")
+    preferred = config.get("YTMUSIC_PREFER_BROWSER", "").lower() in ("1", "on", "true", "yes")
+    if preferred and browser and os.path.isfile(browser):
+        return browser
+    return None
+
+
+def catalog_configured(config):
+    """Check the selected profile without rotating cookies or refreshing tokens."""
+    if _preferred_browser_file(config):
+        return True
+    return bool(config.get("YTMUSIC_OAUTH_CLIENT_ID") and config.get("YTMUSIC_OAUTH_CLIENT_SECRET")
+                and os.path.isfile(oauth_token_path(environ=config)))
+
+
 def build():
     """A ready YT target, or None (logged) when YT isn't set up. Prefers the
     no-quota browser (youtubei) backend when YTMUSIC_PREFER_BROWSER is on and
     YTMUSIC_BROWSER_AUTH points at a ytmusicapi browser-auth file; otherwise the
     durable OAuth Data API (the default)."""
-    browser = os.getenv("YTMUSIC_BROWSER_AUTH", "")
-    if os.getenv("YTMUSIC_PREFER_BROWSER", "").lower() in ("1", "on", "true", "yes") and browser and os.path.exists(browser):
+    browser = _preferred_browser_file(os.environ)
+    if browser:
         try:
             if rotate_browser_cookie(browser):
                 log_note("refreshed the YouTube Music session cookie", tag="yt")
@@ -870,7 +886,8 @@ class YTMusicTarget(MirrorTarget):
         polite_sleep(0.4)
         return best_id, method
 
-    def _normalize_search_result(self, cand):
+    @staticmethod
+    def _normalize_search_result(cand):
         vid = cand.get("videoId")
         if not vid:
             return None
@@ -898,7 +915,8 @@ class YTMusicTarget(MirrorTarget):
             "external_url": f"https://music.youtube.com/watch?v={vid}",
         }
 
-    def _promote_transport_error(self, exc, filt):
+    @staticmethod
+    def _promote_transport_error(exc, filt):
         """Promote ytmusicapi-wrapped transport failures so callers do not cache empty misses.
 
         ytmusicapi often surfaces bot-detection/throttle and connection failures as
@@ -929,6 +947,17 @@ class YTMusicTarget(MirrorTarget):
             ) from exc
 
     def search_candidates(self, query, *, limit=5):
+        return self._catalog_candidates(self._ytm, query, limit, retry=True)
+
+    @classmethod
+    def search_public_catalog(cls, query, *, limit):
+        """Interactive lookup uses a separate anonymous client and surfaces throttling immediately."""
+        from ytmusicapi import YTMusic
+
+        return cls._catalog_candidates(YTMusic(), query, limit, retry=False)
+
+    @classmethod
+    def _catalog_candidates(cls, client, query, limit, *, retry):
         query = str(query or "").strip()
         if not query:
             return []
@@ -936,19 +965,19 @@ class YTMusicTarget(MirrorTarget):
         seen = set()
         for filt in ("songs", "videos"):
             try:
-                results = _with_backoff(
-                    lambda q=query, f=filt: self._ytm.search(q, filter=f, limit=max(limit, 1)),
-                    f"{filt}",
-                )
+                def fetch():
+                    return client.search(query, filter=filt, limit=max(limit, 1))
+
+                results = _with_backoff(fetch, filt) if retry else fetch()
             except TargetAuthError:
                 raise
             except TargetTransientError:
                 raise
             except Exception as exc:
-                self._promote_transport_error(exc, filt)
+                cls._promote_transport_error(exc, filt)
                 results = []
             for cand in results or []:
-                normalized = self._normalize_search_result(cand)
+                normalized = cls._normalize_search_result(cand)
                 if not normalized or normalized["id"] in seen:
                     continue
                 seen.add(normalized["id"])
