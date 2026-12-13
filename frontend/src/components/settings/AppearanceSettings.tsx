@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
 import { LuCheck, LuCopy, LuDownload, LuPencil, LuRotateCcw, LuTrash2, LuUpload } from 'react-icons/lu'
 
+import { FontSettingsPanel } from '@/components/settings/FontPicker'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Segmented } from '@/components/ui/Segmented'
@@ -254,9 +255,9 @@ export function AppearanceSettings() {
             variant="ghost"
             size="sm"
             className="ms-auto"
-            disabled={appearance.themeId === DEFAULT_THEME_ID && !appearance.accent && appearance.font === 'google-sans'}
+            disabled={appearance.themeId === DEFAULT_THEME_ID && !appearance.accent && !appearance.fonts.ui && !appearance.fonts.mono}
             onClick={() => {
-              setAppearance((current) => ({ ...current, themeId: DEFAULT_THEME_ID, accent: null, font: 'google-sans' }))
+              setAppearance((current) => ({ ...current, themeId: DEFAULT_THEME_ID, accent: null, fonts: { ...current.fonts, ui: '', mono: '' } }))
               setEditingId(null)
               setMessage(null)
             }}
@@ -284,16 +285,7 @@ export function AppearanceSettings() {
 
       <AccentSettings appearance={appearance} />
 
-      <SettingsGroup label={t('FONT')}>
-        <div>
-        <Segmented
-          ariaLabel={t('Font')}
-          value={appearance.font}
-          onChange={(font) => setAppearance((current) => ({ ...current, font: font === 'system' ? 'system' : 'google-sans' }))}
-          options={[{ value: 'google-sans', label: 'Google Sans' }, { value: 'system', label: t('System font') }]}
-        />
-        </div>
-      </SettingsGroup>
+      <FontSettingsPanel />
 
       <ConfirmDialog
         open={deleting !== null}

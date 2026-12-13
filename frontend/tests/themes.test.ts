@@ -136,7 +136,7 @@ test('persisted appearance migrates the legacy key and drops invalid data', () =
     ],
   }), 'light')
   assert.equal(stored.mode, 'system')
-  assert.equal(stored.font, 'system')
+  assert.equal(stored.fonts.ui, 'system') // the old font toggle migrates to the picker
   assert.deepEqual(stored.accent, { color: '#1f5fbf' })
   assert.deepEqual(stored.customThemes.map((t) => t.id), ['custom-abc'])
   assert.equal(stored.themeId, 'custom-abc')

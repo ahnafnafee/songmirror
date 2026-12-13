@@ -20,13 +20,18 @@
   if (mode === 'system') mode = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   if (mode === 'dark') root.classList.add('dark')
   root.style.colorScheme = mode
-  if (appearance.font === 'system') root.setAttribute('data-font', 'system')
   var tokens = vars && typeof vars[mode] === 'object' ? vars[mode] : {}
   var name = /^--(color|radius)-[a-z0-9-]{1,40}$/
   var value = /^(#[0-9a-f]{6}|rgb\(\d{1,3} \d{1,3} \d{1,3} \/ 0?\.\d{1,3}\)|\d{1,2}px)$/i
+  // Font stacks: one quoted family without quote, escape or CSS syntax
+  // characters, then the authored fallback stack. Uploaded faces load later.
+  var fontName = /^--font-(sans|mono)$/
+  var fontValue = /^("[^"\\;{}()<>\n]{1,64}", )?var\(--font-(system|mono-fallback)\)$/
   for (var key in tokens) {
-    if (Object.prototype.hasOwnProperty.call(tokens, key) && name.test(key) && typeof tokens[key] === 'string' && value.test(tokens[key])) {
+    if (!Object.prototype.hasOwnProperty.call(tokens, key) || typeof tokens[key] !== 'string') continue
+    if ((name.test(key) && value.test(tokens[key])) || (fontName.test(key) && fontValue.test(tokens[key]))) {
       root.style.setProperty(key, tokens[key])
+      if (key === '--font-sans') root.setAttribute('data-font', 'custom')
     }
   }
 })()

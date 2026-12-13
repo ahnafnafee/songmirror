@@ -9,7 +9,7 @@
 @import 'tailwindcss';
 
 /* Class-based dark mode: toggled by the `dark` class on <html> (see
-   useDarkMode), not solely the OS preference, so users can override it. */
+   src/lib/appearance.ts), not solely the OS preference, so users can override it. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
@@ -20,7 +20,10 @@
      does not cover (Arabic, Indic, CJK) fall through to --font-system. */
   --font-system: ui-sans-serif, system-ui, 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Nirmala UI', 'Microsoft YaHei', 'Yu Gothic', 'Malgun Gothic', sans-serif;
   --font-sans: 'Google Sans Flex Variable', 'Google Sans Flex', 'Google Sans', var(--font-system);
-  --font-mono: 'Google Sans Code Variable', 'Google Sans Code', ui-monospace, Menlo, 'Noto Sans Arabic', 'Nirmala UI', 'Microsoft YaHei', 'Yu Gothic', 'Malgun Gothic', monospace;
+  --font-mono-fallback: ui-monospace, Menlo, 'Noto Sans Arabic', 'Nirmala UI', 'Microsoft YaHei', 'Yu Gothic', 'Malgun Gothic', monospace;
+  --font-mono: 'Google Sans Code Variable', 'Google Sans Code', var(--font-mono-fallback);
+  /* A family picked in Appearance > Font replaces --font-sans or --font-mono
+     inline on <html>, always followed by the fallback stack above. */
   /* display voice = --font-sans at font-weight 850-900, font-stretch
      115-125%, uppercase — see the .text-display utility below. For
      mastheads, big states ("RUNNING…"), empty rooms — never controls. */
@@ -228,10 +231,6 @@
     font-family: var(--font-sans);
     color-scheme: light dark;
   }
-  /* Appearance > Font > System (see src/lib/appearance.ts). */
-  html[data-font='system'] {
-    --font-sans: var(--font-system);
-  }
   html[dir='rtl'] {
     --progress-start: 100%;
     --progress-end: -400%;
@@ -327,6 +326,12 @@ body {
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+
+/* A picked font may ship a single weight; let headings synthesize bold
+   instead of losing the hierarchy. The bundled default keeps real weights. */
+html[data-font='custom'] body {
+  font-synthesis: weight style;
 }
 
 /* Slim, low-contrast scrollbars for inset wells (live feed, etc). */

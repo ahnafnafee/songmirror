@@ -2,10 +2,11 @@
  * data. Pure: the DOM side lives in appearance.ts. */
 import { contrast, ensureContrast, isDark, mix, parseColor, shiftLightness, toHex, withAlpha } from './color.ts'
 import type { Rgb } from './color.ts'
+import { DEFAULT_FONTS, parseFonts, sanitizeFamily } from './fonts.ts'
+import type { FontSettings } from './fonts.ts'
 
 export type Mode = 'light' | 'dark' | 'system'
 export type Variant = 'light' | 'dark'
-export type FontChoice = 'google-sans' | 'system'
 
 /** The tokens a theme author edits; every other surface token is derived. */
 export const THEME_KEYS = ['bg', 'surface', 'text', 'border', 'accent'] as const
@@ -21,6 +22,13 @@ export interface Theme {
   light: Palette
   dark: Palette
   radius: Radius
+  /** Optional family names (never files) applied while the user keeps the default font. */
+  fonts?: ThemeFonts
+}
+
+export interface ThemeFonts {
+  ui?: string
+  mono?: string
 }
 
 export type AccentChoice = { preset: string } | { color: string } | null
@@ -29,7 +37,7 @@ export interface Appearance {
   mode: Mode
   themeId: string
   accent: AccentChoice
-  font: FontChoice
+  fonts: FontSettings
   customThemes: Theme[]
 }
 
@@ -74,7 +82,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   mode: 'dark',
   themeId: DEFAULT_THEME_ID,
   accent: null,
-  font: 'google-sans',
+  fonts: DEFAULT_FONTS,
   customThemes: [],
 }
 
@@ -229,7 +237,18 @@ export function normalizeThemeData(value: unknown): { theme: Omit<Theme, 'id'> }
   const dark = normalizePalette(value.dark)
   if (!light || !dark) return { error: 'invalid-colors' }
   const radius = RADII.includes(value.radius as Radius) ? (value.radius as Radius) : 'default'
-  return { theme: { name, light, dark, radius } }
+  const fonts = normalizeThemeFonts(value.fonts)
+  return { theme: { name, light, dark, radius, ...(fonts ? { fonts } : {}) } }
+}
+
+function normalizeThemeFonts(value: unknown): ThemeFonts | null {
+  if (!isRecord(value)) return null
+  const fonts: ThemeFonts = {}
+  for (const slot of ['ui', 'mono'] as const) {
+    const family = sanitizeFamily(value[slot])
+    if (family) fonts[slot] = family
+  }
+  return fonts.ui || fonts.mono ? fonts : null
 }
 
 export function parseThemeJson(text: string): { theme: Omit<Theme, 'id'> } | { error: ThemeImportError } {
@@ -244,8 +263,8 @@ export function parseThemeJson(text: string): { theme: Omit<Theme, 'id'> } | { e
 }
 
 export function themeToJson(theme: Theme): string {
-  const { name, light, dark, radius } = theme
-  return JSON.stringify({ songmirrorTheme: 1, name, radius, light, dark }, null, 2) + '\n'
+  const { name, light, dark, radius, fonts } = theme
+  return JSON.stringify({ songmirrorTheme: 1, name, radius, light, dark, ...(fonts ? { fonts } : {}) }, null, 2) + '\n'
 }
 
 function normalizeAccent(value: unknown): AccentChoice {
@@ -279,7 +298,7 @@ export function parseAppearance(raw: string | null, legacyMode: string | null): 
     mode: ['light', 'dark', 'system'].includes(value.mode as string) ? (value.mode as Mode) : migrated.mode,
     themeId: typeof value.themeId === 'string' && known.includes(value.themeId) ? value.themeId : DEFAULT_THEME_ID,
     accent: normalizeAccent(value.accent),
-    font: value.font === 'system' ? 'system' : 'google-sans',
+    fonts: parseFonts(value.fonts, value.font),
     customThemes,
   }
 }

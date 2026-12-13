@@ -9,6 +9,9 @@ import {
   BUILT_IN_THEMES, DEFAULT_THEME_ID, THEME_KEYS, parseAppearance, resolveAccent, variantVars,
 } from './themes.ts'
 import type { Appearance, ContrastNote, Mode, Palette, Theme, Variant } from './themes.ts'
+import { fontStack } from './fonts.ts'
+import type { FontSlot } from './fonts.ts'
+import { loadUploadedFont } from './fontStore.ts'
 
 export function modeLabel(mode: Mode): string {
   return mode === 'light' ? t('Light') : mode === 'dark' ? t('Dark') : t('System')
@@ -104,15 +107,30 @@ export function resolvedVariant(current: Appearance = state): Variant {
   return current.mode
 }
 
+/** --font-sans / --font-mono for the user's picks, falling back to the active
+ * theme's family names while a slot is left at the default. */
+export function fontVars(current: Appearance = state): TokenMap {
+  const theme = findTheme(current, current.themeId)
+  const vars: TokenMap = {}
+  for (const [slot, name] of [['ui', '--font-sans'], ['mono', '--font-mono']] as [FontSlot, string][]) {
+    const pick = current.fonts[slot] || (theme?.fonts?.[slot] ? `family:${theme.fonts[slot]}` : '')
+    const stack = fontStack(pick, slot, current.fonts.uploads)
+    if (stack) vars[name] = stack
+    if (pick.startsWith('upload:')) void loadUploadedFont(pick.slice(7))
+  }
+  return vars
+}
+
 function apply() {
   const root = document.documentElement
   const variant = resolvedVariant()
   root.classList.toggle('dark', variant === 'dark')
   root.style.colorScheme = variant
-  if (state.font === 'system') root.dataset.font = 'system'
+  const fonts = fontVars()
+  if (fonts['--font-sans']) root.dataset.font = 'custom'
   else delete root.dataset.font
   for (const name of applied) root.style.removeProperty(name)
-  const both = { light: computeVariant(state, 'light').vars, dark: computeVariant(state, 'dark').vars }
+  const both = { light: { ...computeVariant(state, 'light').vars, ...fonts }, dark: { ...computeVariant(state, 'dark').vars, ...fonts } }
   for (const [name, value] of Object.entries(both[variant])) root.style.setProperty(name, value)
   applied = Object.keys(both[variant])
   try {
