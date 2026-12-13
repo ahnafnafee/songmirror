@@ -31,7 +31,7 @@ import spotipy
 
 from . import local_library, media, spotify, spotify_cookie, spotify_web
 from .logs import fmt_secs, log_download, log_miss, log_note, log_section, log_summary, log_warn
-from .matching import track_artist
+from .matching import CATALOG_DURATION_TOLERANCE_MS, track_artist
 from .matching import normalize_text as _norm
 from .resolve_cache import _writer_lock
 from .targets import target_provider
@@ -405,14 +405,16 @@ def _recording_paths(folder, tracks, audio_files):
             if full != primary:
                 uncertain.update(by_key.get(f"{primary}|{title}", ()))
         if rel:
-            claims.setdefault(identities[rel], []).append((isrc, title, full))
+            claims.setdefault(identities[rel], []).append((isrc, title, full, track.get("duration_ms")))
         resolved.append(rel)
 
     conflicts = set()
     for identity, recordings in claims.items():
-        ids = {isrc for isrc, _, _ in recordings if isrc}
-        same_isrc = len(ids) == 1 and all(isrc for isrc, _, _ in recordings)
-        if len(ids) > 1 or (not same_isrc and len({row[1:] for row in recordings}) > 1):
+        ids = {row[0] for row in recordings if row[0]}
+        same_isrc = len(ids) == 1 and all(row[0] for row in recordings)
+        durations = [row[3] for row in recordings if isinstance(row[3], (int, float)) and row[3] > 0]
+        duration_conflict = bool(durations and max(durations) - min(durations) > CATALOG_DURATION_TOLERANCE_MS)
+        if len(ids) > 1 or duration_conflict or (not same_isrc and len({row[1:3] for row in recordings}) > 1):
             conflicts.add(identity)
     rejected = {rel for rel, identity in identities.items() if identity in conflicts}
     return [None if rel in rejected else rel for rel in resolved], uncertain | rejected

@@ -106,3 +106,20 @@ def test_partial_credits_never_replace_a_missing_duet(tmp_path):
     assert simulate(False) == ({"solo": solo}, ["duet", "duet"], [solo])
     assert simulate(True) == ({"solo": solo, "duet": duet}, [], [duet, solo, duet])
     assert simulate(True, hardlinked=True) == ({}, ["duet", "solo", "duet"], [])
+
+
+def test_incompatible_durations_do_not_share_an_audio_file(tmp_path):
+    path = tmp_path / "Star - Song.mp3"
+    path.write_bytes((bytes.fromhex("fffb9064") + bytes(413)) * 4)
+    rows = downloads._read_tracks_from_web_rows([
+        {"id": "single", "name": "Song", "artists": ["Star"], "added_at": "2025-01-01T00:00:00Z"},
+        {"id": "long", "name": "Song", "artists": ["Star"], "added_at": "2025-01-01T00:00:00Z"},
+    ])
+    rows[0]["duration_ms"], rows[1]["duration_ms"] = 91000, 380000
+    *_, files, missing = downloads.finalize_folder(tmp_path, rows, newest_first=None)
+    assert files == {} and missing == ["single", "long"]
+
+    rows[1]["duration_ms"] = 96000
+    *_, files, missing = downloads.finalize_folder(tmp_path, rows, newest_first=None)
+    assert files == {"single": path.name, "long": path.name}
+    assert missing == []
