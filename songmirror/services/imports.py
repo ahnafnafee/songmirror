@@ -203,6 +203,7 @@ class ImportService:
             source_name=row.get("source_name"),
             source_description=row.get("source_description"),
             destination_account=row["destination_account"],
+            destination_provider=self._provider_of(row["destination_account"]),
             destination_playlist_id=row.get("destination_playlist_id"),
             destination_name=row["destination_name"],
             destination_description=row.get("destination_description") or "",

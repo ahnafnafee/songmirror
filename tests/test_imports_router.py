@@ -106,6 +106,15 @@ class TestImportsRouter:
         response = client.get("/api/imports/search-track")
         assert response.status_code == 422  # Missing required params
 
+    def test_resumed_import_identifies_its_destination_provider(self, client):
+        profile = client.app.state.account_profiles.create("ytmusic", "Other channel")
+        created = client.post("/api/imports/text", json={"destination_account": profile.id, "text": "Artist - Track"})
+        assert created.status_code == 201, created.text
+        resumed = client.get(f"/api/imports/{created.json()['id']}")
+        assert resumed.status_code == 200, resumed.text
+        job = resumed.json()["job"]
+        assert (job["destination_account"], job["destination_provider"]) == (profile.id, "ytmusic")
+
     def test_youtube_manual_match_during_profile_activation(self, client, monkeypatch, tmp_path):
         profiles = client.app.state.account_profiles
         account = profiles.default_id("ytmusic")

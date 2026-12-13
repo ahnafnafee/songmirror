@@ -56,6 +56,7 @@ class ImportJob(BaseModel):
     source_name: Optional[str] = None
     source_description: Optional[str] = None
     destination_account: str
+    destination_provider: Optional[str] = None
     destination_playlist_id: Optional[str] = None
     destination_name: str
     destination_description: str = ""

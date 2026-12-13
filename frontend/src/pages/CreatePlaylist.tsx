@@ -202,9 +202,8 @@ export default function CreatePlaylist() {
   const destinationPlaylists = destinationPlaylistEntries[destinationAccount]?.playlists ?? []
   const destinationPlaylistsLoading = Boolean(destinationPlaylistEntries[destinationAccount]?.loading)
   const destinationAccountRecord = writableAccounts.find((a) => a.id === destinationAccount)
-  const searchProvider = accounts?.find((account) => account.id === job?.destination_account
+  const searchProvider = job?.destination_provider ?? accounts?.find((account) => account.id === job?.destination_account
     || (account.is_default && account.provider === job?.destination_account))?.provider
-  const waitingForSearchProvider = !searchProvider && loadingAccounts && !accountsError
   const youtubeSearch = searchProvider === 'ytmusic'
   const originalQuery = searchModalTrack ? trackSearchQuery(searchModalTrack) : ''
   const enteredLink = searchQuery.trim() !== originalQuery
@@ -487,7 +486,7 @@ export default function CreatePlaylist() {
 
   async function handleSearch() {
     const query = searchQuery.trim()
-    if (!query || !job || waitingForSearchProvider || searching || assigning) return
+    if (!query || !job || searching || assigning) return
     const controller = new AbortController()
     searchRequest.current = controller
     setSearching(true)
@@ -1366,13 +1365,13 @@ export default function CreatePlaylist() {
             }}
           />
           <div>
-            <Button onClick={() => void handleSearch()} loading={searching} disabled={waitingForSearchProvider || !searchQuery.trim() || assigning}>
+            <Button onClick={() => void handleSearch()} loading={searching} disabled={!searchQuery.trim() || assigning}>
               {t('Search')}
             </Button>
           </div>
-          {!searchProvider && (waitingForSearchProvider || accountsError) && (
+          {!searchProvider && (loadingAccounts || accountsError) && (
             <div role="status" className="flex items-center gap-2 text-sm text-text-3">
-              {waitingForSearchProvider ? t('Loading accounts…') : (
+              {loadingAccounts ? t('Loading accounts…') : (
                 <>
                   {t('Could not load accounts: {{accountsError}}', { accountsError })}
                   <Button variant="secondary" onClick={() => void refreshAccounts()}>{t('Retry')}</Button>

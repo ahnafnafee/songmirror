@@ -187,7 +187,7 @@ async function main() {
     let releaseAccounts
     const youtube = { youtube: true, searches: [], invalidLink: watchUrl + ' bad',
       accountsReady: new Promise(resolve => { releaseAccounts = resolve }),
-      reviewJob: { ...shazam.reviewJob, destination_account: 'profile-yt' },
+      reviewJob: { ...shazam.reviewJob, destination_account: 'profile-yt', destination_provider: 'ytmusic' },
       track: { ...shazam.track, title: watchUrl, artist: '' } }
     const ytReview = await makePage(youtube)
     await ytReview.goto(base + '/create-playlist?resume=review')
@@ -195,12 +195,7 @@ async function main() {
     const picker = ytReview.getByRole('dialog', { name: 'Search for Track' })
     const input = picker.getByRole('textbox', { name: 'Search' })
     assert.equal(await input.inputValue(), watchUrl)
-    await picker.getByText('Loading accounts…').waitFor()
-    await input.press('Enter')
-    assert.equal(await picker.getByRole('button', { name: 'Search', exact: true }).isDisabled(), true)
-    assert.deepEqual(youtube.searches, [])
-    releaseAccounts()
-    await picker.getByRole('radio', { name: 'Text', exact: true }).waitFor()
+    await picker.getByRole('radio', { name: 'Text', exact: true }).waitFor({ timeout: 5000 })
     await input.press('Enter')
     await picker.getByRole('button', { name: /Catalog title match/ }).waitFor()
     await input.fill(youtube.invalidLink)
@@ -220,11 +215,15 @@ async function main() {
       ['https://youtu.be/HtmX1gFinUA', 'text'], [watchUrl, 'link']])
     await picker.waitFor({ state: 'hidden' })
     assert.deepEqual(youtube.decision, { decision: 'selected', resolved_target_id: 'HtmX1gFinUA' })
+    releaseAccounts()
     await ytReview.close()
     console.log('PASS: URL-shaped titles and pasted YouTube links support both explicit search modes')
 
-    for (const accountList of ['failed', 'empty']) {
-      const saved = { youtube: true, searches: [], reviewJob: youtube.reviewJob, track: youtube.track, accountList }
+    for (const accountList of ['pending', 'failed', 'empty']) {
+      let finishRequest
+      const saved = { youtube: true, searches: [],
+        reviewJob: { ...shazam.reviewJob, destination_account: 'profile-yt' }, track: youtube.track, accountList,
+        accountsReady: accountList === 'pending' ? new Promise(resolve => { finishRequest = resolve }) : undefined }
       const page = await makePage(saved)
       await page.goto(base + '/create-playlist?resume=review')
       await page.getByRole('button', { name: 'Search & Assign', exact: true }).click()
@@ -235,9 +234,10 @@ async function main() {
       await dialog.waitFor({ state: 'hidden' })
       assert.deepEqual(saved.searches, [[watchUrl, null]])
       assert.deepEqual(saved.decision, { decision: 'selected', resolved_target_id: 'catalog-hit' })
+      finishRequest?.()
       await page.close()
     }
-    console.log('PASS: resumed imports can search and assign when the account list fails or omits the destination')
+    console.log('PASS: resumed imports can search and assign with missing provider metadata and pending, failed, or empty accounts')
 
     const tied = {
       reviewJob: { ...job, matched_tracks: 0, needs_review: 1 },
