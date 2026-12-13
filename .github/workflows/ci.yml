@@ -94,6 +94,9 @@ jobs:
       - name: Check translation catalogs and localized READMEs
         run: pnpm -C frontend i18n:check
 
+      - name: Frontend unit tests
+        run: pnpm -C frontend test:unit
+
       - name: Build (typecheck + bundle)
         run: pnpm -C frontend build
 

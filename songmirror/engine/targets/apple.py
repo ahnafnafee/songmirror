@@ -20,6 +20,7 @@ from .base import (
     TargetAuthError,
     TargetCapabilityError,
     TargetTransientError,
+    TargetWriteUnavailableError,
 )
 from .provider_utils import compatible_isrc_candidates, source_playlist_details
 
@@ -29,6 +30,15 @@ from .provider_utils import compatible_isrc_candidates, source_playlist_details
 _COUNT_CACHE = {}
 _PUBLIC_SEARCH_URL = "https://itunes.apple.com/search"
 _FAVORITES_URL = "https://api.music.apple.com/v1/me/favorites"
+# Some accounts and tokens get 404 from the favorites write endpoint even though
+# the tagged Favorite Songs playlist still reads.
+_FAVORITES_WRITE_UNAVAILABLE = (
+    "Apple Music returned 404 for the favorites write endpoint (/v1/me/favorites), so this "
+    "account or token cannot add or remove Favorite Songs. Apple likes are still read from "
+    "Favorite Songs and copied to the other services. To write likes to Apple, edit the sync "
+    "and send Apple Music liked tracks to a playlist instead of Favorite Songs on the "
+    "Playlists step, or re-capture APPLE_BEARER_TOKEN / APPLE_USER_TOKEN from music.apple.com."
+)
 # Apple's documented public Search API is limited to roughly 20 calls/minute.
 # It is only a fallback after amp-api throttles, so pace it independently.
 _PUBLIC_SEARCH_INTERVAL_S = 3.1
@@ -363,23 +373,25 @@ class AppleMusicTarget(MirrorTarget):
 
     def add_favorite_tracks(self, target_ids):
         for target_id in target_ids:
-            self._request(
-                "POST",
-                _FAVORITES_URL,
-                params={"ids[songs]": str(target_id)},
-            )
+            self._favorites_write("POST", target_id)
             polite_sleep(0.4)
 
     def remove_favorite_track(self, track):
         target_id = self.track_id(track)
         if not target_id:
             return
-        self._request(
-            "DELETE",
+        self._favorites_write("DELETE", target_id)
+        polite_sleep(0.4)
+
+    def _favorites_write(self, method, target_id):
+        response = self._request(
+            method,
             _FAVORITES_URL,
             params={"ids[songs]": str(target_id)},
+            ok404=True,
         )
-        polite_sleep(0.4)
+        if response is None:
+            raise TargetWriteUnavailableError(_FAVORITES_WRITE_UNAVAILABLE)
 
     def track_id(self, track):
         return track.get("catalog_id")

@@ -11,7 +11,14 @@ import pytest
 
 from songmirror.engine import archive
 from songmirror.engine.matching import spotify_track_keys, track_key
-from songmirror.engine.targets.base import TargetTransientError, _entry_cids, _merge, reconcile
+from songmirror.engine.targets.base import (
+    TargetCapabilityError,
+    TargetTransientError,
+    TargetWriteUnavailableError,
+    _entry_cids,
+    _merge,
+    reconcile,
+)
 from songmirror.engine.targets.subsonic import SubsonicTarget
 
 
@@ -571,6 +578,87 @@ def test_reconcile_uses_the_collection_resource_boundary(tmp_path):
 
     assert stats["added"] == 1
     assert apple.added == ["B"]
+    conn.close()
+
+
+def test_reconcile_treats_an_unwritable_liked_peer_as_read_only(tmp_path):
+    class ReadOnlyPeer(_P):
+        def add(self, _playlist, _ids):
+            raise TargetWriteUnavailableError("favorites write endpoint unavailable")
+
+        def remove(self, _playlist, _raw):
+            raise TargetWriteUnavailableError("favorites write endpoint unavailable")
+
+    conn = archive.connect(str(tmp_path / "liked-read-only.db"))
+    for source in ("spotify", "apple", "ytmusic"):
+        archive.set_playlist_state(conn, "liked songs", source, {"i:A"})
+    # Apple liked C and Spotify liked B since the last pass.
+    apple = ReadOnlyPeer("apple", ["A", "C"])
+    spotify = _P("spotify", ["A", "B"])
+    ytmusic = _P("ytmusic", ["A"])
+    peers = [apple, spotify, ytmusic]
+
+    stats = reconcile(
+        peers, "Liked Songs", {p.source: {"id": p.source} for p in peers},
+        _caches("apple", "spotify", "ytmusic"), conn,
+        execute=True, max_removals=25, max_adds=200,
+    )
+
+    assert sorted(spotify.added) == ["C"]
+    assert sorted(ytmusic.added) == ["B", "C"]
+    assert stats["failed"] == 1 and stats["clean"] is False
+    assert "apple is read-only this pass" in stats["failures"][0]["error"]
+    # Apple's baseline is what it holds; the add it could not apply is retried
+    # because the other peers' baselines carry B.
+    assert archive.get_playlist_state(conn, "liked songs", "apple") == {"i:A", "i:C"}
+    assert archive.get_playlist_state(conn, "liked songs", "ytmusic") == {"i:A"}
+    conn.close()
+
+
+def test_reconcile_stops_removals_on_an_unwritable_peer_and_retries_them(tmp_path):
+    class ReadOnlyPeer(_P):
+        writable = False
+
+        def remove(self, playlist, raw):
+            if not self.writable:
+                raise TargetWriteUnavailableError("favorites write endpoint unavailable")
+            return super().remove(playlist, raw)
+
+    conn = archive.connect(str(tmp_path / "liked-read-only-removal.db"))
+    baseline = {"i:A", "i:B", "i:GONE"}
+    for source in ("apple", "spotify", "ytmusic"):
+        archive.set_playlist_state(conn, "liked songs", source, baseline)
+    # GONE was unliked on YouTube Music; the removal needs two trusted passes.
+    apple = ReadOnlyPeer("apple", ["A", "B", "GONE"])
+    spotify = _P("spotify", ["A", "B", "GONE"])
+    ytmusic = _P("ytmusic", ["A", "B"])
+    peers = [apple, spotify, ytmusic]
+    args = (peers, "Liked Songs", {p.source: {"id": p.source} for p in peers},
+            _caches("apple", "spotify", "ytmusic"), conn)
+
+    first = reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert first["removed"] == 0 and first["failed"] == 0
+    assert archive.get_pending_removals(conn, "liked songs", "ytmusic") == {"i:GONE"}
+
+    second = reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert spotify.removed == ["GONE"]
+    assert apple.removed == []
+    assert second["removed"] == 1
+    assert second["failed"] == 1 and second["clean"] is False
+    assert "apple is read-only this pass" in second["failures"][0]["error"]
+    # Apple owes the removal: GONE is kept out of its baseline and retried.
+    assert archive.get_playlist_state(conn, "liked songs", "apple") == {"i:A", "i:B"}
+    assert archive.get_owed_removals(conn, "liked songs", "apple") == {"i:GONE"}
+    assert archive.get_playlist_state(conn, "liked songs", "spotify") == {"i:A", "i:B"}
+
+    apple.writable = True
+    third = reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert apple.removed == ["GONE"]
+    assert third["failed"] == 0
+    assert archive.get_owed_removals(conn, "liked songs", "apple") == set()
+    fourth = reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert fourth["clean"] is True and fourth["removed"] == 0
+    assert archive.get_playlist_state(conn, "liked songs", "apple") == {"i:A", "i:B"}
     conn.close()
 
 
@@ -2572,3 +2660,106 @@ if __name__ == "__main__":
         t()
         print(f"ok  {t.__name__}")
     print("\nOK: all checks passed")
+
+
+def test_reconcile_unwritable_peer_does_not_freeze_other_baselines(tmp_path):
+    class ReadOnlyPeer(_P):
+        writable = False
+
+        def add(self, playlist, ids):
+            if not self.writable:
+                raise TargetWriteUnavailableError("favorites write endpoint unavailable")
+            return super().add(playlist, ids)
+
+    conn = archive.connect(str(tmp_path / "liked-read-only-baselines.db"))
+    for source in ("apple", "spotify", "ytmusic"):
+        archive.set_playlist_state(conn, "liked songs", source, {"i:A"})
+    apple = ReadOnlyPeer("apple", ["A", "C"])
+    spotify = _P("spotify", ["A", "B"])
+    ytmusic = _P("ytmusic", ["A"])
+    peers = [apple, spotify, ytmusic]
+    args = (peers, "Liked Songs", {p.source: {"id": p.source} for p in peers},
+            _caches("apple", "spotify", "ytmusic"), conn)
+
+    for _ in range(2):
+        stats = reconcile(*args, execute=True, max_removals=25, max_adds=200)
+        assert stats["failed"] == 1
+        assert "apple is read-only this pass" in stats["failures"][0]["error"]
+    assert archive.get_playlist_state(conn, "liked songs", "ytmusic") == {"i:A", "i:B", "i:C"}
+    # Apple's baseline never records the add it could not apply.
+    assert "i:B" not in archive.get_playlist_state(conn, "liked songs", "apple")
+
+    # The user unlikes B on Spotify; YouTube Music's copy must not bring it back.
+    spotify._isrcs.remove("B")
+    for _ in range(3):
+        reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert "B" not in spotify._isrcs and "B" not in ytmusic._isrcs
+    assert "B" not in spotify.added[1:]
+
+    # Apple converges once writes work again: it gets D, liked meanwhile.
+    spotify._isrcs.append("D")
+    apple.writable = True
+    for _ in range(2):
+        stats = reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert stats["failed"] == 0
+    assert sorted(apple._isrcs) == sorted(spotify._isrcs) == sorted(ytmusic._isrcs) == ["A", "C", "D"]
+    conn.close()
+
+
+class _WriteUnavailablePeer(_P):
+    writable = False
+
+    def add(self, playlist, ids):
+        if not self.writable:
+            raise TargetWriteUnavailableError("favorites write endpoint unavailable")
+        return super().add(playlist, ids)
+
+    def remove(self, playlist, raw):
+        if not self.writable:
+            raise TargetWriteUnavailableError("favorites write endpoint unavailable")
+        return super().remove(playlist, raw)
+
+
+def test_relike_survives_while_a_peer_cannot_write(tmp_path):
+    conn = archive.connect(str(tmp_path / "liked-relike.db"))
+    for source in ("apple", "spotify", "tidal"):
+        archive.set_playlist_state(conn, "liked songs", source, {"i:X", "i:Y"})
+    apple = _WriteUnavailablePeer("apple", ["X", "Y"])
+    spotify = _P("spotify", ["X", "Y"])
+    tidal = _P("tidal", ["X", "Y"])
+    peers = [apple, spotify, tidal]
+    args = (peers, "Liked Songs", {p.source: {"id": p.source} for p in peers},
+            _caches("apple", "spotify", "tidal"), conn)
+
+    spotify._isrcs.remove("Y")  # unliked on Spotify
+    for _ in range(3):
+        reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert "Y" not in tidal._isrcs and "Y" in apple._isrcs
+    assert archive.get_playlist_state(conn, "liked songs", "spotify") == {"i:X"}
+    assert archive.get_pending_removals(conn, "liked songs", "tidal") == set()
+
+    spotify._isrcs.append("Y")  # liked again on Spotify
+    for _ in range(4):
+        reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert "Y" in spotify._isrcs and "Y" in tidal._isrcs and "Y" in apple._isrcs
+    assert archive.get_owed_removals(conn, "liked songs", "apple") == set()
+    conn.close()
+
+
+def test_generic_capability_error_still_ends_the_pass(tmp_path):
+    class ItemRefusingPeer(_P):
+        def add(self, _playlist, _ids):
+            raise TargetCapabilityError("this item cannot be added")
+
+    conn = archive.connect(str(tmp_path / "liked-generic-capability.db"))
+    for source in ("apple", "spotify"):
+        archive.set_playlist_state(conn, "liked songs", source, {"i:A"})
+    apple = ItemRefusingPeer("apple", ["A"])
+    spotify = _P("spotify", ["A", "B"])
+    peers = [apple, spotify]
+    with pytest.raises(TargetCapabilityError, match="this item cannot be added"):
+        reconcile(peers, "Liked Songs", {p.source: {"id": p.source} for p in peers},
+                  _caches("apple", "spotify"), conn,
+                  execute=True, max_removals=25, max_adds=200)
+    assert archive.get_playlist_state(conn, "liked songs", "spotify") == {"i:A"}
+    conn.close()

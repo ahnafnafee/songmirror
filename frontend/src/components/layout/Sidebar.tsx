@@ -1,5 +1,5 @@
 import { t, useTranslation } from '@/i18n'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import {
   LuArrowLeftRight,
@@ -24,6 +24,7 @@ import type { IconType } from 'react-icons'
 import songmirrorMark from '@/assets/brand/songmirror-mark.png'
 import { useSidebarCollapsed } from '@/hooks/useSidebarCollapsed'
 import { cn } from '@/lib/cn'
+import { ThemeToggle } from './ThemeToggle'
 
 const REPO_URL = 'https://github.com/ahnafnafee/songmirror'
 const GITHUB_SPONSORS_URL = 'https://github.com/sponsors/ahnafnafee'
@@ -40,9 +41,10 @@ const NAV_ITEMS: Array<{ to: string; label: string; end: boolean; icon: IconType
   { to: '/settings', get label() { return t("Settings") }, end: false, icon: LuSettings2 },
 ]
 
-const SECONDARY_PROJECT_LINKS: Array<{ href: string; label: string; icon: IconType }> = [
-  { href: GITHUB_SPONSORS_URL, get label() { return t("Sponsor on GitHub") }, icon: SiGithubsponsors },
-  { href: REPO_URL, get label() { return t("SongMirror on GitHub") }, icon: LuGithub },
+const PROJECT_LINKS: Array<{ href: string; label: string; short: string; icon: IconType; accent?: boolean }> = [
+  { href: KOFI_URL, get label() { return t("Support on Ko-fi") }, get short() { return t("Ko-fi") }, icon: SiKofi, accent: true },
+  { href: GITHUB_SPONSORS_URL, get label() { return t("Sponsor on GitHub") }, get short() { return t("Sponsor") }, icon: SiGithubsponsors },
+  { href: REPO_URL, get label() { return t("SongMirror on GitHub") }, get short() { return t("GitHub") }, icon: LuGithub },
 ]
 
 export interface ProfileControls {
@@ -163,8 +165,10 @@ export function Sidebar({ profile }: { profile?: ProfileControls }) {
         </nav>
 
         {/* The nav above takes flex-1, so this sits on the rail's bottom edge. */}
-        <div className="shrink-0 border-t border-border p-3">
+        <div className="flex shrink-0 flex-col gap-1 border-t border-border p-3">
+          <ThemeToggle iconOnly={collapsed} />
           {profile && <SignOutButton {...profile} iconOnly={collapsed} />}
+          <div className="my-2 h-px bg-border" aria-hidden="true" />
           <ProjectLinks stacked={collapsed} />
         </div>
         </div>
@@ -191,6 +195,7 @@ export function Sidebar({ profile }: { profile?: ProfileControls }) {
           <LuHeart className="size-4 shrink-0" aria-hidden="true" />
           {t("Donate")}
         </a>
+        <ThemeToggle variant="header" />
         <button
           type="button"
           className="inline-flex size-11 shrink-0 items-center justify-center rounded-control border border-border bg-surface-2 text-text"
@@ -226,9 +231,10 @@ export function Sidebar({ profile }: { profile?: ProfileControls }) {
               {item.label}
             </NavLink>
           ))}
-          <div className="mt-2 border-t border-border pt-3">
+          <div className="mt-2 flex flex-col gap-1 border-t border-border pt-3">
             {profile && <SignOutButton {...profile} />}
-            <ProjectLinks showKofi={false} />
+            {profile && <div className="my-2 h-px bg-border" aria-hidden="true" />}
+            <ProjectLinks />
           </div>
         </nav>
       )}
@@ -245,7 +251,7 @@ function SignOutButton({ signOut, signingOut, iconOnly = false }: ProfileControl
       disabled={signingOut}
       onClick={signOut}
       className={cn(
-        'mb-2 flex h-10 w-full items-center gap-3 rounded-control text-sm font-medium text-text-2 hover:bg-surface-2 hover:text-text disabled:opacity-50',
+        'flex h-10 w-full items-center gap-2.5 rounded-[9px] text-sm font-medium text-text-2 transition-colors duration-fast hover:bg-surface-2 hover:text-text disabled:opacity-50',
         iconOnly ? 'justify-center' : 'px-3',
       )}
     >
@@ -255,53 +261,45 @@ function SignOutButton({ signOut, signingOut, iconOnly = false }: ProfileControl
   )
 }
 
-function ProjectLinks({ stacked = false, showKofi = true }: { stacked?: boolean; showKofi?: boolean }) {
+/** Support and source links: one row of three equal compact buttons, or an
+ * icon-only stack in the collapsed rail. Ko-fi is the only tinted one, and it
+ * stays soft so it never competes with a page's primary action. */
+function ProjectLinks({ stacked = false }: { stacked?: boolean }) {
   useTranslation()
   return (
-    <div
-      role="group"
-      aria-label={t("Project links")}
-      className="grid gap-2"
-    >
-      {showKofi && (
-        <a
-          href={KOFI_URL}
-          target="_blank"
-          rel="noreferrer"
-          title={t("Support on Ko-fi")}
-          aria-label={stacked ? t("Support on Ko-fi") : undefined}
-          className={cn(
-            'flex min-h-10 items-center justify-center gap-2 rounded-control bg-accent text-sm font-semibold text-on-accent transition-colors duration-fast hover:bg-accent-hover',
-            stacked ? 'px-0' : 'px-2 py-2',
-          )}
-        >
-          <SiKofi className="size-[18px] shrink-0" aria-hidden="true" />
-          {!stacked && t("Support on Ko-fi")}
-        </a>
-      )}
-      <div className={cn('flex gap-1', stacked && 'flex-col')}>
-        {SECONDARY_PROJECT_LINKS.map((item) => {
-          const showLabel = !stacked && item.href === GITHUB_SPONSORS_URL
-          return (
-            <a
-              key={item.href}
-              href={item.href}
-              target="_blank"
-              rel="noreferrer"
-              title={item.label}
-              aria-label={showLabel ? undefined : item.label}
-              className={cn(
-                'flex min-h-11 items-center gap-2 rounded-control text-xs font-medium text-text-2 transition-colors duration-fast hover:bg-accent-soft hover:text-accent md:min-h-9',
-                showLabel ? 'min-w-0 flex-1 px-2' : 'min-w-11 justify-center md:min-w-9',
-              )}
-            >
-              <item.icon className="size-4 shrink-0" aria-hidden="true" />
-              {showLabel && <span className="break-words">{item.label}</span>}
-            </a>
-          )
-        })}
-      </div>
+    <div role="group" aria-label={t("Project links")} className={cn('grid gap-1', !stacked && 'grid-cols-3')}>
+      {PROJECT_LINKS.map((item) => <ProjectLink key={item.href} item={item} iconOnly={stacked} />)}
     </div>
+  )
+}
+
+function ProjectLink({ item, iconOnly }: { item: (typeof PROJECT_LINKS)[number]; iconOnly: boolean }) {
+  const labelRef = useRef<HTMLSpanElement>(null)
+  // A translated short label that cannot fit falls back to the icon alone;
+  // the full name stays in title and aria-label either way.
+  const [overflowing, setOverflowing] = useState<string | null>(null)
+  const showLabel = !iconOnly && overflowing !== item.short
+  useLayoutEffect(() => {
+    const label = labelRef.current
+    if (label && label.scrollWidth > label.clientWidth) setOverflowing(item.short)
+  }, [item.short, iconOnly])
+  return (
+    <a
+      href={item.href}
+      target="_blank"
+      rel="noreferrer"
+      title={item.label}
+      aria-label={item.label}
+      className={cn(
+        // Icon over label keeps three equal tiles legible in the narrow rail.
+        'flex min-w-0 flex-col items-center justify-center gap-1 rounded-[9px] px-1 text-xs font-medium transition-colors duration-fast',
+        iconOnly ? 'h-10' : 'h-12',
+        item.accent ? 'bg-accent-soft text-accent hover:text-accent-hover' : 'text-text-2 hover:bg-surface-2 hover:text-text',
+      )}
+    >
+      <item.icon className="size-4 shrink-0" aria-hidden="true" />
+      {showLabel && <span ref={labelRef} className="max-w-full overflow-hidden whitespace-nowrap leading-none">{item.short}</span>}
+    </a>
   )
 }
 

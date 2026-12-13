@@ -48,16 +48,34 @@ async function main() {
         if (state.history === 'error') return send({ detail: 'History is temporarily unavailable' }, 503)
         return send({ jobs: state.jobs || [] })
       }
+      if (url.pathname === '/api/imports/review/decisions') {
+        const body = req.postDataJSON()
+        state.bulk = [...(state.bulk || []), body]
+        for (const item of body.decisions || body) {
+          const row = state.tracks?.find(track => track.position === item.position)
+          if (row) Object.assign(row, item)
+        }
+        return send({ updated: (body.decisions || body).length })
+      }
+      if (url.pathname === '/api/imports/review/create') {
+        state.createBody = req.postData()
+        return send({ ...(state.reviewJob || job), status: 'creating' }, 202)
+      }
       if (url.pathname === '/api/imports/text') return send(job, 201)
       if (url.pathname === '/api/imports/review/match') return send({ ...job, status: 'matching', matched_tracks: 0 }, 202)
       if (url.pathname === '/api/imports/search-track') {
         assert.equal(url.searchParams.get('account'), job.destination_account)
         if (url.searchParams.get('query') !== state.spotifyLink) return send({ results: [] })
+        if (state.searchResults) return send({ results: state.searchResults })
         return send({ results: [{ id: '5gYvPf8SQBXm6ogGsyWhaG', name: 'Love of My Life - Live',
           artist: 'Scorpions', album: 'CAPITAL ROCK 100 X 100' }] })
       }
-      if (url.pathname === '/api/imports/review/tracks/0') {
+      const assigned = url.pathname.match(/^\/api\/imports\/review\/tracks\/(\d+)$/)
+      if (assigned) {
         state.decision = req.postDataJSON()
+        state.assigned = [...(state.assigned || []), Number(assigned[1])]
+        const row = state.tracks?.find(item => item.position === Number(assigned[1]))
+        if (row) Object.assign(row, state.decision, { score: 1 })
         return send({ ...state.track, ...state.decision, resolved_method: 'manual', score: 1 })
       }
       if (url.pathname === '/api/imports/review') {
@@ -65,7 +83,10 @@ async function main() {
         state.jobReads = (state.jobReads || 0) + 1
         state.onJobRead?.()
         if (url.search) await new Promise(resolve => setTimeout(resolve, state.jobDelay || 100))
-        return send({ job: state.reviewJob || job, tracks: [state.track || track], candidates: state.candidates || {} })
+        const all = state.tracks || [state.track || track]
+        const offset = Number(url.searchParams.get('offset') || 0)
+        const limit = Number(url.searchParams.get('limit') || all.length)
+        return send({ job: state.reviewJob || job, tracks: all.slice(offset, offset + limit), candidates: state.candidates || {} })
       }
       return send({})
     })
@@ -200,6 +221,155 @@ async function main() {
     assert.equal(await interrupted.getByRole('button', { name: 'Find matches', exact: true }).isEnabled(), true,
       'Leaving a pending resume must not keep the preserved editor busy forever')
     console.log('PASS: switching tabs during a pending resume keeps the editor usable')
+    // 120 rows over three review pages: four unmatched rows (two with identical titles) and one
+    // tie with no selected candidate all sit on the last unfiltered page.
+    const bigTracks = Array.from({ length: 120 }, (_, position) => {
+      const row = { import_id: job.id, position, parse_status: 'parsed', write_status: 'pending' }
+      if (position >= 110 && position <= 113) {
+        return { ...row, title: position === 111 || position === 112 ? 'Twin' : `Lost ${position}`,
+          artist: position <= 112 ? 'Ghost' : 'Nobody', decision: 'unmatched', score: null }
+      }
+      if (position === 115) return { ...row, title: 'Tie', artist: 'Two Picks', decision: 'auto', score: 0.9 }
+      return { ...row, title: `Song ${position}`, artist: `Band ${position % 5}`, decision: 'auto',
+        resolved_target_id: `t${position}`, score: 0.95 }
+    })
+    const filters = {
+      tracks: bigTracks,
+      reviewJob: { ...job, total_tracks: 120, matched_tracks: 115, unmatched_tracks: 4, needs_review: 5 },
+      spotifyLink: 'Ghost Twin',
+      searchResults: [{ id: 'twin-1', name: 'Twin', artist: 'Ghost', album: 'Echoes' }],
+      candidates: { '115': [{ target_id: 'tie-a', title: 'Tie', artist: 'Two Picks', score: 0.9 }] },
+    }
+    const listPage = await makePage(filters)
+    await listPage.goto(base + '/create-playlist?resume=review')
+    await listPage.getByRole('heading', { name: 'Review Matches', exact: true }).waitFor()
+    const status = listPage.getByRole('status').filter({ hasText: 'Matching tracks:' })
+    const rowPositions = () => listPage.locator('[data-review-row]').evaluateAll(rows => rows.map(row => Number(row.dataset.reviewRow)))
+    const card = name => listPage.getByRole('button', { name })
+    const chip = name => listPage.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name })
+    await status.filter({ hasText: 'Matching tracks: 120 of 120' }).waitFor()
+    assert.equal(await card(/^120\s*Total$/).getAttribute('aria-pressed'), 'true')
+
+    await card(/^4\s*Unmatched$/).click()
+    await status.filter({ hasText: 'Matching tracks: 4 of 120' }).waitFor()
+    assert.deepEqual(await rowPositions(), [110, 111, 112, 113])
+    assert.equal(await card(/^4\s*Unmatched$/).getAttribute('aria-pressed'), 'true')
+    assert.equal(await card(/^120\s*Total$/).getAttribute('aria-pressed'), 'false')
+    await card(/^5\s*Needs Review$/).click()
+    assert.deepEqual(await rowPositions(), [110, 111, 112, 113, 115])
+    assert.equal(await chip(/^Unmatched\s*4$/).getAttribute('aria-pressed'), 'true')
+    assert.equal(await chip(/^Other matches to review\s*1$/).getAttribute('aria-pressed'), 'true')
+    await chip(/^Unmatched\s*4$/).click()
+    assert.deepEqual(await rowPositions(), [115])
+    assert.equal(await card(/^5\s*Needs Review$/).getAttribute('aria-pressed'), 'false')
+    console.log('PASS: summary cards and review groups filter the whole import from page 1')
+
+    await listPage.getByRole('button', { name: 'Clear filters', exact: true }).click()
+    assert.deepEqual((await rowPositions()).slice(0, 3), [0, 1, 2])
+    await listPage.getByRole('button', { name: 'Sort', exact: true }).click()
+    await listPage.getByRole('option', { name: 'Lowest confidence first', exact: true }).click()
+    assert.deepEqual((await rowPositions()).slice(0, 3), [115, 0, 1])
+    await listPage.getByRole('searchbox', { name: 'Find in this import', exact: true }).fill('ghost')
+    await status.filter({ hasText: 'Matching tracks: 3 of 120' }).waitFor()
+    assert.deepEqual(await rowPositions(), [110, 111, 112])
+    await listPage.getByRole('searchbox', { name: 'Find in this import', exact: true }).fill('zzz')
+    await listPage.getByText('No tracks match these filters', { exact: true }).waitFor()
+    await listPage.getByRole('button', { name: 'Clear filters', exact: true }).last().click()
+    await status.filter({ hasText: 'Matching tracks: 120 of 120' }).waitFor()
+    assert.deepEqual((await rowPositions()).slice(0, 3), [0, 1, 2])
+    console.log('PASS: search, confidence sort, zero-result empty state and Clear filters')
+
+    const findBox = listPage.getByRole('searchbox', { name: 'Find in this import', exact: true })
+    const sortButton = listPage.getByRole('button', { name: 'Sort', exact: true })
+    await card(/^5\s*Needs Review$/).click()
+    await sortButton.click()
+    await listPage.getByRole('option', { name: 'Title', exact: true }).click()
+    assert.deepEqual(await rowPositions(), [110, 113, 115, 111, 112])
+    await listPage.locator('[data-review-row="113"]').getByRole('button', { name: 'Search & Assign', exact: true }).click()
+    const picker = listPage.getByRole('dialog', { name: 'Search for Track' })
+    await picker.waitFor()
+    await listPage.keyboard.press('Escape')
+    await picker.waitFor({ state: 'hidden' })
+    assert.deepEqual(await rowPositions(), [110, 113, 115, 111, 112], 'Closing the picker keeps the filter and sort')
+    assert.match(await sortButton.textContent(), /Title/)
+    console.log('PASS: closing the picker keeps the status filter and sort')
+
+    await listPage.locator('[data-review-row="111"]').getByRole('button', { name: 'Search & Assign', exact: true }).click()
+    await picker.getByRole('button', { name: 'Search', exact: true }).click()
+    await picker.getByRole('button', { name: /Twin.*Echoes/ }).click()
+    await picker.waitFor({ state: 'hidden' })
+    assert.deepEqual(filters.assigned, [111], 'Only the chosen duplicate row is assigned')
+    await status.filter({ hasText: 'Matching tracks: 4 of 120' }).waitFor()
+    assert.deepEqual(await rowPositions(), [110, 113, 115, 112], 'The other pending match stays in the combined view')
+    await listPage.waitForFunction(() => document.activeElement?.getAttribute('data-review-row') === '112')
+    await card(/^3\s*Unmatched$/).waitFor()
+    assert.equal(await card(/^4\s*Needs Review$/).getAttribute('aria-pressed'), 'true')
+    console.log('PASS: assigning a duplicate in Needs Review updates only that row, both counts drop and focus moves on')
+
+    await chip(/^Unmatched\s*3$/).click()
+    assert.deepEqual(await rowPositions(), [115])
+    await listPage.locator('[data-review-row="115"]').getByRole('button', { name: 'Review Match', exact: true }).click()
+    await listPage.getByRole('button', { name: 'Select', exact: true }).click()
+    await listPage.getByText('No tracks match these filters', { exact: true }).waitFor()
+    assert.deepEqual(filters.assigned, [111, 115])
+    await listPage.getByRole('button', { name: 'Show unmatched tracks', exact: true }).click()
+    assert.deepEqual(await rowPositions(), [110, 113, 112])
+    assert.equal(await card(/^3\s*Unmatched$/).getAttribute('aria-pressed'), 'true')
+    console.log('PASS: resolving the last other match shows the empty state and a way back to unmatched rows')
+
+    await findBox.fill('lost')
+    assert.deepEqual(await rowPositions(), [110, 113])
+    await listPage.getByRole('button', { name: 'Skip All Unresolved', exact: true }).click()
+    const skipConfirm = listPage.getByRole('dialog', { name: 'Skip All Unresolved' })
+    await skipConfirm.getByText('Skip unresolved tracks in this import: 3. Rows hidden by the current search or filters are included.', { exact: true }).waitFor()
+    await skipConfirm.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await listPage.getByRole('button', { name: 'Approve All Matched', exact: true }).click()
+    const approveConfirm = listPage.getByRole('dialog', { name: 'Approve All Matched' })
+    await approveConfirm.getByText('Approve matched tracks in this import: 115. Rows hidden by the current search or filters are included.', { exact: true }).waitFor()
+    const reads = filters.jobReads
+    await approveConfirm.getByRole('button', { name: 'Approve', exact: true }).click()
+    await approveConfirm.waitFor({ state: 'hidden' })
+    assert.ok(filters.jobReads > reads, 'Bulk approval refreshes the review data')
+    assert.equal(await findBox.inputValue(), 'lost')
+    assert.match(await sortButton.textContent(), /Title/)
+    assert.equal(await card(/^3\s*Unmatched$/).getAttribute('aria-pressed'), 'true')
+    assert.deepEqual(await rowPositions(), [110, 113])
+    console.log('PASS: bulk confirmations state whole-import counts with a search active; the view survives the refresh')
+
+    await listPage.getByRole('button', { name: 'Clear filters', exact: true }).click()
+    await listPage.setViewportSize({ width: 375, height: 900 })
+    assert.equal(await listPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Review must fit a phone viewport')
+    assert.equal(await listPage.locator('table').evaluate(table => table.parentElement.scrollWidth <= table.parentElement.clientWidth), true,
+      'The review table must not scroll sideways on a phone')
+    await listPage.screenshot({ path: path.join(shots, 'playlist-review-375.png'), fullPage: true, animations: 'disabled' })
+    console.log('PASS: review table fits a phone width without sideways scrolling')
+
+    await listPage.setViewportSize({ width: 1440, height: 1000 })
+    await chip(/^Approved\s*115$/).click()
+    await sortButton.click()
+    await listPage.getByRole('option', { name: 'Title', exact: true }).click()
+    const scroller = listPage.locator('table').locator('..')
+    await scroller.evaluate(element => { element.scrollTop = 800 })
+    const header = await listPage.locator('thead').boundingBox()
+    const viewport = await scroller.boundingBox()
+    assert.ok(Math.abs(header.y - viewport.y) < 2, 'The header stays pinned while a filter is active')
+    assert.equal(await listPage.locator('thead').getByText('Track', { exact: true }).isVisible(), true)
+    console.log('PASS: desktop sticky header stays readable with a filter and sort active')
+
+    const createButton = listPage.getByRole('button', { name: 'Create Playlist', exact: true }).last()
+    assert.equal(await createButton.isDisabled(), true, 'Hidden unresolved rows still block creation')
+    await listPage.getByRole('button', { name: 'Skip All Unresolved', exact: true }).click()
+    await skipConfirm.getByRole('button', { name: 'Skip', exact: true }).click()
+    await skipConfirm.waitFor({ state: 'hidden' })
+    const skipped = filters.bulk.at(-1)
+    assert.deepEqual((skipped.decisions || skipped).map(item => item.position), [110, 112, 113])
+    assert.equal(await createButton.isEnabled(), true)
+    await createButton.click()
+    await listPage.waitForFunction(() => !document.querySelector('[data-review-row]'))
+    assert.ok(!filters.createBody, 'Creation sends no client-side order; the server writes rows by source position')
+    await listPage.close()
+    console.log('PASS: filters never change creation eligibility, and creating with a filter and sort active sends no order')
+
     assert.deepEqual(errors, [], 'Browser runtime errors')
   } finally {
     await browser.close()

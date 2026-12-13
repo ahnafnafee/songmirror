@@ -129,7 +129,7 @@ async function main() {
       assert.equal(await tour.getAttribute('aria-modal'), 'true')
       assert.equal(await page.locator('.driver-active-element').count(), 1, `${url} highlights one actual target`)
       assert.ok(await page.locator('.driver-active-element').getAttribute('data-tour'), `${url} uses a real control anchor`)
-      assert.match(await tour.evaluate(element => getComputedStyle(element).fontFamily), /Archivo/, 'The tour uses the app typography')
+      assert.match(await tour.evaluate(element => getComputedStyle(element).fontFamily), /Google Sans Flex/, 'The tour uses the app typography')
       if (await tour.getByRole('button', { name: 'Next', exact: true }).count()) {
         await tour.getByRole('button', { name: 'Next', exact: true }).click()
         await tour.getByRole('button', { name: 'Back', exact: true }).click()

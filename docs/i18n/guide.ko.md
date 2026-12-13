@@ -645,6 +645,7 @@ frontend/       # React + Vite SPA (built and served by the API in production)
 - TIDAL 보고서 `Expired` — `listen.tidal.com`에서 로그아웃했다가 다시 로그인한 다음 `oauth2/token` 요청 페이로드의 `client_id`와 전체 응답 JSON을 계정에 붙여넣습니다. 복사된 OpenAPI 요청에는 단기 Bearer 요청만 포함되며 갱신할 수 없습니다.
 - TIDAL 보고서 HTTP 429 — 이는 만료된 로그인이 아니라 임시 속도 제한입니다. SongMirror는 API를 반복적으로 조사하는 대신 공급자의 재시도 지연을 존중하고 계정 상태 확인을 캐시합니다.
 - Qobuz 또는 Apple 보고서 `Expired` / `401` / `403` — 붙여넣은 세션에는 재생 가능한 비밀이 없습니다. 계정에서 새로 로그인한 요청이나 토큰을 캡처하세요.
+- Apple 좋아요 곡 동기화가 `/v1/me/favorites`에서 `404`를 보고함: 세션은 유효하지만 Apple이 이 계정 또는 토큰에 대해 즐겨찾기 쓰기 엔드포인트를 거부했습니다. SongMirror는 해당 패스 동안 Apple Favorite Songs를 읽기 전용으로 취급합니다. Apple 좋아요는 계속 다른 서비스로 동기화되고, Apple에는 추가나 삭제가 전달되지 않으며, 패스는 이유를 보고합니다. Apple에 좋아요를 쓰려면 동기화를 편집하고 **플레이리스트** 단계에서 Apple Music 좋아요 곡을 Favorite Songs 대신 새 플레이리스트로 보내세요. music.apple.com에서 `APPLE_BEARER_TOKEN` / `APPLE_USER_TOKEN`을 다시 캡처하는 것도 도움이 될 수 있습니다.
 - TIDAL는 토큰에 좋아요 트랙 액세스가 부족하다고 말합니다. `r_usr` 및 `w_usr`을 포함하는 새로 로그인한 웹 플레이어 토큰 응답을 캡처합니다.
 - Deezer 갱신 실패 — 새로운 `auth.deezer.com/login/renew` 요청(또는 해당 `refresh-token` 쿠키)을 캡처합니다. 현재 파이프 Bearer만으로는 임시 부트스트랩일 뿐입니다.
 - Amazon Music 갱신 실패 — 전체 `User-Agent`, `Referer` 및 `Cookie` 헤더가 포함된 새로 로그인한 `POST /config.json?skipToken=false` 요청을 캡처합니다. 응답 JSON는 선택 사항입니다.

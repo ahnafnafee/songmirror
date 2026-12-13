@@ -1,12 +1,15 @@
 import { t, useTranslation } from '@/i18n'
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { DragEvent } from 'react'
-import { LuExternalLink, LuFile, LuUpload, LuX } from 'react-icons/lu'
+import { LuArrowUpDown, LuExternalLink, LuFile, LuUpload, LuX } from 'react-icons/lu'
 import { useSearchParams } from 'react-router-dom'
 
 import { errorMessage, importApi } from '@/api'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { FilterSelect } from '@/components/ui/FilterSelect'
 import { Modal } from '@/components/ui/Modal'
 import { Pill } from '@/components/ui/Pill'
 import { PlaylistPickerField } from '@/components/ui/PlaylistPickerField'
@@ -22,13 +25,23 @@ import { capabilitiesOf } from '@/lib/accountCapabilities'
 import { cn } from '@/lib/cn'
 import { formatDuration, formatNumber } from '@/lib/format'
 import { playlistExternalUrl } from '@/lib/playlistLinks'
+import {
+  AUTO_MATCH_THRESHOLD,
+  countByGroup,
+  displayTitle,
+  filterReviewTracks,
+  isAutoMatched,
+  isUnresolved,
+  NEEDS_REVIEW_GROUPS,
+  needsReview,
+} from '@/lib/reviewFilters'
+import type { ReviewGroup, ReviewSort } from '@/lib/reviewFilters'
 import type { ImportCandidate, ImportJob, ImportJobResponse, ImportSearchResult, ImportTrack, TrackDecision } from '@/types'
 
 type SourceMethod = 'text' | 'file' | 'url'
 type DestinationMode = 'create' | 'append'
 type WizardStep = 'source' | 'review' | 'progress' | 'result'
 
-const AUTO_MATCH_THRESHOLD = 0.85
 const AMBIGUOUS_SCORE = 0.5
 const TRACKS_PER_PAGE = 100
 const REVIEW_TRACKS_PER_PAGE = 50
@@ -64,23 +77,12 @@ function decisionLabel(decision: TrackDecision): string {
   }
 }
 
-function isAutoMatched(track: ImportTrack): boolean {
-  return track.decision === 'auto' && Boolean(track.resolved_target_id) && (track.score || 0) >= AUTO_MATCH_THRESHOLD
-}
-
 function isAmbiguousMatch(track: ImportTrack): boolean {
   return (
     track.decision === 'auto' &&
     !track.resolved_target_id &&
     (track.score || 0) >= AMBIGUOUS_SCORE
   )
-}
-
-function needsReview(track: ImportTrack): boolean {
-  if (track.decision === 'unmatched') return true
-  if (track.decision !== 'auto') return false
-  if (!track.resolved_target_id) return true
-  return (track.score || 0) < AUTO_MATCH_THRESHOLD
 }
 
 function candidatesFor(
@@ -178,6 +180,12 @@ export default function CreatePlaylist() {
   const [assigning, setAssigning] = useState(false)
   const [expandedTrack, setExpandedTrack] = useState<number | null>(null)
   const [currentPage, setCurrentPage] = useState(0)
+  const [reviewGroups, setReviewGroups] = useState<ReadonlySet<ReviewGroup>>(() => new Set())
+  const [reviewQuery, setReviewQuery] = useState('')
+  const [reviewSort, setReviewSort] = useState<ReviewSort>('source')
+  const [bulkConfirm, setBulkConfirm] = useState<'approve' | 'skip' | null>(null)
+  // Positions to try, in order, for the row that receives focus after an assignment.
+  const focusCandidates = useRef<number[] | null>(null)
   const resumeId = searchParams.get('resume')
 
   const connectedAccounts = useMemo(() => accounts?.filter((a) => a.state === 'connected') ?? [], [accounts])
@@ -393,7 +401,7 @@ export default function CreatePlaylist() {
     setError('')
     try {
       const toApprove = jobData.tracks
-        .filter((track) => track.decision === 'auto' && (track.score || 0) >= AUTO_MATCH_THRESHOLD && track.resolved_target_id)
+        .filter(isAutoMatched)
         .map((track) => ({
           position: track.position,
           decision: 'approved' as const,
@@ -416,11 +424,7 @@ export default function CreatePlaylist() {
     setError('')
     try {
       const unresolved = jobData.tracks
-        .filter(
-          (track) =>
-            track.decision === 'unmatched' ||
-            (track.decision === 'auto' && !track.resolved_target_id),
-        )
+        .filter(isUnresolved)
         .map((track) => ({
           position: track.position,
           decision: 'skipped' as const,
@@ -507,6 +511,9 @@ export default function CreatePlaylist() {
         decision: 'selected',
         resolved_target_id: targetId,
       })
+      const index = visibleTracks.findIndex((item) => item.position === track.position)
+      focusCandidates.current = [...visibleTracks.slice(index + 1), ...visibleTracks.slice(0, Math.max(0, index)).reverse()]
+        .map((item) => item.position)
       // Optimistic local update — avoid refetching every track on each assign.
       setJobData((prev) => {
         if (!prev) return prev
@@ -611,6 +618,30 @@ export default function CreatePlaylist() {
     setError('')
   }
 
+  function showReviewGroups(groups: Iterable<ReviewGroup>) {
+    setReviewGroups(new Set(groups))
+    setCurrentPage(0)
+  }
+
+  function toggleReviewGroup(group: ReviewGroup) {
+    const next = new Set(reviewGroups)
+    if (next.has(group)) next.delete(group)
+    else next.add(group)
+    showReviewGroups(next)
+  }
+
+  function resetReviewView() {
+    setReviewGroups(new Set())
+    setReviewQuery('')
+    setReviewSort('source')
+    setCurrentPage(0)
+  }
+
+  async function confirmBulkAction() {
+    await (bulkConfirm === 'approve' ? handleApproveAllMatched() : handleSkipAllUnresolved())
+    setBulkConfirm(null)
+  }
+
   function toggleExpanded(position: number) {
     setExpandedTrack((current) => (current === position ? null : position))
   }
@@ -660,7 +691,7 @@ export default function CreatePlaylist() {
     setHasSearched(false)
     setAssigning(false)
     setExpandedTrack(null)
-    setCurrentPage(0)
+    resetReviewView()
   }
 
   const openPlaylistUrl =
@@ -671,13 +702,94 @@ export default function CreatePlaylist() {
   const unresolvedBlocking =
     jobData?.tracks.filter((track) => track.decision !== 'skipped' && !track.resolved_target_id).length ?? 0
 
-  const autoMatchedCount = jobData?.tracks.filter(isAutoMatched).length ?? 0
-  const needsReviewCount = jobData?.tracks.filter(needsReview).length ?? 0
-  const unmatchedCount = jobData?.tracks.filter((track) => track.decision === 'unmatched').length ?? 0
-  const allTracks = jobData?.tracks ?? []
-  const totalPages = Math.max(1, Math.ceil(allTracks.length / REVIEW_TRACKS_PER_PAGE))
+  const allTracks = useMemo(() => jobData?.tracks ?? [], [jobData?.tracks])
+  const groupCounts = useMemo(() => countByGroup(allTracks), [allTracks])
+  const autoMatchedCount = groupCounts.auto
+  const needsReviewCount = allTracks.filter(needsReview).length
+  const unmatchedCount = groupCounts.unmatched
+  const unresolvedCount = allTracks.filter(isUnresolved).length
+  const visibleTracks = useMemo(
+    () => filterReviewTracks(allTracks, { groups: reviewGroups, query: reviewQuery, sort: reviewSort }),
+    [allTracks, reviewGroups, reviewQuery, reviewSort],
+  )
+  const reviewFiltered = reviewGroups.size > 0 || reviewQuery.trim() !== '' || reviewSort !== 'source'
+  const totalPages = Math.max(1, Math.ceil(visibleTracks.length / REVIEW_TRACKS_PER_PAGE))
   const safePage = Math.min(currentPage, totalPages - 1)
-  const paginatedTracks = allTracks.slice(
+
+  useEffect(() => {
+    const candidates = focusCandidates.current
+    if (!candidates) return
+    focusCandidates.current = null
+    const visible = new Set(visibleTracks.map((item) => item.position))
+    const target = candidates.find((position) => visible.has(position))
+    if (target == null) return
+    setCurrentPage(Math.floor(visibleTracks.findIndex((item) => item.position === target) / REVIEW_TRACKS_PER_PAGE))
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-review-row="${target}"]`)?.focus()
+    })
+  }, [visibleTracks])
+
+  const summaryCards: Array<{ label: string; value: number; tone: string; groups: readonly ReviewGroup[] }> = [
+    { label: t('Total'), value: allTracks.length, tone: 'text-text', groups: [] },
+    { label: t('Auto-matched'), value: autoMatchedCount, tone: 'text-success', groups: ['auto'] },
+    { label: t('Needs Review'), value: needsReviewCount, tone: 'text-warning', groups: NEEDS_REVIEW_GROUPS },
+    { label: t('Unmatched'), value: unmatchedCount, tone: 'text-danger', groups: ['unmatched'] },
+  ]
+  const groupChips: Array<{ group: ReviewGroup; label: string }> = [
+    { group: 'unmatched', label: t('Unmatched') },
+    { group: 'other', label: t('Other matches to review') },
+    { group: 'auto', label: t('Auto-matched') },
+    { group: 'skipped', label: t('Skipped') },
+    { group: 'approved', label: t('Approved') },
+    { group: 'selected', label: t('Selected') },
+  ]
+  const sortOptions: Array<{ value: ReviewSort; label: string }> = [
+    { value: 'source', label: t('Source order') },
+    { value: 'confidence-asc', label: t('Lowest confidence first') },
+    { value: 'confidence-desc', label: t('Highest confidence first') },
+    { value: 'title', label: t('Title') },
+    { value: 'artist', label: t('Artist') },
+  ]
+
+  function renderTrackAction(track: ImportTrack, trackCandidates: ImportCandidate[]) {
+    if (track.decision === 'unmatched' || (track.score != null && track.score < AMBIGUOUS_SCORE)) {
+      return (
+        <Button variant="secondary" size="sm" onClick={() => openSearchModal(track)}>
+          {t('Search & Assign')}
+        </Button>
+      )
+    }
+    if (
+      isAmbiguousMatch(track) ||
+      (track.decision === 'auto' && Boolean(track.resolved_target_id) && (track.score || 0) < AUTO_MATCH_THRESHOLD)
+    ) {
+      return (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            if (trackCandidates.length > 0) {
+              setExpandedTrack(track.position)
+            } else {
+              openSearchModal(track)
+            }
+          }}
+        >
+          {t('Review Match')}
+        </Button>
+      )
+    }
+    if (track.decision === 'skipped') {
+      return (
+        <Button variant="ghost" size="sm" onClick={() => openSearchModal(track)}>
+          {t('Override')}
+        </Button>
+      )
+    }
+    return null
+  }
+
+  const paginatedTracks = visibleTracks.slice(
     safePage * REVIEW_TRACKS_PER_PAGE,
     (safePage + 1) * REVIEW_TRACKS_PER_PAGE,
   )
@@ -918,7 +1030,8 @@ export default function CreatePlaylist() {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => void handleApproveAllMatched()}
+                  onClick={() => setBulkConfirm('approve')}
+                  disabled={autoMatchedCount === 0}
                   loading={actionLoading}
                 >
                   {t('Approve All Matched')}
@@ -926,7 +1039,8 @@ export default function CreatePlaylist() {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => void handleSkipAllUnresolved()}
+                  onClick={() => setBulkConfirm('skip')}
+                  disabled={unresolvedCount === 0}
                   loading={actionLoading}
                 >
                   {t('Skip All Unresolved')}
@@ -935,32 +1049,123 @@ export default function CreatePlaylist() {
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-control bg-surface-2 px-3 py-3 text-center">
-                <div className="font-mono text-2xl font-bold text-text">{formatNumber(jobData.tracks.length)}</div>
-                <div className="text-xs text-text-3">{t('Total')}</div>
-              </div>
-              <div className="rounded-control bg-surface-2 px-3 py-3 text-center">
-                <div className="font-mono text-2xl font-bold text-success">{formatNumber(autoMatchedCount)}</div>
-                <div className="text-xs text-text-3">{t('Auto-matched')}</div>
-              </div>
-              <div className="rounded-control bg-surface-2 px-3 py-3 text-center">
-                <div className="font-mono text-2xl font-bold text-warning">{formatNumber(needsReviewCount)}</div>
-                <div className="text-xs text-text-3">{t('Needs Review')}</div>
-              </div>
-              <div className="rounded-control bg-surface-2 px-3 py-3 text-center">
-                <div className="font-mono text-2xl font-bold text-danger">{formatNumber(unmatchedCount)}</div>
-                <div className="text-xs text-text-3">{t('Unmatched')}</div>
-              </div>
+              {summaryCards.map((card) => {
+                const active =
+                  card.groups.length === reviewGroups.size && card.groups.every((group) => reviewGroups.has(group))
+                return (
+                  <button
+                    key={card.label}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => showReviewGroups(card.groups)}
+                    className={cn(
+                      'rounded-control border bg-surface-2 px-3 py-3 text-center transition-colors duration-fast',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40',
+                      active ? 'border-accent bg-accent-soft' : 'border-transparent hover:border-border-strong',
+                    )}
+                  >
+                    <span className={cn('block font-mono text-2xl font-bold', card.tone)}>{formatNumber(card.value)}</span>
+                    <span className="block text-xs text-text-3">{card.label}</span>
+                  </button>
+                )
+              })}
             </div>
 
+            <div role="group" aria-label={t('Filter by status')} className="flex flex-wrap gap-2">
+              {groupChips.map(({ group, label }) => {
+                const pressed = reviewGroups.has(group)
+                return (
+                  <button
+                    key={group}
+                    type="button"
+                    aria-pressed={pressed}
+                    onClick={() => toggleReviewGroup(group)}
+                    className={cn(
+                      'inline-flex min-h-8 items-center gap-1.5 rounded-chip border px-2.5 text-xs font-semibold transition-colors duration-fast',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40',
+                      pressed ? 'border-accent bg-accent-soft text-text' : 'border-border text-text-2 hover:bg-surface-2',
+                    )}
+                  >
+                    {label}
+                    <span className="font-mono tabular-nums text-text-3">{formatNumber(groupCounts[group])}</span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="min-w-0 flex-1">
+                <TextField
+                  label={t('Find in this import')}
+                  type="search"
+                  maxLength={300}
+                  value={reviewQuery}
+                  onChange={(e) => {
+                    setReviewQuery(e.target.value)
+                    setCurrentPage(0)
+                  }}
+                />
+              </div>
+              <FilterSelect
+                className="sm:w-56"
+                ariaLabel={t('Sort')}
+                caption={t('Sort')}
+                icon={<LuArrowUpDown />}
+                value={reviewSort}
+                options={sortOptions}
+                onChange={(value) => {
+                  setReviewSort(value)
+                  setCurrentPage(0)
+                }}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p role="status" className="text-sm text-text-3">
+                {t('Matching tracks: {{count, number}} of {{total, number}}', {
+                  count: visibleTracks.length,
+                  total: allTracks.length,
+                })}
+              </p>
+              {reviewFiltered && (
+                <Button variant="ghost" size="sm" onClick={resetReviewView}>
+                  {t('Clear filters')}
+                </Button>
+              )}
+            </div>
+
+            {visibleTracks.length === 0 ? (
+              <EmptyState
+                title={t('No tracks match these filters')}
+                action={
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {groupCounts.unmatched > 0 && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setReviewQuery('')
+                          showReviewGroups(['unmatched'])
+                        }}
+                      >
+                        {t('Show unmatched tracks')}
+                      </Button>
+                    )}
+                    <Button variant="secondary" size="sm" onClick={resetReviewView}>
+                      {t('Clear filters')}
+                    </Button>
+                  </div>
+                }
+              />
+            ) : (
             <div className="max-h-96 overflow-auto rounded-control border border-border">
-              <table className="w-full min-w-[640px] text-sm">
+              <table className="w-full text-sm sm:min-w-[640px]">
                 <thead className="sticky top-0 bg-surface-2">
                   <tr>
                     <th className="px-3 py-2 text-start text-[12.5px] font-semibold text-text-2">{t('Track')}</th>
-                    <th className="px-3 py-2 text-start text-[12.5px] font-semibold text-text-2">{t('Match')}</th>
-                    <th className="px-3 py-2 text-start text-[12.5px] font-semibold text-text-2">{t('Status')}</th>
-                    <th className="px-3 py-2 text-end text-[12.5px] font-semibold text-text-2">{t('Actions')}</th>
+                    <th className="hidden px-3 py-2 text-start text-[12.5px] font-semibold text-text-2 sm:table-cell">{t('Match')}</th>
+                    <th className="hidden px-3 py-2 text-start text-[12.5px] font-semibold text-text-2 sm:table-cell">{t('Status')}</th>
+                    <th className="hidden px-3 py-2 text-end text-[12.5px] font-semibold text-text-2 sm:table-cell">{t('Actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -979,19 +1184,33 @@ export default function CreatePlaylist() {
                             }
                           }}
                           tabIndex={0}
+                          data-review-row={track.position}
                           aria-expanded={expanded}
                           role="button"
                         >
                           <td className="px-3 py-2 align-top">
-                            <div className="font-medium text-text">
-                              {track.title || track.raw_text || t('(no title)')}
+                            <div className="flex items-baseline gap-2">
+                              <span className="shrink-0 font-mono text-xs text-text-3">#{track.position + 1}</span>
+                              <div className="min-w-0 break-words font-medium text-text">
+                                {displayTitle(track) || t('(no title)')}
+                              </div>
                             </div>
-                            <div className="text-xs text-text-3">{track.artist || t('(no artist)')}</div>
+                            <div className="break-words text-xs text-text-3">{track.artist || t('(no artist)')}</div>
                             {track.parse_warning && (
                               <div className="mt-1 text-xs text-warning">⚠ {track.parse_warning}</div>
                             )}
+                            <div
+                              className="mt-2 flex flex-wrap items-center gap-2 sm:hidden"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Pill toneClasses={trackTone(track)} label={decisionLabel(track.decision)} />
+                              {track.score != null && (
+                                <span className="font-mono text-xs text-text-2">{((track.score || 0) * 100).toFixed(0)}%</span>
+                              )}
+                              {renderTrackAction(track, trackCandidates)}
+                            </div>
                           </td>
-                          <td className="px-3 py-2 align-top">
+                          <td className="hidden px-3 py-2 align-top sm:table-cell">
                             {track.score != null ? (
                               <div className="font-mono text-xs text-text-2">
                                 {((track.score || 0) * 100).toFixed(0)}%
@@ -1000,40 +1219,14 @@ export default function CreatePlaylist() {
                               <span className="text-xs text-text-3">—</span>
                             )}
                           </td>
-                          <td className="px-3 py-2 align-top">
+                          <td className="hidden px-3 py-2 align-top sm:table-cell">
                             <Pill toneClasses={trackTone(track)} label={decisionLabel(track.decision)} />
                           </td>
                           <td
-                            className="px-3 py-2 align-top text-end"
+                            className="hidden px-3 py-2 align-top text-end sm:table-cell"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {track.decision === 'unmatched' ||
-                            (track.score != null && track.score < AMBIGUOUS_SCORE) ? (
-                              <Button variant="secondary" size="sm" onClick={() => openSearchModal(track)}>
-                                {t('Search & Assign')}
-                              </Button>
-                            ) : isAmbiguousMatch(track) ||
-                              (track.decision === 'auto' &&
-                                Boolean(track.resolved_target_id) &&
-                                (track.score || 0) < AUTO_MATCH_THRESHOLD) ? (
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => {
-                                  if (trackCandidates.length > 0) {
-                                    setExpandedTrack(track.position)
-                                  } else {
-                                    openSearchModal(track)
-                                  }
-                                }}
-                              >
-                                {t('Review Match')}
-                              </Button>
-                            ) : track.decision === 'skipped' ? (
-                              <Button variant="ghost" size="sm" onClick={() => openSearchModal(track)}>
-                                {t('Override')}
-                              </Button>
-                            ) : null}
+                            {renderTrackAction(track, trackCandidates)}
                           </td>
                         </tr>
                         {expanded && trackCandidates.length > 0 && (
@@ -1118,13 +1311,14 @@ export default function CreatePlaylist() {
                 </tbody>
               </table>
             </div>
+            )}
 
             {totalPages > 1 && (
               <div className="mt-4 flex items-center justify-between gap-3">
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => setCurrentPage((page) => Math.max(0, page - 1))}
+                  onClick={() => setCurrentPage(Math.max(0, safePage - 1))}
                   disabled={safePage === 0}
                 >
                   {t('Previous')}
@@ -1135,7 +1329,7 @@ export default function CreatePlaylist() {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => setCurrentPage((page) => Math.min(totalPages - 1, page + 1))}
+                  onClick={() => setCurrentPage(Math.min(totalPages - 1, safePage + 1))}
                   disabled={safePage >= totalPages - 1}
                 >
                   {t('Next')}
@@ -1143,6 +1337,20 @@ export default function CreatePlaylist() {
               </div>
             )}
           </Card>
+
+          <ConfirmDialog
+            open={bulkConfirm !== null}
+            title={bulkConfirm === 'approve' ? t('Approve All Matched') : t('Skip All Unresolved')}
+            description={
+              bulkConfirm === 'approve'
+                ? t('Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.', { count: autoMatchedCount })
+                : t('Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.', { count: unresolvedCount })
+            }
+            confirmLabel={bulkConfirm === 'approve' ? t('Approve') : t('Skip')}
+            loading={actionLoading}
+            onConfirm={() => void confirmBulkAction()}
+            onCancel={() => setBulkConfirm(null)}
+          />
 
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap gap-3">
@@ -1159,6 +1367,7 @@ export default function CreatePlaylist() {
                   setStep('source')
                   setJob(null)
                   setJobData(null)
+                  resetReviewView()
                 }}
               >
                 {t('Back')}

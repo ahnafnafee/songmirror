@@ -263,6 +263,8 @@ export function LiveFeed({ accounts = null, syncs = null }: LiveFeedProps = {}) 
             aria-hidden="true"
           />
           <span className="font-mono text-[10.5px] font-semibold tracking-wide text-text-3">{t("LIVE FEED")}</span>
+          {/* The dot is color only; the word carries the connection state. */}
+          <span className="text-xs text-text-3">{connected ? t("connected") : t("reconnecting…")}</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="me-1 font-mono text-[10.5px] tracking-wide text-text-3">{t("THIS PASS")}</span>

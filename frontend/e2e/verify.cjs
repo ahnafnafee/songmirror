@@ -1830,7 +1830,7 @@ async function main() {
       if (!donateOk) results.push({ label: 'mobile header Ko-fi link', overflow: true })
       await page.getByRole('button', { name: 'Open menu', exact: true }).click()
       await page.waitForSelector('#mobile-nav')
-      await checkProjectLinks(page.locator('#mobile-nav'), 'mobile drawer', { includesKofi: false })
+      await checkProjectLinks(page.locator('#mobile-nav'), 'mobile drawer')
       await checkOverflow(page, 'Mobile drawer open @ 375', results)
       await shot(page, 'sidebar-mobile-drawer-375')
 
@@ -2438,9 +2438,8 @@ async function main() {
       console.log(`${appleLinkOk ? 'ok        ' : 'FAIL      '} Apple guide's music.apple.com is a real new-tab link (href="${appleLinkHref}" target="${appleLinkTarget}")`)
       if (!appleLinkOk) results.push({ label: 'apple guide link', overflow: true })
 
-      await page.getByText('Paste raw headers instead', { exact: true }).click()
       await page
-        .getByLabel('Raw request headers', { exact: true })
+        .getByLabel('Request headers or cURL', { exact: true })
         .fill('authorization: Bearer eyJhbGciOi_mock_token\nmedia-user-token: AmVn8s_mock_user_token\norigin: https://music.apple.com')
       await page.waitForSelector('text=Filled')
       // Both fields are required, so TextField appends a sr-only " (required)"

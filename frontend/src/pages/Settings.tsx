@@ -5,21 +5,24 @@ import { LuArrowRight } from 'react-icons/lu'
 
 import { api, errorMessage } from '@/api'
 import { FeatureGuide } from '@/components/onboarding/FeatureGuide'
-import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { LanguageSelector } from '@/components/layout/LanguageSelector'
+import { AppearanceSettings } from '@/components/settings/AppearanceSettings'
 import { OwnerSignInSettings } from '@/components/settings/OwnerSignInSettings'
 import { ScheduledPlaylistBackups } from '@/components/settings/ScheduledPlaylistBackups'
 import { Button } from '@/components/ui/Button'
 import { FolderField } from '@/components/ui/FolderField'
 import { SelectField } from '@/components/ui/SelectField'
 import { LoadingStatus, Skeleton } from '@/components/ui/Skeleton'
+import { Segmented } from '@/components/ui/Segmented'
 import { SettingsGroup } from '@/components/ui/SettingsGroup'
 import { TextField } from '@/components/ui/TextField'
 import { Toggle } from '@/components/ui/Toggle'
 import { useFeatureGuides } from '@/hooks/useFeatureGuides'
 import { useSettings } from '@/hooks/useSettings'
+import { modeLabel, setAppearance, useAppearance } from '@/lib/appearance'
 import { cn } from '@/lib/cn'
 import { DOWNLOAD_FORMAT_OPTIONS } from '@/lib/constants'
+import type { Mode } from '@/lib/themes'
 import type { Settings as SettingsMap } from '@/types'
 
 // Settings owns identity, local display preference, and the *global*
@@ -49,7 +52,8 @@ export default function Settings() {
   useTranslation()
   const [guidesVisible, setGuidesVisible] = useFeatureGuides()
   const [params] = useSearchParams()
-  const section = ['backups', 'downloads'].includes(params.get('section') ?? '') ? params.get('section')! : 'general'
+  const { appearance } = useAppearance()
+  const section = ['appearance', 'backups', 'downloads'].includes(params.get('section') ?? '') ? params.get('section')! : 'general'
   const { settings, loading, error, refresh } = useSettings()
   const initialServerForm = settings ? settingsForm(settings) : null
   const [form, setForm] = useState<SettingsMap | null>(() => initialServerForm)
@@ -132,7 +136,7 @@ export default function Settings() {
       {error && <p className="rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">{t("Could not load settings: {{error}}", { error: error })}</p>}
 
       <nav aria-label={t("Settings sections")} className="flex flex-wrap gap-1 rounded-card border border-border bg-surface p-1.5">
-        {[['general', t('General')], ['backups', t('Playlist backups')], ['downloads', t('Downloads & Jellyfin')]].map(([key, title]) => (
+        {[['general', t('General')], ['appearance', t('Appearance')], ['backups', t('Playlist backups')], ['downloads', t('Downloads & Jellyfin')]].map(([key, title]) => (
           <Link key={key} to={key === 'general' ? "/settings" : `/settings?section=${key}`}
             aria-current={section === key ? "page" : undefined}
             className={cn('flex min-h-11 items-center rounded-control px-4 text-sm font-semibold',
@@ -142,11 +146,26 @@ export default function Settings() {
         ))}
       </nav>
 
-      <FeatureGuide page={section === 'backups' ? 'backups' : section === 'downloads' ? 'downloads' : 'settings'} />
+      {section !== 'appearance' && <FeatureGuide page={section === 'backups' ? 'backups' : section === 'downloads' ? 'downloads' : 'settings'} />}
 
       {section === 'general' && (
       <SettingsGroup data-tour="settings-appearance" label={t("APPEARANCE")}>
-        <ThemeToggle />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm font-medium text-text">{t('Color mode')}</span>
+          <Segmented
+            ariaLabel={t('Color mode')}
+            value={appearance.mode}
+            onChange={(mode) => setAppearance((current) => ({ ...current, mode: mode as Mode }))}
+            options={(['light', 'dark', 'system'] as Mode[]).map((mode) => ({ value: mode, label: modeLabel(mode) }))}
+          />
+        </div>
+        <Link
+          to="/settings?section=appearance"
+          className="inline-flex w-fit items-center gap-1 text-[13px] font-semibold text-accent hover:text-accent-hover"
+        >
+          {t('Themes, accent color and font')}
+          <LuArrowRight className="size-3.5 rtl:-scale-x-100" aria-hidden="true" />
+        </Link>
         <LanguageSelector />
         <Toggle
           checked={guidesVisible}
@@ -162,13 +181,15 @@ export default function Settings() {
 
       {section === 'general' && <OwnerSignInSettings />}
 
+      {section === 'appearance' && <AppearanceSettings />}
+
       {section === 'backups' && (
       <SettingsGroup label={t("PLAYLIST ARCHIVE")}>
         <ScheduledPlaylistBackups />
       </SettingsGroup>
       )}
 
-      {section !== 'backups' && (loading && !form ? (
+      {section !== 'backups' && section !== 'appearance' && (loading && !form ? (
         <LoadingStatus label={t("Loading settings…")}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Skeleton className="h-32 w-full rounded-card" />
