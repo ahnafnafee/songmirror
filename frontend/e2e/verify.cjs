@@ -2438,9 +2438,8 @@ async function main() {
       console.log(`${appleLinkOk ? 'ok        ' : 'FAIL      '} Apple guide's music.apple.com is a real new-tab link (href="${appleLinkHref}" target="${appleLinkTarget}")`)
       if (!appleLinkOk) results.push({ label: 'apple guide link', overflow: true })
 
-      await page.getByText('Paste raw headers instead', { exact: true }).click()
       await page
-        .getByLabel('Raw request headers', { exact: true })
+        .getByLabel('Request headers or cURL', { exact: true })
         .fill('authorization: Bearer eyJhbGciOi_mock_token\nmedia-user-token: AmVn8s_mock_user_token\norigin: https://music.apple.com')
       await page.waitForSelector('text=Filled')
       // Both fields are required, so TextField appends a sr-only " (required)"

@@ -155,7 +155,6 @@
   "authority": "権限",
   "Authority group ⇆": "権限グループ ⇆",
   "authority: music.youtube.com\ncookie: …\nauthorization: SAPISIDHASH …": "権限: music.youtube.com\nクッキー: …\nauthorization: サピシドハッシュ …",
-  "authorization: Bearer …\nmedia-user-token: …": "authorization: ベアラー…\nmedia-user-token: …",
   "auto": "自動",
   "Auto-matched": "自動一致",
   "Auto-sync paused": "自動同期が一時停止されました",
@@ -227,7 +226,6 @@
   "Clear {{count, number}} no-match entry_one": "{{count, number}} の不一致エントリをクリアします",
   "Clear {{count, number}} no-match entry_other": "{{count, number}} の不一致エントリをクリアします",
   "Click <strong1>+</strong1>, name the key “SongMirror”, and copy it.": "<strong1>+</strong1> をクリックし、キーに「SongMirror」という名前を付けてコピーします。",
-  "Click any <code1/> request and find its <strong2>Request Headers</strong2>.": "任意の <code1/> リクエストをクリックし、その <strong2>Request Headers</strong2> を見つけます。",
   "Click any playlist or song, then click any <code1/> request to <code2/>.": "任意のプレイリストまたは曲をクリックしてから、<code2/> への任意の <code1/> リクエストをクリックします。",
   "Click any playlist or song, then filter the Network list for <code1/>.": "任意のプレイリストまたは曲をクリックし、<code1/> のネットワーク リストをフィルターします。",
   "Click to select; Shift-click to select a range": "クリックして選択します。 Shift キーを押しながらクリックして範囲を選択します",
@@ -746,9 +744,7 @@
   "Paste a link": "リンクを貼り付けます",
   "Paste a public playlist link on Transfers. Library browsing and writes are unavailable.": "公開プレイリストのリンクを転送に貼り付けます。ライブラリの参照と書き込みは利用できません。",
   "Paste it below; SongMirror keeps only those two Qobuz authentication headers.": "以下に貼り付けてください。 SongMirror は、これら 2 つの Qobuz 認証ヘッダーのみを保持します。",
-  "Paste raw headers instead": "代わりに生のヘッダーを貼り付けます",
   "Paste the URL and key below. For playlist sync, enter your Jellyfin user name in <strong1>User ID</strong1>, as <strong2>Dashboard → Users</strong2> lists it. SongMirror saves the matching ID.": "以下に URL とキーを貼り付けます。プレイリストを同期するには、<strong2>Dashboard → Users</strong2> に表示されている Jellyfin のユーザー名を <strong1>ユーザーID</strong1> に入力します。SongMirror は対応する ID を保存します。",
-  "Paste the request headers block from your browser's dev tools (its “Copy request headers” action), and the matching fields below fill themselves in.": "ブラウザの開発ツール (「リクエスト ヘッダーのコピー」アクション) からリクエスト ヘッダー ブロックを貼り付けると、以下の一致するフィールドが自動的に入力されます。",
   "Paste your tracks": "曲を貼り付け",
   "Pause": "一時停止",
   "Pause \"{{jobName}}\"": "一時停止「{{jobName}}」",
@@ -1439,5 +1435,10 @@
   "Original.": "元の曲。",
   "original": "元の曲",
   "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "照合は厳格です：タイトルとアーティストが同じで、別のライブ、リミックス、アコースティック、カバーのバージョンは決して使いません。SongMirror が確信を持てない場合、曲は見つからないままになります。グループ同期では、ミラーだけが元の曲を受け取ります。",
-  "About matching original songs": "元の曲との照合について"
+  "About matching original songs": "元の曲との照合について",
+  "In your browser's dev tools, right-click the request and choose Copy as cURL (bash or cmd), or copy its request headers. Paste it here and the matching fields below fill themselves in.": "ブラウザーの開発者ツールでリクエストを右クリックし、「cURL としてコピー」(bash または cmd) を選ぶか、リクエストヘッダーをコピーします。ここに貼り付けると、下の該当フィールドが自動で入力されます。",
+  "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "下のボックスに貼り付けると、Bearer token と Media-User-Token が自動で入力されます。手動で入力する場合:",
+  "Paste request headers or cURL": "リクエストヘッダーまたは cURL を貼り付け",
+  "Request headers or cURL": "リクエストヘッダーまたは cURL",
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "任意の <code1/> リクエストを右クリックして <strong2>cURL としてコピー (bash)</strong2> を選ぶか、<strong3>リクエストヘッダー</strong3>をコピーします。"
 }

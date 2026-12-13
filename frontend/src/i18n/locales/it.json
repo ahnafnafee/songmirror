@@ -156,7 +156,6 @@
   "authority": "autorità",
   "Authority group ⇆": "Gruppo di autorità ⇆",
   "authority: music.youtube.com\ncookie: …\nauthorization: SAPISIDHASH …": "autorità: music.youtube.com\nbiscotto: …\nauthorization: SAPISIDHASH…",
-  "authorization: Bearer …\nmedia-user-token: …": "authorization: Portatore…\nmedia-user-token: …",
   "auto": "auto",
   "Auto-matched": "Abbinato automaticamente",
   "Auto-sync paused": "Sincronizzazione automatica in pausa",
@@ -231,7 +230,6 @@
   "Clear {{count, number}} no-match entry_one": "Cancella la voce {{count, number}} senza corrispondenza",
   "Clear {{count, number}} no-match entry_other": "Cancella le voci {{count, number}} senza corrispondenza",
   "Click <strong1>+</strong1>, name the key “SongMirror”, and copy it.": "Fare clic su <strong1>+</strong1>, denominare la chiave \"SongMirror\" e copiarla.",
-  "Click any <code1/> request and find its <strong2>Request Headers</strong2>.": "Fai clic su qualsiasi richiesta <code1/> e trova i relativi <strong2>Request Headers</strong2>.",
   "Click any playlist or song, then click any <code1/> request to <code2/>.": "Fai clic su qualsiasi playlist o brano, quindi fai clic su qualsiasi richiesta <code1/> a <code2/>.",
   "Click any playlist or song, then filter the Network list for <code1/>.": "Fare clic su qualsiasi playlist o brano, quindi filtrare l'elenco delle reti per <code1/>.",
   "Click to select; Shift-click to select a range": "Fare clic per selezionare; Fare clic tenendo premuto il tasto Maiusc per selezionare un intervallo",
@@ -752,9 +750,7 @@
   "Paste a link": "Incolla un collegamento",
   "Paste a public playlist link on Transfers. Library browsing and writes are unavailable.": "Incolla un collegamento alla playlist pubblica su Trasferimenti. L'esplorazione e le scritture della libreria non sono disponibili.",
   "Paste it below; SongMirror keeps only those two Qobuz authentication headers.": "Incollalo qui sotto; SongMirror mantiene solo quelle due intestazioni di autenticazione Qobuz.",
-  "Paste raw headers instead": "Incolla invece le intestazioni grezze",
   "Paste the URL and key below. For playlist sync, enter your Jellyfin user name in <strong1>User ID</strong1>, as <strong2>Dashboard → Users</strong2> lists it. SongMirror saves the matching ID.": "Incolla l'URL e la chiave qui sotto. Per sincronizzare le playlist, inserisci il tuo nome utente Jellyfin in <strong1>ID utente</strong1>, come appare in <strong2>Dashboard → Users</strong2>. SongMirror salva l'ID corrispondente.",
-  "Paste the request headers block from your browser's dev tools (its “Copy request headers” action), and the matching fields below fill themselves in.": "Incolla il blocco delle intestazioni della richiesta dagli strumenti di sviluppo del tuo browser (l'azione \"Copia intestazioni della richiesta\") e i campi corrispondenti sottostanti si riempiranno.",
   "Paste your tracks": "Incolla i tuoi brani",
   "Pause": "Pausa",
   "Pause \"{{jobName}}\"": "Pausa \"{{jobName}}\"",
@@ -1474,5 +1470,10 @@
   "Original.": "Originale.",
   "original": "originale",
   "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "La corrispondenza è rigorosa: stesso titolo e stesso artista, e mai un'altra versione live, remix, acustica o cover. Se SongMirror non è sicuro, il brano resta mancante. Nelle sincronizzazioni di gruppo, solo i mirror ricevono gli originali.",
-  "About matching original songs": "Informazioni sulla corrispondenza con i brani originali"
+  "About matching original songs": "Informazioni sulla corrispondenza con i brani originali",
+  "In your browser's dev tools, right-click the request and choose Copy as cURL (bash or cmd), or copy its request headers. Paste it here and the matching fields below fill themselves in.": "Negli strumenti per sviluppatori del browser, fai clic destro sulla richiesta e scegli Copia come cURL (bash o cmd), oppure copia le sue intestazioni di richiesta. Incollalo qui e i campi corrispondenti qui sotto si compilano da soli.",
+  "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "Incollalo nella casella qui sotto; Bearer token e Media-User-Token si compilano da soli. Per inserirli a mano:",
+  "Paste request headers or cURL": "Incolla intestazioni di richiesta o cURL",
+  "Request headers or cURL": "Intestazioni di richiesta o cURL",
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Fai clic destro su una richiesta <code1/> qualsiasi e scegli <strong2>Copia come cURL (bash)</strong2>, oppure copia le sue <strong3>intestazioni di richiesta</strong3>."
 }

@@ -155,7 +155,6 @@
   "authority": "권한",
   "Authority group ⇆": "권한 그룹 ⇆",
   "authority: music.youtube.com\ncookie: …\nauthorization: SAPISIDHASH …": "권한: music.youtube.com\n쿠키: …\nauthorization: SAPISIDHASH …",
-  "authorization: Bearer …\nmedia-user-token: …": "authorization: 전달자 …\nmedia-user-token: …",
   "auto": "자동",
   "Auto-matched": "자동 매칭됨",
   "Auto-sync paused": "자동 동기화가 일시 중지되었습니다.",
@@ -227,7 +226,6 @@
   "Clear {{count, number}} no-match entry_one": "{{count, number}} 일치하지 않는 항목 지우기",
   "Clear {{count, number}} no-match entry_other": "{{count, number}} 일치하지 않는 항목 지우기",
   "Click <strong1>+</strong1>, name the key “SongMirror”, and copy it.": "<strong1>+</strong1>를 클릭하고 키 이름을 \"SongMirror\"로 지정하고 복사합니다.",
-  "Click any <code1/> request and find its <strong2>Request Headers</strong2>.": "<code1/> 요청을 클릭하고 해당 <strong2>요청 헤더</strong2>를 찾습니다.",
   "Click any playlist or song, then click any <code1/> request to <code2/>.": "재생 목록이나 노래를 클릭한 다음 <code2/>에 대한 <code1/> 요청을 클릭합니다.",
   "Click any playlist or song, then filter the Network list for <code1/>.": "재생 목록이나 노래를 클릭한 다음 <code1/>에 대한 네트워크 목록을 필터링합니다.",
   "Click to select; Shift-click to select a range": "선택하려면 클릭하세요. 범위를 선택하려면 Shift 키를 누른 채 클릭하세요.",
@@ -746,9 +744,7 @@
   "Paste a link": "링크 붙여넣기",
   "Paste a public playlist link on Transfers. Library browsing and writes are unavailable.": "전송에 공개 재생 목록 링크를 붙여넣습니다. 라이브러리 탐색 및 쓰기를 사용할 수 없습니다.",
   "Paste it below; SongMirror keeps only those two Qobuz authentication headers.": "아래에 붙여넣으세요. SongMirror는 두 개의 Qobuz 인증 헤더만 유지합니다.",
-  "Paste raw headers instead": "대신 원시 헤더를 붙여넣으세요.",
   "Paste the URL and key below. For playlist sync, enter your Jellyfin user name in <strong1>User ID</strong1>, as <strong2>Dashboard → Users</strong2> lists it. SongMirror saves the matching ID.": "아래에 URL과 키를 붙여넣으세요. 재생목록을 동기화하려면 <strong2>Dashboard → Users</strong2>에 표시된 Jellyfin 사용자 이름을 <strong1>사용자 ID</strong1>에 입력하세요. SongMirror가 일치하는 ID를 저장합니다.",
-  "Paste the request headers block from your browser's dev tools (its “Copy request headers” action), and the matching fields below fill themselves in.": "브라우저 개발 도구의 요청 헤더 블록을 붙여넣으면(\"요청 헤더 복사\" 작업) 아래 일치하는 필드가 자동으로 채워집니다.",
   "Paste your tracks": "트랙 붙여넣기",
   "Pause": "일시 정지",
   "Pause \"{{jobName}}\"": "\"{{jobName}}\" 일시중지",
@@ -1439,5 +1435,10 @@
   "Original.": "원곡.",
   "original": "원곡",
   "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "매칭은 엄격합니다: 제목과 아티스트가 같아야 하며, 다른 라이브·리믹스·어쿠스틱·커버 버전은 절대 쓰지 않습니다. SongMirror가 확실하지 않으면 곡은 누락된 상태로 남습니다. 그룹 동기화에서는 미러만 원곡을 받습니다.",
-  "About matching original songs": "원곡 매칭 정보"
+  "About matching original songs": "원곡 매칭 정보",
+  "In your browser's dev tools, right-click the request and choose Copy as cURL (bash or cmd), or copy its request headers. Paste it here and the matching fields below fill themselves in.": "브라우저 개발자 도구에서 요청을 마우스 오른쪽 버튼으로 클릭하고 cURL로 복사(bash 또는 cmd)를 선택하거나 요청 헤더를 복사하세요. 여기에 붙여 넣으면 아래의 해당 필드가 자동으로 채워집니다.",
+  "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "아래 상자에 붙여 넣으세요. Bearer token과 Media-User-Token이 자동으로 채워집니다. 직접 입력하려면:",
+  "Paste request headers or cURL": "요청 헤더 또는 cURL 붙여 넣기",
+  "Request headers or cURL": "요청 헤더 또는 cURL",
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "아무 <code1/> 요청이나 마우스 오른쪽 버튼으로 클릭하고 <strong2>cURL로 복사(bash)</strong2>를 선택하거나 <strong3>요청 헤더</strong3>를 복사하세요."
 }

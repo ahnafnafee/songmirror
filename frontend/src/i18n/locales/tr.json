@@ -155,7 +155,6 @@
   "authority": "ana servis",
   "Authority group ⇆": "Ana servisler grubu ⇆",
   "authority: music.youtube.com\ncookie: …\nauthorization: SAPISIDHASH …": "authority: music.youtube.com\ncookie: …\nauthorization: SAPISIDHASH …",
-  "authorization: Bearer …\nmedia-user-token: …": "authorization: Bearer …\nmedia-user-token: …",
   "auto": "otomatik",
   "Auto-matched": "Otomatik eşleştirildi",
   "Auto-sync paused": "Otomatik senkronizasyon duraklatıldı",
@@ -227,7 +226,6 @@
   "Clear {{count, number}} no-match entry_one": "{{count, number}} eşleşmeyen kaydı temizle",
   "Clear {{count, number}} no-match entry_other": "{{count, number}} eşleşmeyen kaydı temizle",
   "Click <strong1>+</strong1>, name the key “SongMirror”, and copy it.": "<strong1>+</strong1> düğmesine tıklayın, anahtara “SongMirror” adını verin ve kopyalayın.",
-  "Click any <code1/> request and find its <strong2>Request Headers</strong2>.": "Herhangi bir <code1/> isteğine tıklayın ve <strong2>Request Headers (İstek Başlıkları)</strong2> bölümünü bulun.",
   "Click any playlist or song, then click any <code1/> request to <code2/>.": "Herhangi bir çalma listesine veya şarkıya tıklayın, ardından <code2/> adresine giden bir <code1/> isteğine tıklayın.",
   "Click any playlist or song, then filter the Network list for <code1/>.": "Herhangi bir çalma listesine veya şarkıya tıklayın, ardından Ağ (Network) listesini <code1/> ile filtreleyin.",
   "Click to select; Shift-click to select a range": "Seçmek için tıklayın; bir aralığı seçmek için Shift tuşuna basılı tutarak tıklayın",
@@ -746,9 +744,7 @@
   "Paste a link": "Bağlantı yapıştır",
   "Paste a public playlist link on Transfers. Library browsing and writes are unavailable.": "Aktarımlar sayfasında herkese açık bir çalma listesi bağlantısı yapıştırın. Kitaplığa göz atma ve yazma işlemleri kullanılamaz.",
   "Paste it below; SongMirror keeps only those two Qobuz authentication headers.": "Aşağıya yapıştırın; SongMirror yalnızca bu iki Qobuz kimlik doğrulama başlığını saklar.",
-  "Paste raw headers instead": "Bunun yerine ham başlıkları yapıştırın",
   "Paste the URL and key below. For playlist sync, enter your Jellyfin user name in <strong1>User ID</strong1>, as <strong2>Dashboard → Users</strong2> lists it. SongMirror saves the matching ID.": "URL'yi ve anahtarı aşağıya yapıştırın. Çalma listesi senkronizasyonu için Jellyfin kullanıcı adınızı <strong2>Dashboard → Users</strong2> bölümünde göründüğü gibi <strong1>Kullanıcı Kimliği</strong1> alanına girin. SongMirror eşleşen kimliği kaydeder.",
-  "Paste the request headers block from your browser's dev tools (its “Copy request headers” action), and the matching fields below fill themselves in.": "Tarayıcınızın geliştirme araçlarından istek başlıkları (Request headers) bloğunu yapıştırın (\"İstek başlıklarını kopyala\" eylemi); aşağıdaki eşleşen alanlar otomatik olarak doldurulacaktır.",
   "Paste your tracks": "Şarkılarınızı yapıştırın",
   "Pause": "Duraklat",
   "Pause \"{{jobName}}\"": "\"{{jobName}}\" senkronizasyonunu duraklat",
@@ -1439,5 +1435,10 @@
   "Original.": "Orijinal.",
   "original": "orijinal",
   "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "Eşleştirme katıdır: aynı başlık ve aynı sanatçı; asla farklı bir canlı, remiks, akustik veya cover sürümü değil. SongMirror emin değilse şarkı eksik kalır. Grup eşitlemelerinde yalnızca yansılar orijinal şarkıyı alır.",
-  "About matching original songs": "Orijinal şarkı eşleştirme hakkında"
+  "About matching original songs": "Orijinal şarkı eşleştirme hakkında",
+  "In your browser's dev tools, right-click the request and choose Copy as cURL (bash or cmd), or copy its request headers. Paste it here and the matching fields below fill themselves in.": "Tarayıcınızın geliştirici araçlarında isteğe sağ tıklayıp cURL olarak kopyala (bash veya cmd) seçeneğini seçin ya da istek başlıklarını kopyalayın. Buraya yapıştırın, aşağıdaki eşleşen alanlar kendiliğinden dolar.",
+  "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "Aşağıdaki kutuya yapıştırın; Bearer token ve Media-User-Token kendiliğinden dolar. Bunları elle girmek için:",
+  "Paste request headers or cURL": "İstek başlıklarını veya cURL yapıştır",
+  "Request headers or cURL": "İstek başlıkları veya cURL",
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Herhangi bir <code1/> isteğine sağ tıklayıp <strong2>cURL olarak kopyala (bash)</strong2> seçeneğini seçin ya da <strong3>istek başlıklarını</strong3> kopyalayın."
 }

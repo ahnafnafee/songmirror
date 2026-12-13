@@ -155,7 +155,6 @@
   "authority": "otoritas",
   "Authority group ⇆": "Kelompok otoritas ⇆",
   "authority: music.youtube.com\ncookie: …\nauthorization: SAPISIDHASH …": "otoritas: music.youtube.com\nkue: …\nauthorization: SAPISIDHASH …",
-  "authorization: Bearer …\nmedia-user-token: …": "authorization: Pembawa …\nmedia-user-token: …",
   "auto": "otomatis",
   "Auto-matched": "Otomatis cocok",
   "Auto-sync paused": "Sinkronisasi otomatis dijeda",
@@ -227,7 +226,6 @@
   "Clear {{count, number}} no-match entry_one": "Hapus entri tidak cocok {{count, number}}",
   "Clear {{count, number}} no-match entry_other": "Hapus entri {{count, number}} yang tidak cocok",
   "Click <strong1>+</strong1>, name the key “SongMirror”, and copy it.": "Klik <strong1>+</strong1>, beri nama kunci “SongMirror”, dan salin.",
-  "Click any <code1/> request and find its <strong2>Request Headers</strong2>.": "Klik permintaan <code1/> mana pun dan temukan <strong2>Request Headers</strong2>-nya.",
   "Click any playlist or song, then click any <code1/> request to <code2/>.": "Klik playlist atau lagu mana pun, lalu klik permintaan <code1/> apa pun ke <code2/>.",
   "Click any playlist or song, then filter the Network list for <code1/>.": "Klik playlist atau lagu mana pun, lalu filter daftar Jaringan untuk <code1/>.",
   "Click to select; Shift-click to select a range": "Klik untuk memilih; Shift-klik untuk memilih rentang",
@@ -746,9 +744,7 @@
   "Paste a link": "Tempel tautan",
   "Paste a public playlist link on Transfers. Library browsing and writes are unavailable.": "Tempel tautan daftar putar publik di Transfer. Penjelajahan dan penulisan perpustakaan tidak tersedia.",
   "Paste it below; SongMirror keeps only those two Qobuz authentication headers.": "Paste di bawah; SongMirror hanya menyimpan dua header otentikasi Qobuz tersebut.",
-  "Paste raw headers instead": "Tempelkan header mentah sebagai gantinya",
   "Paste the URL and key below. For playlist sync, enter your Jellyfin user name in <strong1>User ID</strong1>, as <strong2>Dashboard → Users</strong2> lists it. SongMirror saves the matching ID.": "Tempelkan URL dan kunci di bawah. Untuk sinkronisasi playlist, masukkan nama pengguna Jellyfin Anda di <strong1>ID Pengguna</strong1>, seperti yang tercantum di <strong2>Dashboard → Users</strong2>. SongMirror menyimpan ID yang cocok.",
-  "Paste the request headers block from your browser's dev tools (its “Copy request headers” action), and the matching fields below fill themselves in.": "Tempel blok header permintaan dari alat pengembang browser Anda (tindakan “Salin header permintaan”), dan kolom yang cocok di bawah akan terisi dengan sendirinya.",
   "Paste your tracks": "Tempel trek Anda",
   "Pause": "Jeda",
   "Pause \"{{jobName}}\"": "Jeda \"{{jobName}}\"",
@@ -1439,5 +1435,10 @@
   "Original.": "Asli.",
   "original": "asli",
   "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "Pencocokan bersifat ketat: judul yang sama dan artis yang sama, dan tidak pernah versi live, remix, akustik, atau kover yang berbeda. Jika SongMirror tidak yakin, lagu tetap tidak ada. Pada sinkronisasi grup, hanya cermin yang mendapat lagu asli.",
-  "About matching original songs": "Tentang pencocokan lagu asli"
+  "About matching original songs": "Tentang pencocokan lagu asli",
+  "In your browser's dev tools, right-click the request and choose Copy as cURL (bash or cmd), or copy its request headers. Paste it here and the matching fields below fill themselves in.": "Di alat pengembang browser Anda, klik kanan permintaan lalu pilih Copy as cURL (bash atau cmd), atau salin header permintaannya. Tempel di sini dan kolom yang cocok di bawah akan terisi sendiri.",
+  "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "Tempel di kotak di bawah; Bearer token dan Media-User-Token akan terisi sendiri. Untuk memasukkannya secara manual:",
+  "Paste request headers or cURL": "Tempel header permintaan atau cURL",
+  "Request headers or cURL": "Header permintaan atau cURL",
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Klik kanan permintaan <code1/> mana pun lalu pilih <strong2>Copy as cURL (bash)</strong2>, atau salin <strong3>header permintaannya</strong3>."
 }

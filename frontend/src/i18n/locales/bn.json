@@ -155,7 +155,6 @@
   "authority": "কর্তৃপক্ষ",
   "Authority group ⇆": "কর্তৃপক্ষ গ্রুপ ⇆",
   "authority: music.youtube.com\ncookie: …\nauthorization: SAPISIDHASH …": "কর্তৃপক্ষ: music.youtube.com\nকুকি:…\nauthorization: সপীসিধাস…",
-  "authorization: Bearer …\nmedia-user-token: …": "authorization: বহনকারী …\nmedia-user-token: …",
   "auto": "স্বয়ংক্রিয়",
   "Auto-matched": "স্বয়ংক্রিয় মিল",
   "Auto-sync paused": "অটো-সিঙ্ক পজ করা হয়েছে",
@@ -227,7 +226,6 @@
   "Clear {{count, number}} no-match entry_one": "{{count, number}} নো-ম্যাচ এন্ট্রি সাফ করুন",
   "Clear {{count, number}} no-match entry_other": "{{count, number}} নো-ম্যাচ এন্ট্রি সাফ করুন",
   "Click <strong1>+</strong1>, name the key “SongMirror”, and copy it.": "<strong1>+</strong1> ক্লিক করুন, কীটির নাম দিন “SongMirror”, এবং এটি অনুলিপি করুন।",
-  "Click any <code1/> request and find its <strong2>Request Headers</strong2>.": "যেকোনো <code1/> অনুরোধে ক্লিক করুন এবং এটির <strong2>Request হেডার</strong2> খুঁজুন।",
   "Click any playlist or song, then click any <code1/> request to <code2/>.": "যেকোনো প্লেলিস্ট বা গানে ক্লিক করুন, তারপর <code2/>-এ যেকোনো <code1/> অনুরোধে ক্লিক করুন।",
   "Click any playlist or song, then filter the Network list for <code1/>.": "যেকোনো প্লেলিস্ট বা গানে ক্লিক করুন, তারপর <code1/> এর জন্য নেটওয়ার্ক তালিকা ফিল্টার করুন।",
   "Click to select; Shift-click to select a range": "নির্বাচন করতে ক্লিক করুন; একটি পরিসর নির্বাচন করতে শিফট-ক্লিক করুন",
@@ -746,9 +744,7 @@
   "Paste a link": "একটি লিঙ্ক পেস্ট করুন",
   "Paste a public playlist link on Transfers. Library browsing and writes are unavailable.": "স্থানান্তরে একটি সর্বজনীন প্লেলিস্ট লিঙ্ক আটকান। লাইব্রেরি ব্রাউজিং এবং লেখা অনুপলব্ধ.",
   "Paste it below; SongMirror keeps only those two Qobuz authentication headers.": "নিচে পেস্ট করুন; SongMirror শুধুমাত্র সেই দুটি Qobuz প্রমাণীকরণ শিরোনাম রাখে।",
-  "Paste raw headers instead": "পরিবর্তে কাঁচা হেডার আটকান",
   "Paste the URL and key below. For playlist sync, enter your Jellyfin user name in <strong1>User ID</strong1>, as <strong2>Dashboard → Users</strong2> lists it. SongMirror saves the matching ID.": "নীচে URL এবং কী আটকান। প্লেলিস্ট সিঙ্কের জন্য <strong1>ইউজার আইডি</strong1>-তে আপনার Jellyfin ব্যবহারকারীর নাম লিখুন, যেমনটি <strong2>Dashboard → Users</strong2>-এ দেখানো আছে। SongMirror মিলে যাওয়া আইডি সংরক্ষণ করে।",
-  "Paste the request headers block from your browser's dev tools (its “Copy request headers” action), and the matching fields below fill themselves in.": "আপনার ব্রাউজারের ডেভ টুলস থেকে রিকোয়েস্ট হেডার ব্লক পেস্ট করুন (এটির “কপি রিকোয়েস্ট হেডার” অ্যাকশন), এবং নিচের ম্যাচিং ফিল্ডগুলো পূরণ করুন।",
   "Paste your tracks": "আপনার ট্র্যাক পেস্ট করুন",
   "Pause": "বিরতি",
   "Pause \"{{jobName}}\"": "পজ \"{{jobName}}\"",
@@ -1439,5 +1435,10 @@
   "Original.": "মূল।",
   "original": "মূল",
   "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "মিলানো কঠোর: একই শিরোনাম ও একই শিল্পী, এবং কখনো ভিন্ন কোনো লাইভ, রিমিক্স, অ্যাকুস্টিক বা কভার সংস্করণ নয়। SongMirror নিশ্চিত না হলে গানটি অনুপস্থিত থাকে। গ্রুপ সিঙ্কে শুধু মিররগুলো মূল গান পায়।",
-  "About matching original songs": "মূল গান মেলানো সম্পর্কে"
+  "About matching original songs": "মূল গান মেলানো সম্পর্কে",
+  "In your browser's dev tools, right-click the request and choose Copy as cURL (bash or cmd), or copy its request headers. Paste it here and the matching fields below fill themselves in.": "আপনার ব্রাউজারের ডেভ টুলসে রিকোয়েস্টটিতে রাইট-ক্লিক করে Copy as cURL (bash বা cmd) বেছে নিন, অথবা এর রিকোয়েস্ট হেডার কপি করুন। এখানে পেস্ট করলে নিচের মিলে যাওয়া ঘরগুলো নিজে থেকেই পূরণ হবে।",
+  "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "নিচের বক্সে পেস্ট করুন; Bearer token এবং Media-User-Token নিজে থেকেই পূরণ হবে। এর বদলে হাতে লিখতে চাইলে:",
+  "Paste request headers or cURL": "রিকোয়েস্ট হেডার বা cURL পেস্ট করুন",
+  "Request headers or cURL": "রিকোয়েস্ট হেডার বা cURL",
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "যেকোনো <code1/> রিকোয়েস্টে রাইট-ক্লিক করে <strong2>Copy as cURL (bash)</strong2> বেছে নিন, অথবা এর <strong3>রিকোয়েস্ট হেডার</strong3> কপি করুন।"
 }

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { LuCheck, LuChevronDown, LuCircleAlert, LuCircleHelp, LuClipboardPaste, LuExternalLink, LuInfinity } from 'react-icons/lu'
 
 import { api, ApiError, errorMessage } from '@/api'
+import { hasHeaderPasteFields, parseHeaderPaste } from '@/lib/headerPaste'
 import { linkify } from '@/lib/linkify'
 import type { Account, AccountField, AccountState, ConnectDeviceResponse, ConnectRedirectResponse } from '@/types'
 
@@ -179,8 +180,9 @@ function connectGuides(): Record<string, ConnectGuideContent> { return {
         <Trans i18nKey={"Click any playlist or song, then filter the Network list for <code1/>."} components={{ code1: <Code>amp-api</Code> }} />
       </>,
       <>
-        <Trans i18nKey={"Click any <code1/> request and find its <strong2>Request Headers</strong2>."} components={{ code1: <Code>amp-api.music.apple.com</Code>, strong2: <strong /> }} />
+        <Trans i18nKey={"Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>."} components={{ code1: <Code>amp-api.music.apple.com</Code>, strong2: <strong />, strong3: <strong /> }} />
       </>,
+      <>{t("Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:")}</>,
       <>
         <Trans i18nKey={"<strong1>Bearer token</strong1> = the <code2/> header value (the <code3/> prefix is optional)."} components={{ strong1: <strong />, code2: <Code>authorization</Code>, code3: <Code>Bearer </Code> }} />
       </>,
@@ -301,16 +303,6 @@ function connectGuides(): Record<string, ConnectGuideContent> { return {
 
 }
 
-// Which raw request-header line fills which field, and how to clean the
-// value (e.g. stripping a "Bearer " prefix). The paste box below appears
-// automatically for any provider whose fields include a matching key — Apple
-// is the only one today, but nothing here hardcodes its id, so a future
-// token_paste provider that reuses these header names picks it up for free.
-const HEADER_PASTE_SOURCES: Record<string, { headerName: string; clean?: (value: string) => string }> = {
-  APPLE_BEARER_TOKEN: { headerName: 'authorization', clean: (v) => v.replace(/^bearer\s+/i, '').trim() },
-  APPLE_USER_TOKEN: { headerName: 'media-user-token' },
-}
-
 const RAW_SESSION_PLACEHOLDERS: Record<string, string> = {
   TIDAL_WEB_HEADERS: '{\n  "access_token": "…",\n  "refresh_token": "…",\n  "expires_in": 86400,\n  "scope": "r_usr w_usr"\n}',
   get QOBUZ_WEB_REQUEST() { return t('{{headers}}\n—or paste Copy as cURL—', { headers: 'X-App-Id: …\nX-User-Auth-Token: …' }) },
@@ -318,33 +310,6 @@ const RAW_SESSION_PLACEHOLDERS: Record<string, string> = {
   get DEEZER_REFRESH_TOKEN() { return t('{{headers}}\n—or paste the auth.deezer.com request as cURL—', { headers: 'Cookie: refresh-token=…' }) },
   AMAZON_MUSIC_WEB_HEADERS: '{\n  "accessToken": "…",\n  "deviceId": "…",\n  "deviceType": "…"\n}',
   get AMAZON_MUSIC_RENEWAL_REQUEST() { return t('{{headers}}\n—or paste config.json Copy as cURL—', { headers: 'User-Agent: Mozilla/5.0 …\nCookie: at-main-music=…; session-id=…' }) },
-}
-
-/** Parses a raw "copy request headers" block (case-insensitive, line-based
- * `name: value`) for whichever headers `fields` cares about. Returns both
- * the values to fill and which field keys actually matched, so the caller
- * can show a confirmation either way. */
-function parseHeaderPaste(raw: string, fields: AccountField[]): { values: Record<string, string>; matchedKeys: string[] } {
-  const relevantFields = fields.filter((f) => HEADER_PASTE_SOURCES[f.key])
-  if (relevantFields.length === 0) return { values: {}, matchedKeys: [] }
-
-  const headerValues = new Map<string, string>()
-  for (const line of raw.split(/\r?\n/)) {
-    const m = /^\s*([^:]+):\s*(.+?)\s*$/.exec(line)
-    if (!m) continue
-    headerValues.set(m[1].trim().toLowerCase(), m[2].trim())
-  }
-
-  const values: Record<string, string> = {}
-  const matchedKeys: string[] = []
-  for (const field of relevantFields) {
-    const source = HEADER_PASTE_SOURCES[field.key]
-    const headerValue = headerValues.get(source.headerName)
-    if (headerValue === undefined) continue
-    values[field.key] = source.clean ? source.clean(headerValue) : headerValue
-    matchedKeys.push(field.key)
-  }
-  return { values, matchedKeys }
 }
 
 // How long the "Connected!" confirmation shows before the wizard auto-closes.
@@ -944,18 +909,17 @@ function ConnectGuide({ content }: { content: ConnectGuideContent }) {
   )
 }
 
-/** A fast path for providers whose fields line up with real HTTP request
- * headers (Apple's Bearer token + Media-User-Token): paste the whole
- * "copy request headers" block from dev tools and the matching fields below
- * fill themselves in. Renders nothing when the account's fields don't
- * include any header-sourced key — manual entry (below) always still works
- * either way. Collapsed by default: it's a shortcut, not the primary flow. */
+/** The primary path for providers whose fields line up with real HTTP request
+ * headers (Apple's Bearer token + Media-User-Token): paste a Copy as cURL
+ * command or the "copy request headers" block from dev tools and the matching
+ * fields below fill themselves in. Renders nothing when the account's fields
+ * don't include any header-sourced key. Manual entry below always still works. */
 function HeaderPasteBox({ fields, onFilled }: { fields: AccountField[]; onFilled: (values: Record<string, string>) => void }) {
   useTranslation()
   const [raw, setRaw] = useState('')
   const [result, setResult] = useState<string[] | null>(null)
 
-  const applicable = useMemo(() => fields.some((f) => HEADER_PASTE_SOURCES[f.key]), [fields])
+  const applicable = useMemo(() => hasHeaderPasteFields(fields.map((f) => f.key)), [fields])
   if (!applicable) return null
 
   function handleChange(value: string) {
@@ -964,7 +928,7 @@ function HeaderPasteBox({ fields, onFilled }: { fields: AccountField[]; onFilled
       setResult(null)
       return
     }
-    const { values, matchedKeys } = parseHeaderPaste(value, fields)
+    const { values, matchedKeys } = parseHeaderPaste(value, fields.map((f) => f.key))
     if (matchedKeys.length > 0) onFilled(values)
     setResult(matchedKeys)
   }
@@ -975,10 +939,10 @@ function HeaderPasteBox({ fields, onFilled }: { fields: AccountField[]; onFilled
   }
 
   return (
-    <details className="group rounded-control border border-border bg-surface-2/40">
+    <details open className="group rounded-control border border-border bg-surface-2/40">
       <summary className="flex cursor-pointer select-none items-center gap-2 px-3.5 py-2.5 text-sm font-medium text-text-2">
         <LuClipboardPaste className="size-4 shrink-0 text-text-3" aria-hidden="true" />
-        {t("Paste raw headers instead")}
+        {t("Paste request headers or cURL")}
         <LuChevronDown
           className="ms-auto size-4 shrink-0 text-text-3 transition-transform duration-fast group-open:rotate-180"
           aria-hidden="true"
@@ -986,14 +950,14 @@ function HeaderPasteBox({ fields, onFilled }: { fields: AccountField[]; onFilled
       </summary>
       <div className="flex flex-col gap-2.5 border-t border-border px-3.5 py-3">
         <p className="text-xs leading-relaxed text-text-3">
-          {t("Paste the request headers block from your browser's dev tools (its “Copy request headers” action), and the matching fields below fill themselves in.")}
+          {t("In your browser's dev tools, right-click the request and choose Copy as cURL (bash or cmd), or copy its request headers. Paste it here and the matching fields below fill themselves in.")}
         </p>
         <textarea
           value={raw}
           onChange={(e) => handleChange(e.target.value)}
-          placeholder={t("authorization: Bearer …\nmedia-user-token: …")}
+          placeholder={t('{{headers}}\n—or paste Copy as cURL—', { headers: 'authorization: Bearer …\nmedia-user-token: …' })}
           rows={4}
-          aria-label={t("Raw request headers")}
+          aria-label={t("Request headers or cURL")}
           className="w-full resize-y rounded-control border border-border-strong bg-field px-3 py-2 font-mono text-xs text-text placeholder:text-text-3 focus:border-accent focus:outline-none"
         />
         {result &&

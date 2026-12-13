@@ -159,7 +159,6 @@
   "authority": "السلطة",
   "Authority group ⇆": "مجموعة السلطة ⇆",
   "authority: music.youtube.com\ncookie: …\nauthorization: SAPISIDHASH …": "الهيئة: music.youtube.com\nملف تعريف الارتباط:…\nauthorization: سابيسيدهاش...",
-  "authorization: Bearer …\nmedia-user-token: …": "authorization: حامل …\nmedia-user-token:...",
   "auto": "تلقائي",
   "Auto-matched": "مطابقة تلقائية",
   "Auto-sync paused": "توقفت المزامنة التلقائية مؤقتًا",
@@ -243,7 +242,6 @@
   "Clear {{count, number}} no-match entry_two": "مسح نتائج البحث بلا تطابق: {{count, number}}",
   "Clear {{count, number}} no-match entry_zero": "مسح نتائج البحث بلا تطابق: {{count, number}}",
   "Click <strong1>+</strong1>, name the key “SongMirror”, and copy it.": "انقر فوق <strong1>+</strong1>، وقم بتسمية المفتاح \"SongMirror\"، وانسخه.",
-  "Click any <code1/> request and find its <strong2>Request Headers</strong2>.": "انقر فوق أي طلب <code1/> وابحث عن <strong2>Request Headers</strong2>.",
   "Click any playlist or song, then click any <code1/> request to <code2/>.": "انقر فوق أي قائمة تشغيل أو أغنية، ثم انقر فوق أي طلب <code1/> إلى <code2/>.",
   "Click any playlist or song, then filter the Network list for <code1/>.": "انقر فوق أي قائمة تشغيل أو أغنية، ثم قم بتصفية قائمة الشبكة لـ <code1/>.",
   "Click to select; Shift-click to select a range": "انقر للتحديد؛ انقر مع الضغط على Shift لتحديد نطاق",
@@ -770,9 +768,7 @@
   "Paste a link": "الصق الرابط",
   "Paste a public playlist link on Transfers. Library browsing and writes are unavailable.": "الصق رابط قائمة التشغيل العامة في عمليات النقل. تصفح المكتبة والكتابة غير متوفرة.",
   "Paste it below; SongMirror keeps only those two Qobuz authentication headers.": "الصقها أدناه؛ يحتفظ SongMirror برأسي المصادقة Qobuz هذين فقط.",
-  "Paste raw headers instead": "الصق الرؤوس الأولية بدلاً من ذلك",
   "Paste the URL and key below. For playlist sync, enter your Jellyfin user name in <strong1>User ID</strong1>, as <strong2>Dashboard → Users</strong2> lists it. SongMirror saves the matching ID.": "الصق عنوان URL والمفتاح أدناه. لمزامنة قوائم التشغيل، أدخل اسم مستخدم Jellyfin في <strong1>معرف المستخدم</strong1> كما يظهر في <strong2>Dashboard → Users</strong2>. يحفظ SongMirror المعرف المطابق.",
-  "Paste the request headers block from your browser's dev tools (its “Copy request headers” action), and the matching fields below fill themselves in.": "الصق كتلة رؤوس الطلب من أدوات التطوير في متصفحك (إجراء \"نسخ رؤوس الطلبات\")، وستملأ الحقول المطابقة أدناه نفسها.",
   "Paste your tracks": "الصق مقاطعك",
   "Pause": "وقفة",
   "Pause \"{{jobName}}\"": "إيقاف مؤقت \"{{jobName}}\"",
@@ -1579,5 +1575,10 @@
   "Original.": "الأصل.",
   "original": "الأصل",
   "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "المطابقة صارمة: العنوان نفسه والفنان نفسه، وليست أبدًا نسخة حية مختلفة أو ريمكس أو أكوستيك أو أداء لفنان آخر. وعندما لا يكون SongMirror متأكدًا تبقى الأغنية مفقودة. في مزامنة المجموعات، تحصل المرايا فقط على الأغاني الأصلية.",
-  "About matching original songs": "حول مطابقة الأغاني الأصلية"
+  "About matching original songs": "حول مطابقة الأغاني الأصلية",
+  "In your browser's dev tools, right-click the request and choose Copy as cURL (bash or cmd), or copy its request headers. Paste it here and the matching fields below fill themselves in.": "في أدوات المطور في متصفحك، انقر بزر الماوس الأيمن على الطلب واختر Copy as cURL (bash أو cmd)، أو انسخ ترويسات الطلب. الصقه هنا وستُملأ الحقول المطابقة أدناه تلقائيًا.",
+  "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "الصقه في المربع أدناه؛ سيُملأ Bearer token وMedia-User-Token تلقائيًا. لإدخالهما يدويًا بدلًا من ذلك:",
+  "Paste request headers or cURL": "الصق ترويسات الطلب أو cURL",
+  "Request headers or cURL": "ترويسات الطلب أو cURL",
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "انقر بزر الماوس الأيمن على أي طلب <code1/> واختر <strong2>Copy as cURL (bash)</strong2>، أو انسخ <strong3>ترويسات الطلب</strong3>."
 }

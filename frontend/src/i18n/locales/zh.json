@@ -155,7 +155,6 @@
   "authority": "权威",
   "Authority group ⇆": "权限组 ⇆",
   "authority: music.youtube.com\ncookie: …\nauthorization: SAPISIDHASH …": "权威：music.youtube.com\n饼干：……\nauthorization：SAPISIDHASH …",
-  "authorization: Bearer …\nmedia-user-token: …": "authorization：承载者……\nmedia-user-token：……",
   "auto": "自动",
   "Auto-matched": "自动匹配",
   "Auto-sync paused": "自动同步已暂停",
@@ -227,7 +226,6 @@
   "Clear {{count, number}} no-match entry_one": "清除 {{count, number}} 不匹配条目",
   "Clear {{count, number}} no-match entry_other": "清除 {{count, number}} 不匹配条目",
   "Click <strong1>+</strong1>, name the key “SongMirror”, and copy it.": "单击<strong1>+</strong1>，将密钥命名为“SongMirror”，然后复制。",
-  "Click any <code1/> request and find its <strong2>Request Headers</strong2>.": "单击任何 <code1/> 请求并找到其 <strong2>Request Headers</strong2>。",
   "Click any playlist or song, then click any <code1/> request to <code2/>.": "单击任意播放列表或歌曲，然后单击对 <code2/> 的任意 <code1/> 请求。",
   "Click any playlist or song, then filter the Network list for <code1/>.": "单击任意播放列表或歌曲，然后在网络列表中筛选 <code1/>。",
   "Click to select; Shift-click to select a range": "点击选择；按住 Shift 键并单击以选择范围",
@@ -746,9 +744,7 @@
   "Paste a link": "粘贴链接",
   "Paste a public playlist link on Transfers. Library browsing and writes are unavailable.": "在传输上粘贴公共播放列表链接。库浏览和写入不可用。",
   "Paste it below; SongMirror keeps only those two Qobuz authentication headers.": "粘贴在下面； SongMirror 仅保留这两个 Qobuz 身份验证标头。",
-  "Paste raw headers instead": "粘贴原始标题",
   "Paste the URL and key below. For playlist sync, enter your Jellyfin user name in <strong1>User ID</strong1>, as <strong2>Dashboard → Users</strong2> lists it. SongMirror saves the matching ID.": "在下方粘贴 URL 和密钥。如需同步播放列表，请在<strong1>用户 ID</strong1>中输入 <strong2>Dashboard → Users</strong2> 所列的 Jellyfin 用户名。SongMirror 会保存对应的 ID。",
-  "Paste the request headers block from your browser's dev tools (its “Copy request headers” action), and the matching fields below fill themselves in.": "从浏览器的开发工具粘贴请求标头块（其“复制请求标头”操作），然后填写下面的匹配字段。",
   "Paste your tracks": "粘贴你的曲目",
   "Pause": "暂停",
   "Pause \"{{jobName}}\"": "暂停“{{jobName}}”",
@@ -1439,5 +1435,10 @@
   "Original.": "原曲。",
   "original": "原曲",
   "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "匹配非常严格：标题相同、艺人相同，绝不使用其他现场版、混音版、原声版或翻唱版。如果 SongMirror 不确定，歌曲将保持缺失。在组同步中，只有镜像会获得原曲。",
-  "About matching original songs": "关于匹配原曲"
+  "About matching original songs": "关于匹配原曲",
+  "In your browser's dev tools, right-click the request and choose Copy as cURL (bash or cmd), or copy its request headers. Paste it here and the matching fields below fill themselves in.": "在浏览器开发者工具中右键点击该请求，选择“以 cURL 格式复制”(bash 或 cmd)，或复制其请求标头。粘贴到这里，下方对应的字段会自动填写。",
+  "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "粘贴到下面的框中，Bearer token 和 Media-User-Token 会自动填写。如需手动输入：",
+  "Paste request headers or cURL": "粘贴请求标头或 cURL",
+  "Request headers or cURL": "请求标头或 cURL",
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "右键点击任意 <code1/> 请求并选择<strong2>以 cURL 格式复制 (bash)</strong2>，或复制其<strong3>请求标头</strong3>。"
 }

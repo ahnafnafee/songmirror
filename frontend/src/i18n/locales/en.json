@@ -182,7 +182,6 @@
   "Clear {{count, number}} no-match entry_one": "Clear {{count, number}} no-match entry",
   "Clear {{count, number}} no-match entry_other": "Clear {{count, number}} no-match entries",
   "Click <strong1>+</strong1>, name the key “SongMirror”, and copy it.": "Click <strong1>+</strong1>, name the key “SongMirror”, and copy it.",
-  "Click any <code1/> request and find its <strong2>Request Headers</strong2>.": "Click any <code1/> request and find its <strong2>Request Headers</strong2>.",
   "Click any playlist or song, then click any <code1/> request to <code2/>.": "Click any playlist or song, then click any <code1/> request to <code2/>.",
   "Click any playlist or song, then filter the Network list for <code1/>.": "Click any playlist or song, then filter the Network list for <code1/>.",
   "Click to select; Shift-click to select a range": "Click to select; Shift-click to select a range",
@@ -756,10 +755,8 @@
   "Paste a public playlist link on Transfers. Library browsing and writes are unavailable.": "Paste a public playlist link on Transfers. Library browsing and writes are unavailable.",
   "Paste it below; SongMirror keeps only those two Qobuz authentication headers.": "Paste it below; SongMirror keeps only those two Qobuz authentication headers.",
   "Paste one Artist - Title per line, upload an export file, or provide a playlist link.": "Paste one Artist - Title per line, upload an export file, or provide a playlist link.",
-  "Paste raw headers instead": "Paste raw headers instead",
   "Paste the URL and key below. For playlist sync, enter your Jellyfin user name in <strong1>User ID</strong1>, as <strong2>Dashboard → Users</strong2> lists it. SongMirror saves the matching ID.": "Paste the URL and key below. For playlist sync, enter your Jellyfin user name in <strong1>User ID</strong1>, as <strong2>Dashboard → Users</strong2> lists it. SongMirror saves the matching ID.",
   "Paste the key starting with <code1/> below and select Connect. Then paste a QQ Music playlist link into Transfers.": "Paste the key starting with <code1/> below and select Connect. Then paste a QQ Music playlist link into Transfers.",
-  "Paste the request headers block from your browser's dev tools (its “Copy request headers” action), and the matching fields below fill themselves in.": "Paste the request headers block from your browser's dev tools (its “Copy request headers” action), and the matching fields below fill themselves in.",
   "Paste this as the callback URL when you register the API application. It is asked for before any key exists, so copy it first.": "Paste this as the callback URL when you register the API application. It is asked for before any key exists, so copy it first.",
   "Paste your tracks": "Paste your tracks",
   "Pause": "Pause",
@@ -1240,7 +1237,6 @@
   "approved": "approved",
   "authority": "authority",
   "authority: music.youtube.com\ncookie: …\nauthorization: SAPISIDHASH …": "authority: music.youtube.com\ncookie: …\nauthorization: SAPISIDHASH …",
-  "authorization: Bearer …\nmedia-user-token: …": "authorization: Bearer …\nmedia-user-token: …",
   "auto": "auto",
   "cancelled": "cancelled",
   "catalog only": "catalog only",
@@ -1439,5 +1435,10 @@
   "Original.": "Original.",
   "original": "original",
   "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.",
-  "About matching original songs": "About matching original songs"
+  "About matching original songs": "About matching original songs",
+  "In your browser's dev tools, right-click the request and choose Copy as cURL (bash or cmd), or copy its request headers. Paste it here and the matching fields below fill themselves in.": "In your browser's dev tools, right-click the request and choose Copy as cURL (bash or cmd), or copy its request headers. Paste it here and the matching fields below fill themselves in.",
+  "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:",
+  "Paste request headers or cURL": "Paste request headers or cURL",
+  "Request headers or cURL": "Request headers or cURL",
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>."
 }

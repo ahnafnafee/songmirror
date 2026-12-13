@@ -155,7 +155,6 @@
   "authority": "thẩm quyền",
   "Authority group ⇆": "Nhóm quyền lực ⇆",
   "authority: music.youtube.com\ncookie: …\nauthorization: SAPISIDHASH …": "cơ quan có thẩm quyền: music.youtube.com\nbánh quy: …\nauthorization: SAPISIDHASH …",
-  "authorization: Bearer …\nmedia-user-token: …": "authorization: Người mang …\nmedia-user-token: …",
   "auto": "tự động",
   "Auto-matched": "Tự động khớp",
   "Auto-sync paused": "Đã tạm dừng tự động đồng bộ hóa",
@@ -227,7 +226,6 @@
   "Clear {{count, number}} no-match entry_one": "Xóa mục nhập không khớp {{count, number}}",
   "Clear {{count, number}} no-match entry_other": "Xóa các mục nhập không khớp với {{count, number}}",
   "Click <strong1>+</strong1>, name the key “SongMirror”, and copy it.": "Nhấp vào <strong1>+</strong1>, đặt tên cho khóa là “SongMirror” và sao chép nó.",
-  "Click any <code1/> request and find its <strong2>Request Headers</strong2>.": "Nhấp vào bất kỳ yêu cầu <code1/> nào và tìm Tiêu đề <strong2>Request</strong2> của nó.",
   "Click any playlist or song, then click any <code1/> request to <code2/>.": "Nhấp vào bất kỳ danh sách phát hoặc bài hát nào, sau đó nhấp vào bất kỳ yêu cầu <code1/> nào tới <code2/>.",
   "Click any playlist or song, then filter the Network list for <code1/>.": "Nhấp vào bất kỳ danh sách phát hoặc bài hát nào, sau đó lọc danh sách Mạng cho <code1/>.",
   "Click to select; Shift-click to select a range": "Bấm để chọn; Shift-click để chọn một phạm vi",
@@ -746,9 +744,7 @@
   "Paste a link": "Dán một liên kết",
   "Paste a public playlist link on Transfers. Library browsing and writes are unavailable.": "Dán liên kết danh sách phát công khai trên Chuyển khoản. Duyệt và ghi thư viện không có sẵn.",
   "Paste it below; SongMirror keeps only those two Qobuz authentication headers.": "Dán nó bên dưới; SongMirror chỉ giữ lại hai tiêu đề xác thực Qobuz đó.",
-  "Paste raw headers instead": "Dán tiêu đề thô thay thế",
   "Paste the URL and key below. For playlist sync, enter your Jellyfin user name in <strong1>User ID</strong1>, as <strong2>Dashboard → Users</strong2> lists it. SongMirror saves the matching ID.": "Dán URL và khóa bên dưới. Để đồng bộ danh sách phát, nhập tên người dùng Jellyfin của bạn vào <strong1>ID người dùng</strong1>, đúng như trong <strong2>Dashboard → Users</strong2>. SongMirror sẽ lưu ID tương ứng.",
-  "Paste the request headers block from your browser's dev tools (its “Copy request headers” action), and the matching fields below fill themselves in.": "Dán khối tiêu đề yêu cầu từ công cụ phát triển của trình duyệt của bạn (hành động “Sao chép tiêu đề yêu cầu”) và các trường phù hợp bên dưới sẽ tự điền vào.",
   "Paste your tracks": "Dán các bài hát của bạn",
   "Pause": "Tạm dừng",
   "Pause \"{{jobName}}\"": "Tạm dừng \"{{jobName}}\"",
@@ -1439,5 +1435,10 @@
   "Original.": "Gốc.",
   "original": "gốc",
   "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "Việc so khớp rất chặt chẽ: cùng tiêu đề và cùng nghệ sĩ, và không bao giờ là một bản live, remix, acoustic hay cover khác. Nếu SongMirror không chắc chắn, bài hát vẫn bị thiếu. Trong đồng bộ nhóm, chỉ các bản sao nhận bài hát gốc.",
-  "About matching original songs": "Về việc so khớp bài hát gốc"
+  "About matching original songs": "Về việc so khớp bài hát gốc",
+  "In your browser's dev tools, right-click the request and choose Copy as cURL (bash or cmd), or copy its request headers. Paste it here and the matching fields below fill themselves in.": "Trong công cụ dành cho nhà phát triển của trình duyệt, nhấp chuột phải vào yêu cầu và chọn Copy as cURL (bash hoặc cmd), hoặc sao chép tiêu đề yêu cầu. Dán vào đây và các trường tương ứng bên dưới sẽ tự điền.",
+  "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "Dán vào ô bên dưới; Bearer token và Media-User-Token sẽ tự điền. Để nhập thủ công:",
+  "Paste request headers or cURL": "Dán tiêu đề yêu cầu hoặc cURL",
+  "Request headers or cURL": "Tiêu đề yêu cầu hoặc cURL",
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Nhấp chuột phải vào bất kỳ yêu cầu <code1/> nào và chọn <strong2>Copy as cURL (bash)</strong2>, hoặc sao chép <strong3>tiêu đề yêu cầu</strong3>."
 }

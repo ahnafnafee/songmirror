@@ -155,7 +155,6 @@
   "authority": "अधिकार",
   "Authority group ⇆": "प्राधिकरण समूह ⇆",
   "authority: music.youtube.com\ncookie: …\nauthorization: SAPISIDHASH …": "प्राधिकारी:music.youtube.com\nकुकी:…\nauthorization: SAPISIDHASH…",
-  "authorization: Bearer …\nmedia-user-token: …": "authorization: वाहक…\nmedia-user-token:…",
   "auto": "स्वचालित",
   "Auto-matched": "स्वतः मिलान",
   "Auto-sync paused": "ऑटो-सिंक रोका गया",
@@ -227,7 +226,6 @@
   "Clear {{count, number}} no-match entry_one": "{{count, number}} नो-मैच प्रविष्टि साफ़ करें",
   "Clear {{count, number}} no-match entry_other": "{{count, number}} नो-मैच प्रविष्टियाँ साफ़ करें",
   "Click <strong1>+</strong1>, name the key “SongMirror”, and copy it.": "<strong1>+</strong1> पर क्लिक करें, कुंजी को \"SongMirror\" नाम दें, और इसे कॉपी करें।",
-  "Click any <code1/> request and find its <strong2>Request Headers</strong2>.": "किसी भी <code1/> अनुरोध पर क्लिक करें और उसका <strong2>Request हेडर्स</strong2> ढूंढें।",
   "Click any playlist or song, then click any <code1/> request to <code2/>.": "किसी भी प्लेलिस्ट या गाने पर क्लिक करें, फिर <code2/> के लिए किसी भी <code1/> अनुरोध पर क्लिक करें।",
   "Click any playlist or song, then filter the Network list for <code1/>.": "किसी भी प्लेलिस्ट या गाने पर क्लिक करें, फिर <code1/> के लिए नेटवर्क सूची को फ़िल्टर करें।",
   "Click to select; Shift-click to select a range": "चयन करने के लिए क्लिक करें; किसी श्रेणी का चयन करने के लिए शिफ़्ट-क्लिक करें",
@@ -746,9 +744,7 @@
   "Paste a link": "एक लिंक चिपकाएँ",
   "Paste a public playlist link on Transfers. Library browsing and writes are unavailable.": "ट्रांसफ़र पर एक सार्वजनिक प्लेलिस्ट लिंक चिपकाएँ। लाइब्रेरी ब्राउज़िंग और लेखन अनुपलब्ध है।",
   "Paste it below; SongMirror keeps only those two Qobuz authentication headers.": "इसे नीचे चिपकाएँ; SongMirror केवल उन दो Qobuz प्रमाणीकरण हेडर को रखता है।",
-  "Paste raw headers instead": "इसके बजाय कच्चे हेडर चिपकाएँ",
   "Paste the URL and key below. For playlist sync, enter your Jellyfin user name in <strong1>User ID</strong1>, as <strong2>Dashboard → Users</strong2> lists it. SongMirror saves the matching ID.": "नीचे यूआरएल और कुंजी चिपकाएँ। प्लेलिस्ट सिंक के लिए <strong1>उपयोगकर्ता आईडी</strong1> में अपना Jellyfin उपयोगकर्ता नाम वैसे ही दर्ज करें जैसा <strong2>Dashboard → Users</strong2> में दिखता है। SongMirror मेल खाने वाली आईडी सहेजता है।",
-  "Paste the request headers block from your browser's dev tools (its “Copy request headers” action), and the matching fields below fill themselves in.": "अपने ब्राउज़र के डेव टूल्स (इसकी \"कॉपी रिक्वेस्ट हेडर\" क्रिया) से अनुरोध हेडर ब्लॉक को पेस्ट करें, और नीचे दिए गए मिलान फ़ील्ड स्वयं भर जाते हैं।",
   "Paste your tracks": "अपने ट्रैक पेस्ट करें",
   "Pause": "रुकें",
   "Pause \"{{jobName}}\"": "\"{{jobName}}\" रोकें",
@@ -1439,5 +1435,10 @@
   "Original.": "मूल।",
   "original": "मूल",
   "Matching is strict: the same title and the same artist, and never a different live, remix, acoustic or cover version. When SongMirror isn't sure, the song stays missing. In group syncs, only mirrors get originals.": "मिलान सख़्त है: वही शीर्षक और वही कलाकार, और कभी कोई दूसरा लाइव, रीमिक्स, अकूस्टिक या कवर संस्करण नहीं। SongMirror को यक़ीन न हो तो गाना अनुपलब्ध रहता है। समूह सिंक में केवल मिरर को मूल गाने मिलते हैं।",
-  "About matching original songs": "मूल गानों के मिलान के बारे में"
+  "About matching original songs": "मूल गानों के मिलान के बारे में",
+  "In your browser's dev tools, right-click the request and choose Copy as cURL (bash or cmd), or copy its request headers. Paste it here and the matching fields below fill themselves in.": "अपने ब्राउज़र के डेव टूल्स में रिक्वेस्ट पर राइट-क्लिक करें और Copy as cURL (bash या cmd) चुनें, या उसके रिक्वेस्ट हेडर कॉपी करें। इसे यहाँ पेस्ट करें, नीचे के मिलते-जुलते फ़ील्ड अपने आप भर जाएँगे।",
+  "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "इसे नीचे वाले बॉक्स में पेस्ट करें; Bearer token और Media-User-Token अपने आप भर जाएँगे। इसके बजाय इन्हें हाथ से दर्ज करने के लिए:",
+  "Paste request headers or cURL": "रिक्वेस्ट हेडर या cURL पेस्ट करें",
+  "Request headers or cURL": "रिक्वेस्ट हेडर या cURL",
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "किसी भी <code1/> रिक्वेस्ट पर राइट-क्लिक करें और <strong2>Copy as cURL (bash)</strong2> चुनें, या उसके <strong3>रिक्वेस्ट हेडर</strong3> कॉपी करें।"
 }
