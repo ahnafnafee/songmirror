@@ -645,6 +645,7 @@ frontend/       # React + Vite SPA (built and served by the API in production)
 - TIDAL 报告 `Expired` — 在 `listen.tidal.com` 注销并重新登录，然后将 `oauth2/token` 请求负载中的 `client_id` 及其完整响应 JSON 粘贴到帐户中。复制的OpenAPI请求只有短暂的Bearer并且无法续订。
 - TIDAL 报告 HTTP 429 — 这是临时速率限制，而不是过期登录。 SongMirror 尊重提供者重试延迟并缓存帐户运行状况检查，而不是重复探测 API。
 - Qobuz 或 Apple 报告 `Expired` / `401` / `403` — 这些粘贴的会话没有可更新的秘密；捕获帐户中新的登录请求或令牌。
+- Apple 喜欢的歌曲同步在 `/v1/me/favorites` 上报告 `404`：会话有效，但 Apple 拒绝了此帐户或令牌的收藏写入端点。SongMirror 在该轮中将 Apple 的 Favorite Songs 视为只读：Apple 的喜欢仍会同步到其他服务，Apple 不会收到任何添加或移除，并且该轮会报告原因。要将喜欢写入 Apple，请编辑同步，并在**播放列表**步骤中将 Apple Music 喜欢的歌曲发送到新播放列表，而不是 Favorite Songs。从 music.apple.com 重新捕获 `APPLE_BEARER_TOKEN` / `APPLE_USER_TOKEN` 也可能有帮助。
 - TIDAL 表示令牌缺乏喜欢的曲目访问权限 - 捕获新登录的网络播放器令牌响应，其中包含 `r_usr` 和 `w_usr`。
 - Deezer 续订失败 — 捕获新的 `auth.deezer.com/login/renew` 请求（或其 `refresh-token` cookie）。当前的 Pipe Bearer 本身只是一个临时引导程序。
 - Amazon Music 续订失败 — 捕获新登录的 `POST /config.json?skipToken=false` 请求及其完整的 `User-Agent`、`Referer` 和 `Cookie` 标头。响应JSON是可选的。

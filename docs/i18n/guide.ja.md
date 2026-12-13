@@ -645,6 +645,7 @@ frontend/       # React + Vite SPA (built and served by the API in production)
 - TIDAL レポート `Expired` — サインアウトして、`listen.tidal.com` に戻り、`oauth2/token` リクエストペイロードの `client_id` とその完全なレスポンス JSON の両方をアカウントに貼り付けます。コピーされた OpenAPI リクエストには有効期間が短い Bearer のみが含まれており、更新できません。
 - TIDAL レポート HTTP 429 — これは一時的なレート制限であり、期限切れのサインインではありません。 SongMirror は、プロバイダーの再試行遅延を尊重し、API を繰り返し調査する代わりに、アカウントの健全性チェックをキャッシュします。
 - Qobuz または Apple レポート `Expired` / `401` / `403` — これらの貼り付けられたセッションには更新可能なシークレットがありません。アカウントで新しいサインイン要求またはトークンをキャプチャします。
+- Apple のお気に入り曲の同期が `/v1/me/favorites` で `404` を報告する: セッションは有効ですが、Apple がこのアカウントまたはトークンに対してお気に入りの書き込みエンドポイントを拒否しました。SongMirror はそのパスの間 Apple の Favorite Songs を読み取り専用として扱います。Apple のお気に入りは引き続きほかのサービスへ同期され、Apple には追加も削除も行われず、パスは理由を報告します。Apple にお気に入りを書き込むには、同期を編集し、**プレイリスト** の手順で Apple Music のお気に入り曲を Favorite Songs ではなく新しいプレイリストに送ってください。music.apple.com から `APPLE_BEARER_TOKEN` / `APPLE_USER_TOKEN` を取り直すことでも解決する場合があります。
 - TIDAL は、トークンにいいねトラック アクセスがないことを示しています。`r_usr` と `w_usr` を含む新しいサインイン Web プレーヤー トークンの応答をキャプチャします。
 - Deezer 更新は失敗します — 新しい `auth.deezer.com/login/renew` リクエスト (またはその `refresh-token` Cookie) をキャプチャします。現在のパイプ Bearer だけでは一時的なブートストラップにすぎません。
 - Amazon Music 更新が失敗する — 完全な `User-Agent`、`Referer`、および `Cookie` ヘッダーを含む、新しくサインインした `POST /config.json?skipToken=false` リクエストをキャプチャします。応答 JSON はオプションです。
