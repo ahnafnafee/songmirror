@@ -10,7 +10,8 @@ const ICONS = { light: LuSun, dark: LuMoon, system: LuMonitor }
 
 /** Quick color-mode switch for the app shell: each press moves to the next of
  * Light, Dark and System. The full choice lives in Settings > Appearance. */
-export function ThemeToggle({ iconOnly = false, className }: { iconOnly?: boolean; className?: string }) {
+export function ThemeToggle({ iconOnly = false, variant = 'rail' }: { iconOnly?: boolean; variant?: 'rail' | 'header' }) {
+  const header = variant === 'header'
   useTranslation()
   const { appearance } = useAppearance()
   const next = ORDER[(ORDER.indexOf(appearance.mode) + 1) % ORDER.length]
@@ -23,14 +24,14 @@ export function ThemeToggle({ iconOnly = false, className }: { iconOnly?: boolea
       aria-label={label}
       data-testid="theme-quick-toggle"
       onClick={() => setAppearance((current) => ({ ...current, mode: next }))}
-      className={cn(
-        'flex min-h-11 items-center gap-3 rounded-control text-sm font-medium text-text-2 transition-colors duration-fast hover:bg-surface-2 hover:text-text md:min-h-10',
-        iconOnly ? 'min-w-11 justify-center md:min-w-10' : 'w-full px-3',
-        className,
-      )}
+      className={header
+        ? 'inline-flex size-11 shrink-0 items-center justify-center rounded-control border border-border bg-surface-2 text-text'
+        // Matches the nav rows above it (height, inset, icon size, gap) so it reads as part of the rail.
+        : cn('flex h-10 w-full items-center gap-2.5 rounded-[9px] text-sm font-medium text-text-2 transition-colors duration-fast hover:bg-surface-2 hover:text-text',
+          iconOnly ? 'justify-center' : 'px-3')}
     >
-      <Icon className="size-[18px] shrink-0" aria-hidden="true" />
-      {!iconOnly && <span aria-hidden="true">{modeLabel(appearance.mode)}</span>}
+      <Icon className={header ? 'size-5 shrink-0' : 'size-[18px] shrink-0'} aria-hidden="true" />
+      {!iconOnly && !header && <span aria-hidden="true">{modeLabel(appearance.mode)}</span>}
     </button>
   )
 }

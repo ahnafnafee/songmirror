@@ -1523,5 +1523,8 @@
   "{{mode}}: {{color}} was adjusted to {{adjusted}} so text stays readable.": "{{mode}}: {{color}} disesuaikan menjadi {{adjusted}} agar teks tetap terbaca.",
   "{{name}} color picker": "Pemilih warna {{name}}",
   "{{name}} copy": "Salinan {{name}}",
-  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}” akan dihapus dari perangkat ini. Ekspor dulu jika Anda ingin menyimpan salinannya."
+  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}” akan dihapus dari perangkat ini. Ekspor dulu jika Anda ingin menyimpan salinannya.",
+  "Ko-fi": "Ko-fi",
+  "Sponsor": "Sponsori",
+  "GitHub": "GitHub"
 }

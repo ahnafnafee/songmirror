@@ -1558,5 +1558,8 @@
   "{{mode}}: {{color}} was adjusted to {{adjusted}} so text stays readable.": "{{mode}}: {{color}} foi ajustada para {{adjusted}} para manter o texto legível.",
   "{{name}} color picker": "Seletor de cor de {{name}}",
   "{{name}} copy": "Cópia de {{name}}",
-  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}” será removido deste dispositivo. Exporte-o antes se quiser manter uma cópia."
+  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}” será removido deste dispositivo. Exporte-o antes se quiser manter uma cópia.",
+  "Ko-fi": "Ko-fi",
+  "Sponsor": "Patrocinar",
+  "GitHub": "GitHub"
 }

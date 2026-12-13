@@ -1523,5 +1523,8 @@
   "{{mode}}: {{color}} was adjusted to {{adjusted}} so text stays readable.": "{{mode}}: 텍스트가 잘 읽히도록 {{color}}을(를) {{adjusted}}(으)로 조정했습니다.",
   "{{name}} color picker": "{{name}} 색상 선택기",
   "{{name}} copy": "{{name}} 사본",
-  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}”이(가) 이 기기에서 제거됩니다. 사본을 보관하려면 먼저 내보내세요."
+  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}”이(가) 이 기기에서 제거됩니다. 사본을 보관하려면 먼저 내보내세요.",
+  "Ko-fi": "Ko-fi",
+  "Sponsor": "후원",
+  "GitHub": "GitHub"
 }

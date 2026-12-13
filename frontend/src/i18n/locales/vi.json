@@ -1523,5 +1523,8 @@
   "{{mode}}: {{color}} was adjusted to {{adjusted}} so text stays readable.": "{{mode}}: {{color}} đã được điều chỉnh thành {{adjusted}} để chữ luôn dễ đọc.",
   "{{name}} color picker": "Bộ chọn màu {{name}}",
   "{{name}} copy": "Bản sao {{name}}",
-  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}” sẽ bị xóa khỏi thiết bị này. Hãy xuất trước nếu bạn muốn giữ một bản sao."
+  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}” sẽ bị xóa khỏi thiết bị này. Hãy xuất trước nếu bạn muốn giữ một bản sao.",
+  "Ko-fi": "Ko-fi",
+  "Sponsor": "Tài trợ",
+  "GitHub": "GitHub"
 }

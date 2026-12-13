@@ -1523,5 +1523,8 @@
   "{{mode}}: {{color}} was adjusted to {{adjusted}} so text stays readable.": "{{mode}}: লেখা পড়ার উপযোগী রাখতে {{color}} কে {{adjusted}}-এ সমন্বয় করা হয়েছে।",
   "{{name}} color picker": "{{name}} রং বাছাইকারী",
   "{{name}} copy": "{{name}}-এর কপি",
-  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}” এই ডিভাইস থেকে সরানো হবে। একটি কপি রাখতে চাইলে আগে রপ্তানি করুন।"
+  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}” এই ডিভাইস থেকে সরানো হবে। একটি কপি রাখতে চাইলে আগে রপ্তানি করুন।",
+  "Ko-fi": "Ko-fi",
+  "Sponsor": "স্পনসর",
+  "GitHub": "GitHub"
 }

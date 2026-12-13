@@ -1663,5 +1663,8 @@
   "{{mode}}: {{color}} was adjusted to {{adjusted}} so text stays readable.": "{{mode}}: تم تعديل {{color}} إلى {{adjusted}} ليبقى النص مقروءًا.",
   "{{name}} color picker": "منتقي لون {{name}}",
   "{{name}} copy": "نسخة من {{name}}",
-  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "ستُزال “{{name}}” من هذا الجهاز. صدّرها أولًا إذا أردت الاحتفاظ بنسخة."
+  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "ستُزال “{{name}}” من هذا الجهاز. صدّرها أولًا إذا أردت الاحتفاظ بنسخة.",
+  "Ko-fi": "Ko-fi",
+  "Sponsor": "رعاية",
+  "GitHub": "GitHub"
 }

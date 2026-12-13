@@ -1523,5 +1523,8 @@
   "{{mode}}: {{color}} was adjusted to {{adjusted}} so text stays readable.": "{{mode}}: टेक्स्ट पढ़ने योग्य रहे, इसलिए {{color}} को {{adjusted}} में समायोजित किया गया.",
   "{{name}} color picker": "{{name}} रंग चयनकर्ता",
   "{{name}} copy": "{{name}} की कॉपी",
-  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}” इस डिवाइस से हटा दी जाएगी. कॉपी रखनी हो तो पहले उसे निर्यात करें."
+  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}” इस डिवाइस से हटा दी जाएगी. कॉपी रखनी हो तो पहले उसे निर्यात करें.",
+  "Ko-fi": "Ko-fi",
+  "Sponsor": "प्रायोजित करें",
+  "GitHub": "GitHub"
 }

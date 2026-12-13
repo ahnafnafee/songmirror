@@ -1830,7 +1830,7 @@ async function main() {
       if (!donateOk) results.push({ label: 'mobile header Ko-fi link', overflow: true })
       await page.getByRole('button', { name: 'Open menu', exact: true }).click()
       await page.waitForSelector('#mobile-nav')
-      await checkProjectLinks(page.locator('#mobile-nav'), 'mobile drawer', { includesKofi: false })
+      await checkProjectLinks(page.locator('#mobile-nav'), 'mobile drawer')
       await checkOverflow(page, 'Mobile drawer open @ 375', results)
       await shot(page, 'sidebar-mobile-drawer-375')
 

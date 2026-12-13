@@ -1523,5 +1523,8 @@
   "{{mode}}: {{color}} was adjusted to {{adjusted}} so text stays readable.": "{{mode}}：{{color}} 已调整为 {{adjusted}}，以确保文字清晰可读。",
   "{{name}} color picker": "{{name}}颜色选择器",
   "{{name}} copy": "{{name}} 副本",
-  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}”将从此设备中移除。如需保留副本，请先导出。"
+  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}”将从此设备中移除。如需保留副本，请先导出。",
+  "Ko-fi": "Ko-fi",
+  "Sponsor": "赞助",
+  "GitHub": "GitHub"
 }

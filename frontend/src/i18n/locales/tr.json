@@ -1523,5 +1523,8 @@
   "{{mode}}: {{color}} was adjusted to {{adjusted}} so text stays readable.": "{{mode}}: metin okunur kalsın diye {{color}}, {{adjusted}} olarak ayarlandı.",
   "{{name}} color picker": "{{name}} renk seçici",
   "{{name}} copy": "{{name}} kopyası",
-  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}” bu cihazdan kaldırılacak. Bir kopyasını saklamak istiyorsanız önce dışa aktarın."
+  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "“{{name}}” bu cihazdan kaldırılacak. Bir kopyasını saklamak istiyorsanız önce dışa aktarın.",
+  "Ko-fi": "Ko-fi",
+  "Sponsor": "Destekle",
+  "GitHub": "GitHub"
 }

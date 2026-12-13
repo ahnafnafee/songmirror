@@ -1523,5 +1523,8 @@
   "{{mode}}: {{color}} was adjusted to {{adjusted}} so text stays readable.": "{{mode}}: 文字が読みやすいよう {{color}} を {{adjusted}} に調整しました。",
   "{{name}} color picker": "{{name}}のカラーピッカー",
   "{{name}} copy": "{{name}} のコピー",
-  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "「{{name}}」はこのデバイスから削除されます。コピーを残したい場合は先にエクスポートしてください。"
+  "“{{name}}” will be removed from this device. Export it first if you want to keep a copy.": "「{{name}}」はこのデバイスから削除されます。コピーを残したい場合は先にエクスポートしてください。",
+  "Ko-fi": "Ko-fi",
+  "Sponsor": "スポンサー",
+  "GitHub": "GitHub"
 }
