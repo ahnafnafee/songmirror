@@ -20,6 +20,7 @@ from .base import (
     TargetAuthError,
     TargetCapabilityError,
     TargetTransientError,
+    TargetWriteUnavailableError,
 )
 from .provider_utils import compatible_isrc_candidates, source_playlist_details
 
@@ -390,7 +391,7 @@ class AppleMusicTarget(MirrorTarget):
             ok404=True,
         )
         if response is None:
-            raise TargetCapabilityError(_FAVORITES_WRITE_UNAVAILABLE)
+            raise TargetWriteUnavailableError(_FAVORITES_WRITE_UNAVAILABLE)
 
     def track_id(self, track):
         return track.get("catalog_id")

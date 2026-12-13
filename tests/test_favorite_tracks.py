@@ -8,7 +8,7 @@ otherwise-different collections as one logical resource.
 import pytest
 
 from songmirror.engine.config import SPOTIFY_SCOPE
-from songmirror.engine.targets.base import TargetAuthError, TargetCapabilityError
+from songmirror.engine.targets.base import TargetAuthError, TargetWriteUnavailableError
 from songmirror.engine.targets.amazon_music import AmazonMusicTarget
 from songmirror.engine.targets.apple import AppleMusicTarget
 from songmirror.engine.targets.deezer import DeezerTarget
@@ -406,9 +406,9 @@ def test_apple_music_favorites_write_404_is_a_capability_error(monkeypatch):
     target._request = request
     monkeypatch.setattr(apple, "polite_sleep", lambda _seconds: None)
 
-    with pytest.raises(TargetCapabilityError, match="404.*Favorite Songs"):
+    with pytest.raises(TargetWriteUnavailableError, match="404.*Favorite Songs"):
         target.add_favorite_tracks(["apple-2", "apple-3"])
-    with pytest.raises(TargetCapabilityError, match="playlist instead of Favorite Songs"):
+    with pytest.raises(TargetWriteUnavailableError, match="playlist instead of Favorite Songs"):
         target.remove_favorite_track({"catalog_id": "apple-1"})
     assert calls == [("POST", True), ("DELETE", True)]
 

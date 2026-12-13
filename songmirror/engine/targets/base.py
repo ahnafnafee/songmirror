@@ -58,6 +58,14 @@ class TargetCapabilityError(RuntimeError):
     """Valid credentials lack a provider capability required by this action."""
 
 
+class TargetWriteUnavailableError(TargetCapabilityError):
+    """A provider's whole write endpoint refuses this account while reads work.
+
+    Reconcile keeps reading such a peer and retries its owed writes each pass.
+    Raise it only for endpoint-wide refusals, never for one unwritable item.
+    """
+
+
 class TargetDirectoryIncompleteError(RuntimeError):
     """A playlist directory was incomplete and cannot safely drive writes."""
 
@@ -1730,6 +1738,10 @@ def _merge(prev, cur, collapsed, authority_sources=None):
     return desired, plan
 
 
+def _without(state, hidden):
+    return {src: ids - hidden.get(src, set()) for src, ids in state.items()}
+
+
 def _addition_order_by_cid(peers, per_entry, prev, cur, collapsed, alias,
                            authority_sources=None):
     """Choose deterministic ordering evidence from each track's origin peer.
@@ -2358,8 +2370,20 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                 "evidence": "missing from two consecutive trusted snapshots on this provider",
             })
 
-    _, unconfirmed_plan = _merge(prev, cur, collapsed, authorities)
-    desired, plan = _merge(prev, effective_cur, collapsed, authorities)
+    # Removals a write-unavailable peer still owes are on it physically but not
+    # in its baseline. They are not that peer's additions: hide them from the
+    # merge, then put them back into its removal plan unless they are desired.
+    owed_removals = {
+        src: {alias.get(normalize_canonical_id(cid), normalize_canonical_id(cid))
+              for cid in archive.get_owed_removals(songs, key, src)} & cur[src]
+        for src in peer_sources}
+    _, unconfirmed_plan = _merge(prev, _without(cur, owed_removals), collapsed, authorities)
+    desired, plan = _merge(prev, _without(effective_cur, owed_removals), collapsed, authorities)
+    for owed_plan in (plan, unconfirmed_plan):
+        for src, owed in owed_removals.items():
+            if owed and src in owed_plan:
+                adds, removes = owed_plan[src]
+                owed_plan[src] = (adds - cur[src], removes | (owed - desired))
     # A suspect historical binding is neither a user addition nor a deletion.
     # Freeze only the disputed recordings, preserving unrelated synchronization
     # and their exact previous membership until stronger identity evidence arrives.
@@ -2485,12 +2509,9 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
         log_warn(f"{name}: {reason}", tag=peer.tag)
 
     def record_unwritable_peer(peer, reason):
-        # Not an untrusted read: the other peers still commit what they observed.
-        # Treated as a held change, so baselines only grow and pending removals
-        # survive until this peer's skipped writes land on a later pass.
-        nonlocal baseline_blocked
+        # Not an untrusted read: every peer still commits what it observed, and
+        # this peer's skipped removals are stored as owed so they retry.
         unwritable.add(peer.source)
-        baseline_blocked = True
         record_peer_failure(peer, reason)
 
     def record_mirror_auth_failure(peer, exc):
@@ -2851,7 +2872,7 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
             except TargetAuthError as e:
                 record_mirror_auth_failure(p, e)
                 continue
-            except TargetCapabilityError as e:
+            except TargetWriteUnavailableError as e:
                 # Its read still feeds the other peers; only its writes stop.
                 record_unwritable_peer(p, f"{p.name} is read-only this pass: {e}")
                 continue
@@ -3039,7 +3060,7 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                 except TargetAuthError as e:
                     record_mirror_auth_failure(p, e)
                     break
-                except TargetCapabilityError as e:
+                except TargetWriteUnavailableError as e:
                     record_unwritable_peer(p, f"{p.name} is read-only this pass: {e}")
                     break
                 if outcome is not False:
@@ -3080,10 +3101,17 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
         # deletion forever. Only observed membership is added: unresolved or
         # newly written matches still need a provider read before entering state.
         if not collapsed and not interrupted:
-            for src in unwritable:
-                new_state.pop(src, None)  # its baseline keeps the writes it still owes
+            owed_updates = {}
+            for p in peers:
+                src = p.source
+                present = cur[src] - applied_removals.get(src, set())
+                still_owed = present if src in unwritable else owed_removals[src] & present
+                owed_updates[src] = still_owed - desired
+                if src in unwritable:
+                    new_state[src] = present
             persist = new_state if not baseline_blocked else {
                 src: prev.get(src, set()) | ids for src, ids in new_state.items()}
+            persist = {src: ids - owed_updates.get(src, set()) for src, ids in persist.items()}
             pending_sources = initialized if authorities is None else initialized & authorities
             pending_updates = (
                 {src: missing_by_source.get(src, set()) | applied_removals.get(src, set())
@@ -3105,7 +3133,8 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                       **{cid: False for cid in ids if cid not in cur[src] and cid in desired}}
                 for src, ids in unavailable.items()}
             archive.commit_reconcile_membership(
-                songs, key, persist, pending_updates, physical_playlist_ids, catalog_checks)
+                songs, key, persist, pending_updates, physical_playlist_ids, catalog_checks,
+                owed_updates)
             if baseline_blocked:
                 for src in persist.keys() - initialized:
                     label = next((p.name for p in peers if p.source == src), src)

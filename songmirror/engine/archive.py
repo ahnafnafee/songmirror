@@ -93,6 +93,17 @@ CREATE TABLE IF NOT EXISTS playlist_pending_removal (
     PRIMARY KEY (playlist, source, canonical_id)
 )
 """,
+    # A removal reconcile could not apply because the provider's write
+    # endpoint refused it. The song is still on that provider but kept out of
+    # its baseline, so it is retried instead of read back as an addition.
+    """
+CREATE TABLE IF NOT EXISTS playlist_owed_removal (
+    playlist      TEXT NOT NULL,
+    source        TEXT NOT NULL,
+    canonical_id  TEXT NOT NULL,
+    PRIMARY KEY (playlist, source, canonical_id)
+)
+""",
     # The answer a catalog gave about a song that left a playlist. offered = 0
     # means the catalog no longer has it, such as a delisted song: that is not
     # a user deletion, the song stays elsewhere, and this provider is never
@@ -292,6 +303,7 @@ _PROFILE_ID_COLUMNS = (
     ("playlist_state", "source"),
     ("playlist_state_meta", "source"),
     ("playlist_pending_removal", "source"),
+    ("playlist_owed_removal", "source"),
     ("playlist_catalog_check", "source"),
     ("track_identity", "source"),
     ("track_identity_history", "source"),
@@ -303,6 +315,7 @@ _GROUP_KEY_COLUMNS = (
     ("playlist_state", "playlist"),
     ("playlist_state_meta", "playlist"),
     ("playlist_pending_removal", "playlist"),
+    ("playlist_owed_removal", "playlist"),
     ("playlist_catalog_check", "playlist"),
     ("playlist_order", "playlist"),
 )
@@ -902,6 +915,13 @@ def get_pending_removals(conn, playlist, source):
 MIRROR_CHECK_PREFIX = "mirror:"
 
 
+def get_owed_removals(conn, playlist, source):
+    return {row[0] for row in conn.execute(
+        "SELECT canonical_id FROM playlist_owed_removal WHERE playlist = ? AND source = ?",
+        (playlist, source),
+    )}
+
+
 def get_catalog_checks(conn, playlist, source):
     """{id: offered} for songs that left this playlist on this provider."""
     rows = conn.execute(
@@ -934,7 +954,8 @@ def set_catalog_checks(conn, playlist, source, checks):
 
 
 def commit_reconcile_membership(conn, playlist, state_updates, pending_updates,
-                                physical_playlist_ids=None, catalog_checks=None):
+                                physical_playlist_ids=None, catalog_checks=None,
+                                owed_updates=None):
     """Atomically replace selected baselines and pending removal observations.
 
     A source absent from either mapping is untouched. An empty set explicitly
@@ -977,6 +998,15 @@ def commit_reconcile_membership(conn, playlist, state_updates, pending_updates,
             )
         for source, checks in (catalog_checks or {}).items():
             _replace_catalog_checks(conn, playlist, source, checks, now)
+        for source, canonical_ids in (owed_updates or {}).items():
+            conn.execute(
+                "DELETE FROM playlist_owed_removal WHERE playlist = ? AND source = ?",
+                (playlist, source),
+            )
+            conn.executemany(
+                "INSERT OR IGNORE INTO playlist_owed_removal VALUES (?, ?, ?)",
+                [(playlist, source, cid) for cid in canonical_ids],
+            )
         conn.commit()
     except Exception:
         conn.rollback()
@@ -1043,6 +1073,7 @@ def clear_playlist_state(conn, playlist):
     conn.execute("DELETE FROM playlist_state WHERE playlist = ?", (playlist,))
     conn.execute("DELETE FROM playlist_state_meta WHERE playlist = ?", (playlist,))
     conn.execute("DELETE FROM playlist_pending_removal WHERE playlist = ?", (playlist,))
+    conn.execute("DELETE FROM playlist_owed_removal WHERE playlist = ?", (playlist,))
     conn.execute("DELETE FROM playlist_catalog_check WHERE playlist = ?", (playlist,))
     conn.commit()
 
@@ -1229,10 +1260,8 @@ def reset_playlist_peer_state(conn, playlist, source):
         "DELETE FROM playlist_state_meta WHERE playlist = ? AND source = ?",
         (playlist, source),
     )
-    conn.execute(
-        "DELETE FROM playlist_pending_removal WHERE playlist = ? AND source = ?",
-        (playlist, source),
-    )
+    for table in ("playlist_pending_removal", "playlist_owed_removal"):
+        conn.execute(f"DELETE FROM {table} WHERE playlist = ? AND source = ?", (playlist, source))
     conn.execute(
         "DELETE FROM playlist_catalog_check WHERE playlist IN (?, ?) AND source = ?",
         (playlist, MIRROR_CHECK_PREFIX + playlist, source),
