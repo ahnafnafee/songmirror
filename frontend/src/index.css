@@ -1,7 +1,9 @@
 /* ============================================================
    OMNI PLAYLIST SYNC — design tokens, per frontend/design-source/omni-theme.css
-   (cat. OPS-001 rev B). Fonts are bundled via @fontsource packages — imported
-   in main.tsx, not here — so nothing is fetched from a CDN at runtime.
+   (cat. OPS-001 rev B). These are the default ("Putty") theme; other themes
+   override them as inline custom properties on <html> (src/lib/appearance.ts).
+   Fonts are bundled via @fontsource packages, imported in main.tsx, so
+   nothing is fetched from a CDN at runtime.
    ============================================================ */
 
 @import 'tailwindcss';
@@ -12,12 +14,13 @@
 
 @theme {
   /* ---- type ----
-     Fontsource's variable package registers the combined weight+width axis
-     face as "Archivo Variable" (distinct from the static @fontsource/archivo
-     package's plain "Archivo") — list it first so the bundled font is what
-     actually renders, not a system fallback. */
-  --font-sans: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Nirmala UI', 'Microsoft YaHei', 'Yu Gothic', 'Malgun Gothic', sans-serif;
-  --font-mono: 'Space Mono', ui-monospace, Menlo, 'Noto Sans Arabic', 'Nirmala UI', 'Microsoft YaHei', 'Yu Gothic', 'Malgun Gothic', monospace;
+     Google Sans Flex is a variable face with weight (1-1000) and width
+     (25-151%) axes, so body text and the stretched display voice share one
+     file. Fontsource registers it as "Google Sans Flex Variable". Scripts it
+     does not cover (Arabic, Indic, CJK) fall through to --font-system. */
+  --font-system: ui-sans-serif, system-ui, 'Noto Sans Arabic', 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Nirmala UI', 'Microsoft YaHei', 'Yu Gothic', 'Malgun Gothic', sans-serif;
+  --font-sans: 'Google Sans Flex Variable', 'Google Sans Flex', 'Google Sans', var(--font-system);
+  --font-mono: 'Google Sans Code Variable', 'Google Sans Code', ui-monospace, Menlo, 'Noto Sans Arabic', 'Nirmala UI', 'Microsoft YaHei', 'Yu Gothic', 'Malgun Gothic', monospace;
   /* display voice = --font-sans at font-weight 850-900, font-stretch
      115-125%, uppercase — see the .text-display utility below. For
      mastheads, big states ("RUNNING…"), empty rooms — never controls. */
@@ -224,6 +227,10 @@
   html {
     font-family: var(--font-sans);
     color-scheme: light dark;
+  }
+  /* Appearance > Font > System (see src/lib/appearance.ts). */
+  html[data-font='system'] {
+    --font-sans: var(--font-system);
   }
   html[dir='rtl'] {
     --progress-start: 100%;

@@ -24,6 +24,7 @@ import type { IconType } from 'react-icons'
 import songmirrorMark from '@/assets/brand/songmirror-mark.png'
 import { useSidebarCollapsed } from '@/hooks/useSidebarCollapsed'
 import { cn } from '@/lib/cn'
+import { ThemeToggle } from './ThemeToggle'
 
 const REPO_URL = 'https://github.com/ahnafnafee/songmirror'
 const GITHUB_SPONSORS_URL = 'https://github.com/sponsors/ahnafnafee'
@@ -164,6 +165,7 @@ export function Sidebar({ profile }: { profile?: ProfileControls }) {
 
         {/* The nav above takes flex-1, so this sits on the rail's bottom edge. */}
         <div className="shrink-0 border-t border-border p-3">
+          <ThemeToggle iconOnly={collapsed} className="mb-1" />
           {profile && <SignOutButton {...profile} iconOnly={collapsed} />}
           <ProjectLinks stacked={collapsed} />
         </div>
@@ -191,6 +193,7 @@ export function Sidebar({ profile }: { profile?: ProfileControls }) {
           <LuHeart className="size-4 shrink-0" aria-hidden="true" />
           {t("Donate")}
         </a>
+        <ThemeToggle iconOnly className="size-11 shrink-0 border border-border bg-surface-2 text-text" />
         <button
           type="button"
           className="inline-flex size-11 shrink-0 items-center justify-center rounded-control border border-border bg-surface-2 text-text"
