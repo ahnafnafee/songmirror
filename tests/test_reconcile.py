@@ -643,7 +643,7 @@ def test_reconcile_stops_removals_on_an_unwritable_peer_and_retries_them(tmp_pat
     assert second["removed"] == 1
     assert second["failed"] == 1 and second["clean"] is False
     assert "apple is read-only this pass" in second["failures"][0]["error"]
-    # Nothing is committed, so the confirmed removal stays pending for Apple.
+    # Apple's baseline keeps the removal it owes, and the deletion stays pending.
     assert archive.get_playlist_state(conn, "liked songs", "apple") == baseline
     assert archive.get_pending_removals(conn, "liked songs", "ytmusic") == {"i:GONE"}
 
@@ -2656,3 +2656,47 @@ if __name__ == "__main__":
         t()
         print(f"ok  {t.__name__}")
     print("\nOK: all checks passed")
+
+
+def test_reconcile_unwritable_peer_does_not_freeze_other_baselines(tmp_path):
+    class ReadOnlyPeer(_P):
+        writable = False
+
+        def add(self, playlist, ids):
+            if not self.writable:
+                raise TargetCapabilityError("favorites write endpoint unavailable")
+            return super().add(playlist, ids)
+
+    conn = archive.connect(str(tmp_path / "liked-read-only-baselines.db"))
+    for source in ("apple", "spotify", "ytmusic"):
+        archive.set_playlist_state(conn, "liked songs", source, {"i:A"})
+    apple = ReadOnlyPeer("apple", ["A", "C"])
+    spotify = _P("spotify", ["A", "B"])
+    ytmusic = _P("ytmusic", ["A"])
+    peers = [apple, spotify, ytmusic]
+    args = (peers, "Liked Songs", {p.source: {"id": p.source} for p in peers},
+            _caches("apple", "spotify", "ytmusic"), conn)
+
+    for _ in range(2):
+        stats = reconcile(*args, execute=True, max_removals=25, max_adds=200)
+        assert stats["failed"] == 1
+        assert "apple is read-only this pass" in stats["failures"][0]["error"]
+    assert archive.get_playlist_state(conn, "liked songs", "ytmusic") == {"i:A", "i:B", "i:C"}
+    # Apple's baseline never records the add it could not apply.
+    assert "i:B" not in archive.get_playlist_state(conn, "liked songs", "apple")
+
+    # The user unlikes B on Spotify; YouTube Music's copy must not bring it back.
+    spotify._isrcs.remove("B")
+    for _ in range(3):
+        reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert "B" not in spotify._isrcs and "B" not in ytmusic._isrcs
+    assert "B" not in spotify.added[1:]
+
+    # Apple converges once writes work again: it gets D, liked meanwhile.
+    spotify._isrcs.append("D")
+    apple.writable = True
+    for _ in range(2):
+        stats = reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert stats["failed"] == 0
+    assert sorted(apple._isrcs) == sorted(spotify._isrcs) == sorted(ytmusic._isrcs) == ["A", "C", "D"]
+    conn.close()

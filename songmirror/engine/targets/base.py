@@ -2476,17 +2476,28 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
     new_state = {}   # source -> canonical membership to persist (only when the baseline is safe)
     applied_removals = {}  # source -> canonical ids this pass itself removed successfully
 
-    def record_unwritable_peer(peer, reason):
-        collapsed.add(peer.source)  # retain baseline evidence until the peer can rejoin
+    unwritable = set()  # peers whose writes failed this pass; their reads stay trusted
+
+    def record_peer_failure(peer, reason):
         stats["clean"] = False
         stats["failed"] += 1
         stats["failures"].append({"playlist": name, "error": reason})
         log_warn(f"{name}: {reason}", tag=peer.tag)
 
+    def record_unwritable_peer(peer, reason):
+        # Not an untrusted read: the other peers still commit what they observed.
+        # Treated as a held change, so baselines only grow and pending removals
+        # survive until this peer's skipped writes land on a later pass.
+        nonlocal baseline_blocked
+        unwritable.add(peer.source)
+        baseline_blocked = True
+        record_peer_failure(peer, reason)
+
     def record_mirror_auth_failure(peer, exc):
         if authorities is None or peer.source in authorities:
             raise exc
-        record_unwritable_peer(peer, f"{peer.name} mirror session unavailable: {exc}")
+        collapsed.add(peer.source)  # retain baseline evidence until the mirror can rejoin
+        record_peer_failure(peer, f"{peer.name} mirror session unavailable: {exc}")
 
     for p in peers:
         if should_continue and should_continue() != "run":
@@ -3069,6 +3080,8 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
         # deletion forever. Only observed membership is added: unresolved or
         # newly written matches still need a provider read before entering state.
         if not collapsed and not interrupted:
+            for src in unwritable:
+                new_state.pop(src, None)  # its baseline keeps the writes it still owes
             persist = new_state if not baseline_blocked else {
                 src: prev.get(src, set()) | ids for src, ids in new_state.items()}
             pending_sources = initialized if authorities is None else initialized & authorities
