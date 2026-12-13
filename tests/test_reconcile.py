@@ -612,6 +612,52 @@ def test_reconcile_treats_an_unwritable_liked_peer_as_read_only(tmp_path):
     conn.close()
 
 
+def test_reconcile_stops_removals_on_an_unwritable_peer_and_retries_them(tmp_path):
+    class ReadOnlyPeer(_P):
+        writable = False
+
+        def remove(self, playlist, raw):
+            if not self.writable:
+                raise TargetCapabilityError("favorites write endpoint unavailable")
+            return super().remove(playlist, raw)
+
+    conn = archive.connect(str(tmp_path / "liked-read-only-removal.db"))
+    baseline = {"i:A", "i:B", "i:GONE"}
+    for source in ("apple", "spotify", "ytmusic"):
+        archive.set_playlist_state(conn, "liked songs", source, baseline)
+    # GONE was unliked on YouTube Music; the removal needs two trusted passes.
+    apple = ReadOnlyPeer("apple", ["A", "B", "GONE"])
+    spotify = _P("spotify", ["A", "B", "GONE"])
+    ytmusic = _P("ytmusic", ["A", "B"])
+    peers = [apple, spotify, ytmusic]
+    args = (peers, "Liked Songs", {p.source: {"id": p.source} for p in peers},
+            _caches("apple", "spotify", "ytmusic"), conn)
+
+    first = reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert first["removed"] == 0 and first["failed"] == 0
+    assert archive.get_pending_removals(conn, "liked songs", "ytmusic") == {"i:GONE"}
+
+    second = reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert spotify.removed == ["GONE"]
+    assert apple.removed == []
+    assert second["removed"] == 1
+    assert second["failed"] == 1 and second["clean"] is False
+    assert "apple is read-only this pass" in second["failures"][0]["error"]
+    # Nothing is committed, so the confirmed removal stays pending for Apple.
+    assert archive.get_playlist_state(conn, "liked songs", "apple") == baseline
+    assert archive.get_pending_removals(conn, "liked songs", "ytmusic") == {"i:GONE"}
+
+    apple.writable = True
+    third = reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert apple.removed == ["GONE"]
+    assert third["failed"] == 0
+    # Spotify's own removal is a fresh absence awaiting its second read.
+    fourth = reconcile(*args, execute=True, max_removals=25, max_adds=200)
+    assert fourth["clean"] is True and fourth["removed"] == 0
+    assert archive.get_playlist_state(conn, "liked songs", "apple") == {"i:A", "i:B"}
+    conn.close()
+
+
 def _caches(*sources):
     return {s: {"isrc": {}, "search": {}, "dirty": False} for s in sources}
 
