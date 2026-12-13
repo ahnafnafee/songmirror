@@ -29,6 +29,7 @@ def test_native_exact_credits_survive_scan_order_and_repeat_sync(tmp_path, monke
     monkeypatch.delenv("LOCAL_LIBRARY_DIR", raising=False)
     monkeypatch.setattr(downloads, "_spotdl_cmd", lambda: ["spotdl"])
     monkeypatch.setattr(downloads, "ffmpeg_available", lambda: True)
+    monkeypatch.setattr(downloads, "_decode_audio", lambda path, _: downloads._read_audio(path) is not None)
     expected = {}
 
     def download(cmd, folder, timeout):
@@ -46,7 +47,7 @@ def test_native_exact_credits_survive_scan_order_and_repeat_sync(tmp_path, monke
                 audio["title"] = ["Song"]
                 audio.save(path)
             expected[tid] = path.relative_to(folder).as_posix()
-        return 2, 0, 0
+        return 2, 0, 0, 0
 
     monkeypatch.setattr(downloads, "_stream_spotdl", download)
     for _ in range(2):
@@ -72,3 +73,36 @@ def test_backfill_and_dates_prefer_exact_credits_but_keep_primary_fallback():
             assert downloads._match_track([], "Song", artists, "", *lookups) is track
         assert downloads._match_track([], "", [], "Star - Song", *lookups) is solo
     assert downloads._match_track([], "Song", ["Star"], "", *downloads._track_lookups([duet])) is duet
+
+
+def test_partial_credits_never_replace_a_missing_duet(tmp_path):
+    def simulate(tags_only, hardlinked=False):
+        folder = tmp_path / f"credit-{tags_only}-{hardlinked}"
+        folder.mkdir()
+        solo = folder / "B" / "Star - Song.mp3"
+        solo.parent.mkdir()
+        solo.write_bytes((bytes.fromhex("fffb9064") + bytes(413)) * 4)
+        tags = EasyID3()
+        tags["artist"], tags["title"] = ["Star"], ["Song"]
+        tags.save(solo)
+        duet = folder / "A" / "Star, Guest - Song.mp3"
+        if tags_only:
+            duet.parent.mkdir()
+            if hardlinked:
+                duet.hardlink_to(solo)
+            else:
+                duet.write_bytes(solo.read_bytes())
+        source = downloads._read_tracks_from_web_rows([
+            {"id": "duet", "name": "Song", "artists": ["Star", "Guest"], "added_at": "2024-01-01T00:00:00Z"},
+            {"id": "solo", "name": "Song", "artists": ["Star"], "added_at": "2024-01-01T00:00:00Z"},
+            {"id": "duet", "name": "Song", "artists": ["Star", "Guest"], "added_at": "2024-01-01T00:00:00Z"},
+        ])
+        *_, matched, missing = downloads.finalize_folder(folder, source, newest_first=None)
+        manifest = (folder / f"{folder.name}.m3u8").read_text()
+        refs = [line for line in manifest.splitlines() if line.endswith(".mp3")]
+        return matched, missing, refs
+
+    solo, duet = "B/Star - Song.mp3", "A/Star, Guest - Song.mp3"
+    assert simulate(False) == ({"solo": solo}, ["duet", "duet"], [solo])
+    assert simulate(True) == ({"solo": solo, "duet": duet}, [], [duet, solo, duet])
+    assert simulate(True, hardlinked=True) == ({}, ["duet", "solo", "duet"], [])

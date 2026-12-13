@@ -20,7 +20,8 @@ def test_unchanged_playlists_read_ownership_markers_linearly(monkeypatch, tmp_pa
     state = {}
     for playlist in playlists:
         folder = _owned_folder(base, playlist["name"], playlist["id"])
-        state[playlist["id"]] = {"folder": str(folder), "snapshot": "same", "files": {}}
+        key = json.dumps([str(base), "spotify", "", playlist["id"]])
+        state[key] = {"folder": str(folder), "snapshot": "same", "files": {}, "version": downloads._STATE_VERSION}
     state_file = tmp_path / "state.json"
     state_file.write_text(json.dumps(state), encoding="utf-8")
     monkeypatch.setenv("DOWNLOAD_STATE_FILE", str(state_file))

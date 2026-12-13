@@ -89,7 +89,8 @@ def index(root, refresh=False):
             by_isrc.setdefault(isrc, str(path))
         title = _first(tags, "title")
         if title:
-            artist = _first(tags, "artist") or _first(tags, "albumartist")
+            credits = tags.get("artist") or tags.get("albumartist") or []
+            artist = credits.strip() if isinstance(credits, str) else ", ".join(credits)
             by_key.setdefault(track_key(title, artist), str(path))
     log_note(f"{scanned} local file(s) indexed from {root}", tag=TAG)
     _INDEX_CACHE[root] = {"by_isrc": by_isrc, "by_key": by_key}
@@ -109,7 +110,10 @@ def find(track, idx):
     name = track.get("name") or ""
     if not name:
         return None
-    return idx["by_key"].get(track_key(name, track_artist(track)))
+    hit = idx["by_key"].get(track_key(name, track_artist(track)))
+    if hit and isrc and (existing := normalize_isrc(_first(_tags(hit), "isrc"))) and existing != isrc:
+        return None
+    return hit
 
 
 def place(src, folder, track):
