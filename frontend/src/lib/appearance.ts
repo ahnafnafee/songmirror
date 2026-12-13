@@ -6,9 +6,9 @@ import { useSyncExternalStore } from 'react'
 import { t } from '@/i18n'
 
 import {
-  BUILT_IN_THEMES, DEFAULT_THEME_ID, THEME_KEYS, parseAppearance, resolveAccent, variantVars,
+  APPEARANCE_VERSION, BUILT_IN_THEMES, DEFAULT_THEME_ID, THEME_KEYS, parseAppearance, resolveAccent, variantVars,
 } from './themes.ts'
-import type { Appearance, ContrastNote, Mode, Palette, Theme, Variant } from './themes.ts'
+import type { Appearance, ContrastLevel, ContrastNote, Mode, Palette, Theme, Variant } from './themes.ts'
 import { fontStack } from './fonts.ts'
 import type { FontSlot } from './fonts.ts'
 import { loadUploadedFont } from './fontStore.ts'
@@ -74,16 +74,21 @@ export function themePalette(theme: Theme | null, variant: Variant): Palette {
   return theme ? theme[variant] : defaultPalette(variant)
 }
 
-export function computeVariant(state: Appearance, variant: Variant, override?: Theme): { vars: TokenMap; notes: ContrastNote[] } {
+/** `contrast` forces the high-contrast form (the OS asked for more contrast). */
+export function computeVariant(state: Appearance, variant: Variant, override?: Theme, contrast?: ContrastLevel): { vars: TokenMap; notes: ContrastNote[] } {
   const theme = override ?? (state.themeId === DEFAULT_THEME_ID ? null : findTheme(state, state.themeId))
-  const base = readBaseTokens()[variant]
+  const shown: Variant = theme?.darkOnly ? 'dark' : variant
+  const base = readBaseTokens()[shown]
   const semantic = Object.fromEntries(Object.entries(base).filter(([name]) => SEMANTIC.test(name)))
+  const level: ContrastLevel = contrast === 'high' || theme?.contrast === 'high' ? 'high' : 'standard'
   return variantVars({
-    palette: themePalette(theme, variant),
-    derive: theme !== null,
-    accent: resolveAccent(state.accent, variant),
+    palette: themePalette(theme, shown),
+    derive: theme !== null || level === 'high',
+    accent: resolveAccent(state.accent, shown),
     semantic,
+    overrides: theme?.semantic?.[shown],
     radius: theme?.radius ?? 'default',
+    contrast: level,
   })
 }
 
@@ -100,11 +105,19 @@ function storage(key: string): string | null {
 let state: Appearance = parseAppearance(storage(APPEARANCE_KEY), storage(LEGACY_THEME_KEY))
 const listeners = new Set<() => void>()
 const systemQuery = window.matchMedia('(prefers-color-scheme: dark)')
+const contrastQuery = window.matchMedia('(prefers-contrast: more)')
 let applied: string[] = []
 
 export function resolvedVariant(current: Appearance = state): Variant {
+  if (findTheme(current, current.themeId)?.darkOnly) return 'dark'
   if (current.mode === 'system') return systemQuery.matches ? 'dark' : 'light'
   return current.mode
+}
+
+/** Whether the high-contrast form is showing, from the theme or the OS. */
+export function resolvedContrast(current: Appearance = state): ContrastLevel {
+  if (findTheme(current, current.themeId)?.contrast === 'high') return 'high'
+  return current.matchContrast && contrastQuery.matches ? 'high' : 'standard'
 }
 
 /** --font-sans / --font-mono for the user's picks, falling back to the active
@@ -129,28 +142,46 @@ function apply() {
   const fonts = fontVars()
   if (fonts['--font-sans']) root.dataset.font = 'custom'
   else delete root.dataset.font
+  const level = resolvedContrast()
+  if (level === 'high') root.dataset.contrast = 'high'
+  else delete root.dataset.contrast
   for (const name of applied) root.style.removeProperty(name)
-  const both = { light: { ...computeVariant(state, 'light').vars, ...fonts }, dark: { ...computeVariant(state, 'dark').vars, ...fonts } }
-  for (const [name, value] of Object.entries(both[variant])) root.style.setProperty(name, value)
-  applied = Object.keys(both[variant])
+  // public/theme.js picks one of these before React loads: the variant, plus
+  // a "-more" form used when the OS asks for more contrast.
+  const themeHigh = findTheme(state, state.themeId)?.contrast === 'high'
+  const cache: Record<string, unknown> = { high: [] as string[] }
+  for (const v of ['light', 'dark'] as Variant[]) {
+    cache[v] = { ...computeVariant(state, v).vars, ...fonts }
+    if (themeHigh) (cache.high as string[]).push(v)
+    else if (state.matchContrast) {
+      cache[`${v}-more`] = { ...computeVariant(state, v, undefined, 'high').vars, ...fonts }
+      ;(cache.high as string[]).push(`${v}-more`)
+    }
+  }
+  if (findTheme(state, state.themeId)?.darkOnly) cache.force = 'dark'
+  const key = level === 'high' && !themeHigh ? `${variant}-more` : variant
+  const current = cache[key] as TokenMap
+  for (const [name, value] of Object.entries(current)) root.style.setProperty(name, value)
+  applied = Object.keys(current)
   try {
-    window.localStorage.setItem(THEME_VARS_KEY, JSON.stringify(both))
+    window.localStorage.setItem(THEME_VARS_KEY, JSON.stringify(cache))
   } catch {
     // Storage can be full or blocked; the theme still applies for this visit.
   }
 }
 
-systemQuery.addEventListener('change', () => {
-  if (state.mode !== 'system') return
+function onSystemChange() {
   state = { ...state } // a new snapshot so subscribers re-render with the new variant
   apply()
   listeners.forEach((listener) => listener())
-})
+}
+systemQuery.addEventListener('change', () => state.mode === 'system' && onSystemChange())
+contrastQuery.addEventListener('change', () => state.matchContrast && onSystemChange())
 
 export function setAppearance(update: (current: Appearance) => Appearance) {
   state = update(state)
   try {
-    window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify(state))
+    window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ version: APPEARANCE_VERSION, ...state }))
   } catch {
     // See apply(): persistence is best effort.
   }
@@ -164,9 +195,9 @@ function subscribe(listener: () => void) {
 }
 
 /** Current appearance plus the variant actually shown (System resolved). */
-export function useAppearance(): { appearance: Appearance; variant: Variant } {
+export function useAppearance(): { appearance: Appearance; variant: Variant; contrast: ContrastLevel } {
   const appearance = useSyncExternalStore(subscribe, () => state)
-  return { appearance, variant: resolvedVariant(appearance) }
+  return { appearance, variant: resolvedVariant(appearance), contrast: resolvedContrast(appearance) }
 }
 
 /** Called once at startup, after the stylesheet has loaded. */

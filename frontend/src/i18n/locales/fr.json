@@ -1600,5 +1600,18 @@
   "Used for all interface text.": "Utilisée pour tout le texte de l’interface.",
   "Used for code, counters and small labels. Monospaced families are listed first.": "Utilisée pour le code, les compteurs et les petites étiquettes. Les familles à chasse fixe apparaissent en premier.",
   "You can keep up to {{limit}} uploaded fonts.": "Vous pouvez conserver jusqu’à {{limit}} polices importées.",
-  "{{hidden}} more. Type to narrow the list.": "{{hidden}} de plus. Tapez pour affiner la liste."
+  "{{hidden}} more. Type to narrow the list.": "{{hidden}} de plus. Tapez pour affiner la liste.",
+  "A softer, lower-glare dark": "Un sombre plus doux et moins éblouissant",
+  "Accessibility": "Accessibilité",
+  "Colorblind friendly": "Adapté au daltonisme",
+  "Dimmed": "Tamisé",
+  "High contrast": "Contraste élevé",
+  "Match system contrast": "Suivre le contraste du système",
+  "Maximum contrast and stronger borders": "Contraste maximal et bordures plus marquées",
+  "Protanopia and deuteranopia: blue and orange instead of green and red": "Protanopie et deutéranopie : bleu et orange au lieu de vert et rouge",
+  "Themes": "Thèmes",
+  "Tritanopia friendly": "Adapté à la tritanopie",
+  "Tritanopia: red and blue instead of blue and yellow": "Tritanopie : rouge et bleu au lieu de bleu et jaune",
+  "Use the high-contrast form of your theme when your device asks for more contrast.": "Utiliser la version à contraste élevé du thème quand votre appareil demande plus de contraste.",
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "Votre appareil demande plus de contraste, la version à contraste élevé de ce thème est donc affichée."
 }

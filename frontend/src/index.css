@@ -44,20 +44,20 @@
   --color-text-3: #6e6557;
 
   /* ---- accent · Tangerine ---- */
-  --color-accent: #ce4400;
-  --color-accent-hover: #b93d00;
-  --color-accent-active: #a33600;
-  --color-accent-soft: rgb(206 68 0 / 0.11);
+  --color-accent: #ba3d00;
+  --color-accent-hover: #a33400;
+  --color-accent-active: #912d00;
+  --color-accent-soft: rgb(186 61 0 / 0.11);
   --color-on-accent: #ffffff;
 
   /* ---- semantic (each with a -soft tint) ----
      hold is YELLOW, not amber — so the tangerine accent owns orange. */
-  --color-success: #1b7f4c;
-  --color-success-soft: rgb(27 127 76 / 0.11); /* add */
-  --color-danger: #be3a4a;
-  --color-danger-soft: rgb(190 58 74 / 0.1); /* remove */
-  --color-warning: #8a6a08;
-  --color-warning-soft: rgb(138 106 8 / 0.13); /* hold */
+  --color-success: #0c7745;
+  --color-success-soft: rgb(12 119 69 / 0.11); /* add */
+  --color-danger: #bb3748;
+  --color-danger-soft: rgb(187 55 72 / 0.1); /* remove */
+  --color-warning: #826300;
+  --color-warning-soft: rgb(130 99 0 / 0.13); /* hold */
   --color-neutral: #6e6557;
   --color-neutral-soft: rgb(110 101 87 / 0.1); /* miss */
   --color-info: #2f66a8;
@@ -252,11 +252,12 @@
     text-align: left;
     unicode-bidi: isolate;
   }
+  /* High-contrast themes widen the ring through --focus-ring-width. */
   :focus-visible {
     outline: none;
     box-shadow:
       0 0 0 2px var(--color-bg),
-      0 0 0 4px var(--color-accent);
+      0 0 0 calc(2px + var(--focus-ring-width, 2px)) var(--color-accent);
     border-radius: var(--radius-control);
   }
   @media (prefers-reduced-motion: reduce) {
@@ -353,4 +354,62 @@ html[data-font='custom'] body {
 .playlist-track-row {
   content-visibility: auto;
   contain-intrinsic-size: 0 56px;
+}
+
+/* ---- high contrast (data-contrast="high" from src/lib/appearance.ts) ----
+   Tinted status chips get a solid edge so the tint never carries meaning
+   alone, and inline links in content are underlined. */
+html[data-contrast='high'] :is(.bg-success-soft, .bg-danger-soft, .bg-warning-soft, .bg-info-soft, .bg-neutral-soft, .bg-accent-soft) {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+html[data-contrast='high'] main a:not([class*='bg-'], [class*='border']) {
+  text-decoration-line: underline;
+  text-underline-offset: 0.18em;
+}
+
+/* ---- Windows High Contrast and other forced color modes ----
+   Box shadows and author backgrounds are dropped, so focus rings, control
+   edges, selected states, switches and progress fills are restated with
+   system colors. Theme and color swatches keep their real colors. */
+@media (forced-colors: active) {
+  button,
+  [role='button'] {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  :is([role='radio'], [role='tab'], [role='option'])[aria-checked='true'],
+  [aria-selected='true'],
+  [aria-current='page'],
+  [aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  :focus-visible {
+    outline: 3px solid CanvasText;
+    outline-offset: 2px;
+  }
+  [role='switch'] > span[aria-hidden='true'] {
+    forced-color-adjust: none;
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+  [role='switch'] > span[aria-hidden='true'] > span {
+    background: CanvasText;
+  }
+  [role='switch'][aria-checked='true'] > span[aria-hidden='true'] {
+    background: Highlight;
+  }
+  [role='switch'][aria-checked='true'] > span[aria-hidden='true'] > span {
+    background: HighlightText;
+  }
+  [role='progressbar'] {
+    border: 1px solid CanvasText;
+  }
+  [role='progressbar'] > * {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .swatch {
+    forced-color-adjust: none;
+  }
 }

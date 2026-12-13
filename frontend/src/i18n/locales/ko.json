@@ -1565,5 +1565,18 @@
   "Used for all interface text.": "모든 인터페이스 텍스트에 사용됩니다.",
   "Used for code, counters and small labels. Monospaced families are listed first.": "코드, 카운터, 작은 레이블에 사용됩니다. 고정폭 계열이 먼저 표시됩니다.",
   "You can keep up to {{limit}} uploaded fonts.": "업로드한 글꼴은 최대 {{limit}}개까지 보관할 수 있습니다.",
-  "{{hidden}} more. Type to narrow the list.": "{{hidden}}개 더 있습니다. 입력해서 목록을 좁히세요."
+  "{{hidden}} more. Type to narrow the list.": "{{hidden}}개 더 있습니다. 입력해서 목록을 좁히세요.",
+  "A softer, lower-glare dark": "눈부심이 적은 부드러운 다크",
+  "Accessibility": "접근성",
+  "Colorblind friendly": "색각 이상 친화",
+  "Dimmed": "흐리게",
+  "High contrast": "고대비",
+  "Match system contrast": "시스템 대비 따르기",
+  "Maximum contrast and stronger borders": "최대 대비와 더 뚜렷한 테두리",
+  "Protanopia and deuteranopia: blue and orange instead of green and red": "적색맹·녹색맹: 초록과 빨강 대신 파랑과 주황",
+  "Themes": "테마",
+  "Tritanopia friendly": "청색맹 친화",
+  "Tritanopia: red and blue instead of blue and yellow": "청색맹: 파랑과 노랑 대신 빨강과 파랑",
+  "Use the high-contrast form of your theme when your device asks for more contrast.": "기기가 더 높은 대비를 요청하면 테마의 고대비 형태를 사용합니다.",
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "기기가 더 높은 대비를 요청하고 있어 이 테마의 고대비 형태를 표시하고 있습니다."
 }

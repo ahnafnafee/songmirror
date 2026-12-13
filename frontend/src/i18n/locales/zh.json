@@ -1565,5 +1565,18 @@
   "Used for all interface text.": "用于所有界面文字。",
   "Used for code, counters and small labels. Monospaced families are listed first.": "用于代码、计数器和小标签。等宽字体族优先列出。",
   "You can keep up to {{limit}} uploaded fonts.": "最多可保留 {{limit}} 个上传的字体。",
-  "{{hidden}} more. Type to narrow the list.": "还有 {{hidden}} 个。输入文字以缩小列表。"
+  "{{hidden}} more. Type to narrow the list.": "还有 {{hidden}} 个。输入文字以缩小列表。",
+  "A softer, lower-glare dark": "更柔和、眩光更少的深色",
+  "Accessibility": "无障碍",
+  "Colorblind friendly": "色盲友好",
+  "Dimmed": "柔暗",
+  "High contrast": "高对比度",
+  "Match system contrast": "跟随系统对比度",
+  "Maximum contrast and stronger borders": "最高对比度和更明显的边框",
+  "Protanopia and deuteranopia: blue and orange instead of green and red": "红色盲和绿色盲：用蓝色和橙色代替绿色和红色",
+  "Themes": "主题",
+  "Tritanopia friendly": "蓝色盲友好",
+  "Tritanopia: red and blue instead of blue and yellow": "蓝色盲：用红色和蓝色代替蓝色和黄色",
+  "Use the high-contrast form of your theme when your device asks for more contrast.": "当设备要求更高对比度时，使用主题的高对比度形式。",
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "你的设备要求更高对比度，因此正在显示此主题的高对比度形式。"
 }

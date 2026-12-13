@@ -1565,5 +1565,18 @@
   "Used for all interface text.": "Tüm arayüz metinlerinde kullanılır.",
   "Used for code, counters and small labels. Monospaced families are listed first.": "Kod, sayaçlar ve küçük etiketler için kullanılır. Eş aralıklı aileler önce listelenir.",
   "You can keep up to {{limit}} uploaded fonts.": "En fazla {{limit}} yüklenmiş yazı tipi tutabilirsiniz.",
-  "{{hidden}} more. Type to narrow the list.": "{{hidden}} tane daha. Listeyi daraltmak için yazın."
+  "{{hidden}} more. Type to narrow the list.": "{{hidden}} tane daha. Listeyi daraltmak için yazın.",
+  "A softer, lower-glare dark": "Daha yumuşak, daha az parlayan bir koyu tema",
+  "Accessibility": "Erişilebilirlik",
+  "Colorblind friendly": "Renk körlüğüne uygun",
+  "Dimmed": "Loş",
+  "High contrast": "Yüksek kontrast",
+  "Match system contrast": "Sistem kontrastına uy",
+  "Maximum contrast and stronger borders": "En yüksek kontrast ve daha belirgin kenarlıklar",
+  "Protanopia and deuteranopia: blue and orange instead of green and red": "Protanopi ve döteranopi: yeşil ve kırmızı yerine mavi ve turuncu",
+  "Themes": "Temalar",
+  "Tritanopia friendly": "Tritanopiye uygun",
+  "Tritanopia: red and blue instead of blue and yellow": "Tritanopi: mavi ve sarı yerine kırmızı ve mavi",
+  "Use the high-contrast form of your theme when your device asks for more contrast.": "Cihazınız daha fazla kontrast istediğinde temanızın yüksek kontrastlı biçimini kullanın.",
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "Cihazınız daha fazla kontrast istiyor, bu yüzden bu temanın yüksek kontrastlı biçimi gösteriliyor."
 }

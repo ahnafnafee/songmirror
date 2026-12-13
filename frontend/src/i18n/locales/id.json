@@ -1565,5 +1565,18 @@
   "Used for all interface text.": "Digunakan untuk semua teks antarmuka.",
   "Used for code, counters and small labels. Monospaced families are listed first.": "Digunakan untuk kode, penghitung, dan label kecil. Keluarga monospace ditampilkan lebih dulu.",
   "You can keep up to {{limit}} uploaded fonts.": "Anda dapat menyimpan hingga {{limit}} font yang diunggah.",
-  "{{hidden}} more. Type to narrow the list.": "{{hidden}} lagi. Ketik untuk mempersempit daftar."
+  "{{hidden}} more. Type to narrow the list.": "{{hidden}} lagi. Ketik untuk mempersempit daftar.",
+  "A softer, lower-glare dark": "Gelap yang lebih lembut dan kurang silau",
+  "Accessibility": "Aksesibilitas",
+  "Colorblind friendly": "Ramah buta warna",
+  "Dimmed": "Redup",
+  "High contrast": "Kontras tinggi",
+  "Match system contrast": "Ikuti kontras sistem",
+  "Maximum contrast and stronger borders": "Kontras maksimum dan batas yang lebih tegas",
+  "Protanopia and deuteranopia: blue and orange instead of green and red": "Protanopia dan deuteranopia: biru dan oranye sebagai ganti hijau dan merah",
+  "Themes": "Tema",
+  "Tritanopia friendly": "Ramah tritanopia",
+  "Tritanopia: red and blue instead of blue and yellow": "Tritanopia: merah dan biru sebagai ganti biru dan kuning",
+  "Use the high-contrast form of your theme when your device asks for more contrast.": "Gunakan bentuk kontras tinggi dari tema Anda saat perangkat meminta kontras lebih tinggi.",
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "Perangkat Anda meminta kontras lebih tinggi, jadi bentuk kontras tinggi dari tema ini ditampilkan."
 }

@@ -1565,5 +1565,18 @@
   "Used for all interface text.": "Dùng cho toàn bộ chữ trong giao diện.",
   "Used for code, counters and small labels. Monospaced families are listed first.": "Dùng cho mã, bộ đếm và nhãn nhỏ. Các họ đơn cách được liệt kê trước.",
   "You can keep up to {{limit}} uploaded fonts.": "Bạn có thể giữ tối đa {{limit}} phông chữ đã tải lên.",
-  "{{hidden}} more. Type to narrow the list.": "Còn {{hidden}} mục. Hãy nhập để thu hẹp danh sách."
+  "{{hidden}} more. Type to narrow the list.": "Còn {{hidden}} mục. Hãy nhập để thu hẹp danh sách.",
+  "A softer, lower-glare dark": "Nền tối dịu hơn, ít chói hơn",
+  "Accessibility": "Trợ năng",
+  "Colorblind friendly": "Thân thiện với người mù màu",
+  "Dimmed": "Mờ",
+  "High contrast": "Tương phản cao",
+  "Match system contrast": "Theo độ tương phản của hệ thống",
+  "Maximum contrast and stronger borders": "Tương phản tối đa và viền rõ hơn",
+  "Protanopia and deuteranopia: blue and orange instead of green and red": "Mù màu đỏ và mù màu lục: xanh dương và cam thay cho xanh lục và đỏ",
+  "Themes": "Chủ đề",
+  "Tritanopia friendly": "Thân thiện với người mù màu lam",
+  "Tritanopia: red and blue instead of blue and yellow": "Mù màu lam: đỏ và xanh dương thay cho xanh dương và vàng",
+  "Use the high-contrast form of your theme when your device asks for more contrast.": "Dùng dạng tương phản cao của chủ đề khi thiết bị yêu cầu tương phản cao hơn.",
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "Thiết bị của bạn yêu cầu tương phản cao hơn, nên dạng tương phản cao của chủ đề này đang được hiển thị."
 }

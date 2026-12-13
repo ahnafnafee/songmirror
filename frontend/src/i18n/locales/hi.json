@@ -1565,5 +1565,18 @@
   "Used for all interface text.": "इंटरफ़ेस के सभी टेक्स्ट के लिए।",
   "Used for code, counters and small labels. Monospaced families are listed first.": "कोड, काउंटर और छोटे लेबल के लिए। मोनोस्पेस्ड फ़ैमिली पहले दिखती हैं।",
   "You can keep up to {{limit}} uploaded fonts.": "आप अधिकतम {{limit}} अपलोड किए गए फ़ॉन्ट रख सकते हैं।",
-  "{{hidden}} more. Type to narrow the list.": "{{hidden}} और। सूची छोटी करने के लिए टाइप करें।"
+  "{{hidden}} more. Type to narrow the list.": "{{hidden}} और। सूची छोटी करने के लिए टाइप करें।",
+  "A softer, lower-glare dark": "कम चमक वाला, नरम डार्क",
+  "Accessibility": "सुलभता",
+  "Colorblind friendly": "रंग-दृष्टि की कमी के अनुकूल",
+  "Dimmed": "धीमा",
+  "High contrast": "उच्च कंट्रास्ट",
+  "Match system contrast": "सिस्टम कंट्रास्ट से मेल करें",
+  "Maximum contrast and stronger borders": "अधिकतम कंट्रास्ट और गहरी किनारी रेखाएँ",
+  "Protanopia and deuteranopia: blue and orange instead of green and red": "प्रोटानोपिया और ड्यूटेरानोपिया: हरे और लाल की जगह नीला और नारंगी",
+  "Themes": "थीम",
+  "Tritanopia friendly": "ट्रिटानोपिया के अनुकूल",
+  "Tritanopia: red and blue instead of blue and yellow": "ट्रिटानोपिया: नीले और पीले की जगह लाल और नीला",
+  "Use the high-contrast form of your theme when your device asks for more contrast.": "जब आपका डिवाइस अधिक कंट्रास्ट माँगे, तब अपनी थीम का उच्च-कंट्रास्ट रूप उपयोग करें।",
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "आपका डिवाइस अधिक कंट्रास्ट माँग रहा है, इसलिए इस थीम का उच्च-कंट्रास्ट रूप दिखाया जा रहा है।"
 }

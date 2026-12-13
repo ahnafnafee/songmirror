@@ -1565,5 +1565,18 @@
   "Used for all interface text.": "ইন্টারফেসের সব লেখার জন্য।",
   "Used for code, counters and small labels. Monospaced families are listed first.": "কোড, কাউন্টার ও ছোট লেবেলের জন্য। মনোস্পেসড ফ্যামিলি আগে দেখানো হয়।",
   "You can keep up to {{limit}} uploaded fonts.": "আপনি সর্বোচ্চ {{limit}}টি আপলোড করা ফন্ট রাখতে পারেন।",
-  "{{hidden}} more. Type to narrow the list.": "আরও {{hidden}}টি। তালিকা ছোট করতে লিখুন।"
+  "{{hidden}} more. Type to narrow the list.": "আরও {{hidden}}টি। তালিকা ছোট করতে লিখুন।",
+  "A softer, lower-glare dark": "কম ঝলকানির, নরম ডার্ক",
+  "Accessibility": "অ্যাক্সেসিবিলিটি",
+  "Colorblind friendly": "বর্ণান্ধতা-বান্ধব",
+  "Dimmed": "ম্লান",
+  "High contrast": "উচ্চ কনট্রাস্ট",
+  "Match system contrast": "সিস্টেমের কনট্রাস্ট অনুসরণ করুন",
+  "Maximum contrast and stronger borders": "সর্বোচ্চ কনট্রাস্ট ও আরও স্পষ্ট সীমারেখা",
+  "Protanopia and deuteranopia: blue and orange instead of green and red": "প্রোটানোপিয়া ও ডিউটেরানোপিয়া: সবুজ ও লালের বদলে নীল ও কমলা",
+  "Themes": "থিম",
+  "Tritanopia friendly": "ট্রাইটানোপিয়া-বান্ধব",
+  "Tritanopia: red and blue instead of blue and yellow": "ট্রাইটানোপিয়া: নীল ও হলুদের বদলে লাল ও নীল",
+  "Use the high-contrast form of your theme when your device asks for more contrast.": "আপনার ডিভাইস বেশি কনট্রাস্ট চাইলে থিমের উচ্চ-কনট্রাস্ট রূপ ব্যবহার করুন।",
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "আপনার ডিভাইস বেশি কনট্রাস্ট চাইছে, তাই এই থিমের উচ্চ-কনট্রাস্ট রূপ দেখানো হচ্ছে।"
 }

@@ -1565,5 +1565,18 @@
   "Used for all interface text.": "すべてのインターフェースの文字に使用します。",
   "Used for code, counters and small labels. Monospaced families are listed first.": "コード、カウンター、小さなラベルに使用します。等幅ファミリーを先に表示します。",
   "You can keep up to {{limit}} uploaded fonts.": "アップロードしたフォントは {{limit}} 個まで保存できます。",
-  "{{hidden}} more. Type to narrow the list.": "ほか {{hidden}} 件。入力して一覧を絞り込んでください。"
+  "{{hidden}} more. Type to narrow the list.": "ほか {{hidden}} 件。入力して一覧を絞り込んでください。",
+  "A softer, lower-glare dark": "まぶしさを抑えた、やわらかいダーク",
+  "Accessibility": "アクセシビリティ",
+  "Colorblind friendly": "色覚多様性に配慮",
+  "Dimmed": "ディム",
+  "High contrast": "ハイコントラスト",
+  "Match system contrast": "システムのコントラストに合わせる",
+  "Maximum contrast and stronger borders": "最大のコントラストとくっきりした枠線",
+  "Protanopia and deuteranopia: blue and orange instead of green and red": "1 型・2 型色覚：緑と赤の代わりに青とオレンジ",
+  "Themes": "テーマ",
+  "Tritanopia friendly": "3 型色覚に配慮",
+  "Tritanopia: red and blue instead of blue and yellow": "3 型色覚：青と黄の代わりに赤と青",
+  "Use the high-contrast form of your theme when your device asks for more contrast.": "デバイスがより高いコントラストを求めるときは、テーマのハイコントラスト版を使います。",
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "デバイスがより高いコントラストを求めているため、このテーマのハイコントラスト版を表示しています。"
 }

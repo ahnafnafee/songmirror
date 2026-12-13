@@ -1705,5 +1705,18 @@
   "Used for all interface text.": "يُستخدم لكل نصوص الواجهة.",
   "Used for code, counters and small labels. Monospaced families are listed first.": "يُستخدم للشيفرة والعدادات والتسميات الصغيرة. تظهر العائلات أحادية المسافة أولًا.",
   "You can keep up to {{limit}} uploaded fonts.": "يمكنك الاحتفاظ بما يصل إلى {{limit}} خطًا مرفوعًا.",
-  "{{hidden}} more. Type to narrow the list.": "{{hidden}} أخرى. اكتب لتضييق القائمة."
+  "{{hidden}} more. Type to narrow the list.": "{{hidden}} أخرى. اكتب لتضييق القائمة.",
+  "A softer, lower-glare dark": "وضع داكن أهدأ وأقل وهجًا",
+  "Accessibility": "إمكانية الوصول",
+  "Colorblind friendly": "مناسب لعمى الألوان",
+  "Dimmed": "خافت",
+  "High contrast": "تباين عالٍ",
+  "Match system contrast": "مطابقة تباين النظام",
+  "Maximum contrast and stronger borders": "أقصى تباين وحدود أقوى",
+  "Protanopia and deuteranopia: blue and orange instead of green and red": "عمى الأحمر وعمى الأخضر: الأزرق والبرتقالي بدل الأخضر والأحمر",
+  "Themes": "السمات",
+  "Tritanopia friendly": "مناسب لعمى الأزرق",
+  "Tritanopia: red and blue instead of blue and yellow": "عمى الأزرق: الأحمر والأزرق بدل الأزرق والأصفر",
+  "Use the high-contrast form of your theme when your device asks for more contrast.": "استخدم صيغة التباين العالي من سمتك عندما يطلب جهازك تباينًا أكبر.",
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "يطلب جهازك تباينًا أكبر، لذلك تُعرض صيغة التباين العالي من هذه السمة."
 }

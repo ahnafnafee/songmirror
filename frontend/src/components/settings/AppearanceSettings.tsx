@@ -8,12 +8,13 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Segmented } from '@/components/ui/Segmented'
 import { SettingsGroup } from '@/components/ui/SettingsGroup'
 import { TextField } from '@/components/ui/TextField'
+import { Toggle } from '@/components/ui/Toggle'
 import { t, useTranslation } from '@/i18n'
 import { computeVariant, findTheme, modeLabel, setAppearance, themePalette, useAppearance } from '@/lib/appearance'
 import { cn } from '@/lib/cn'
 import {
-  ACCENT_PRESETS, BUILT_IN_THEMES, DEFAULT_THEME_ID, MAX_CUSTOM_THEMES, MAX_THEME_JSON, THEME_KEYS, newCustomId,
-  normalizeColor, normalizeName, parseThemeJson, themeToJson,
+  ACCENT_PRESETS, ACCESSIBILITY_THEME_IDS, BUILT_IN_THEMES, DEFAULT_THEME_ID, MAX_CUSTOM_THEMES, MAX_THEME_JSON, THEME_KEYS,
+  newCustomId, normalizeColor, normalizeName, parseThemeJson, themeToJson, themeVariants,
 } from '@/lib/themes'
 import type { Appearance, ContrastNote, Mode, Radius, Theme, ThemeImportError, ThemeKey, Variant } from '@/lib/themes'
 
@@ -22,7 +23,20 @@ function themeName(state: Appearance, id: string): string {
   if (id === 'slate') return t('Slate')
   if (id === 'fern') return t('Fern')
   if (id === 'ink') return t('Ink')
+  if (id === 'high-contrast') return t('High contrast')
+  if (id === 'colorblind') return t('Colorblind friendly')
+  if (id === 'tritanopia') return t('Tritanopia friendly')
+  if (id === 'dimmed') return t('Dimmed')
   return state.customThemes.find((theme) => theme.id === id)?.name ?? id
+}
+
+function themeDescription(id: string): string | null {
+  return ({
+    'high-contrast': t('Maximum contrast and stronger borders'),
+    colorblind: t('Protanopia and deuteranopia: blue and orange instead of green and red'),
+    tritanopia: t('Tritanopia: red and blue instead of blue and yellow'),
+    dimmed: t('A softer, lower-glare dark'),
+  } as Record<string, string>)[id] ?? null
 }
 
 function presetName(id: string): string {
@@ -56,7 +70,7 @@ function NoteList({ notes, empty }: { notes: { variant: Variant; note: ContrastN
     <div aria-live="polite" className="flex flex-col gap-1.5">
       {notes.length ? notes.map(({ variant, note }) => (
         <p key={variant + note.key} className="flex items-center gap-2 rounded-control bg-warning-soft px-3 py-2 text-xs text-text-2">
-          <span className="size-3.5 shrink-0 rounded-chip border border-border-strong" style={{ background: note.to }} aria-hidden="true" />
+          <span className="swatch size-3.5 shrink-0 rounded-chip border border-border-strong" style={{ background: note.to }} aria-hidden="true" />
           {t('{{mode}}: {{color}} was adjusted to {{adjusted}} so text stays readable.', {
             color: note.from, adjusted: note.to, mode: modeLabel(variant),
           })}
@@ -70,7 +84,7 @@ function NoteList({ notes, empty }: { notes: { variant: Variant; note: ContrastN
  * own tokens so it stays accurate whatever the page is currently showing. */
 function ThemePreview({ vars, className, children }: { vars: Record<string, string>; className?: string; children?: ReactNode }) {
   return (
-    <div style={vars as CSSProperties} className={cn('overflow-hidden rounded-control border border-border bg-bg text-text', className)}>
+    <div style={vars as CSSProperties} className={cn('swatch overflow-hidden rounded-control border border-border bg-bg text-text', className)}>
       {children ?? (
         <div className="flex h-full gap-1.5 p-2" aria-hidden="true">
           <div className="w-1/4 rounded-chip bg-surface-2" />
@@ -96,18 +110,28 @@ function swatchVars(state: Appearance, theme: Theme | null, variant: Variant): R
 
 export function AppearanceSettings() {
   useTranslation()
-  const { appearance, variant } = useAppearance()
+  const { appearance, variant, contrast } = useAppearance()
   const [editingId, setEditingId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Theme | null>(null)
   const [message, setMessage] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
-  const themes: { id: string; theme: Theme | null }[] = [
-    { id: DEFAULT_THEME_ID, theme: null },
-    ...BUILT_IN_THEMES.map((theme) => ({ id: theme.id, theme })),
-    ...appearance.customThemes.map((theme) => ({ id: theme.id, theme })),
+  const accessible = (id: string) => ACCESSIBILITY_THEME_IDS.includes(id)
+  const groups: { key: string; label: string; items: { id: string; theme: Theme | null }[] }[] = [
+    {
+      key: 'themes',
+      label: t('Themes'),
+      items: [
+        { id: DEFAULT_THEME_ID, theme: null },
+        ...BUILT_IN_THEMES.filter((theme) => !accessible(theme.id)).map((theme) => ({ id: theme.id, theme })),
+        ...appearance.customThemes.map((theme) => ({ id: theme.id, theme })),
+      ],
+    },
+    { key: 'accessibility', label: t('Accessibility'), items: BUILT_IN_THEMES.filter((theme) => accessible(theme.id)).map((theme) => ({ id: theme.id, theme })) },
   ]
-  const selectedIndex = themes.findIndex((item) => item.id === appearance.themeId)
+  // Arrow keys move through both groups in reading order.
+  const ordered = groups.flatMap((group) => group.items)
+  const selectedIndex = ordered.findIndex((item) => item.id === appearance.themeId)
   const selectedCustom = appearance.customThemes.find((theme) => theme.id === appearance.themeId) ?? null
   const editing = appearance.customThemes.find((theme) => theme.id === editingId) ?? null
   const full = appearance.customThemes.length >= MAX_CUSTOM_THEMES
@@ -126,11 +150,12 @@ export function AppearanceSettings() {
   function duplicate() {
     const source = findTheme(appearance, appearance.themeId)
     const name = normalizeName(t('{{name}} copy', { name: themeName(appearance, appearance.themeId) })) ?? t('Custom theme')
+    const { id: _id, name: _name, ...rest } = source ?? { id: '', name: '', radius: 'default' as const }
     addTheme({
+      ...rest,
       name,
       light: { ...themePalette(source, 'light') },
       dark: { ...themePalette(source, 'dark') },
-      radius: source?.radius ?? 'default',
     }, true)
     setMessage(null)
   }
@@ -174,42 +199,60 @@ export function AppearanceSettings() {
           />
           <p className="text-xs text-text-3">{t('System follows your device and switches with it.')}</p>
         </div>
+        <Toggle
+          checked={appearance.matchContrast}
+          onChange={(matchContrast) => setAppearance((current) => ({ ...current, matchContrast }))}
+          label={t('Match system contrast')}
+          description={contrast === 'high' && appearance.matchContrast && !ACCESSIBILITY_THEME_IDS.includes(appearance.themeId)
+            ? t('Your device asks for more contrast, so the high-contrast form of this theme is showing.')
+            : t('Use the high-contrast form of your theme when your device asks for more contrast.')}
+        />
       </SettingsGroup>
 
       <SettingsGroup label={t('THEME')}>
         <div
           role="radiogroup"
           aria-label={t('Theme')}
-          onKeyDown={(event) => radioKeys(event, themes.length, selectedIndex, (index) => selectTheme(themes[index].id))}
-          className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4"
+          onKeyDown={(event) => radioKeys(event, ordered.length, selectedIndex, (index) => selectTheme(ordered[index].id))}
+          className="flex flex-col gap-4"
         >
-          {themes.map(({ id, theme }, index) => {
-            const active = id === appearance.themeId
-            return (
-              <button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                tabIndex={active || (selectedIndex < 0 && index === 0) ? 0 : -1}
-                onClick={() => selectTheme(id)}
-                className={cn(
-                  'flex min-w-0 flex-col gap-2 rounded-card border p-2 text-start transition-colors duration-fast',
-                  active ? 'border-accent bg-accent-soft' : 'border-border hover:border-border-strong hover:bg-surface-2',
-                )}
-              >
-                <span className="grid h-16 grid-cols-2 gap-1" aria-hidden="true">
-                  <ThemePreview vars={swatchVars(appearance, theme, 'light')} className="h-full" />
-                  <ThemePreview vars={swatchVars(appearance, theme, 'dark')} className="h-full" />
-                </span>
-                <span className="flex min-w-0 items-center gap-1.5 px-0.5">
-                  <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-text">{themeName(appearance, id)}</span>
-                  {theme && !BUILT_IN_THEMES.includes(theme) && <span className="shrink-0 text-[11px] text-text-3">{t('Custom')}</span>}
-                  {active && <LuCheck className="size-4 shrink-0 text-accent" aria-hidden="true" />}
-                </span>
-              </button>
-            )
-          })}
+          {groups.map((group) => (
+            <div key={group.key} role="group" aria-labelledby={`theme-group-${group.key}`} className="flex flex-col gap-2">
+              <h3 id={`theme-group-${group.key}`} className="text-[12.5px] font-semibold text-text-2">{group.label}</h3>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                {group.items.map(({ id, theme }) => {
+                  const active = id === appearance.themeId
+                  const index = ordered.findIndex((item) => item.id === id)
+                  const description = themeDescription(id)
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      aria-describedby={description ? `theme-desc-${id}` : undefined}
+                      tabIndex={active || (selectedIndex < 0 && index === 0) ? 0 : -1}
+                      onClick={() => selectTheme(id)}
+                      className={cn(
+                        'flex min-w-0 flex-col gap-2 rounded-card border p-2 text-start transition-colors duration-fast',
+                        active ? 'border-accent bg-accent-soft' : 'border-border hover:border-border-strong hover:bg-surface-2',
+                      )}
+                    >
+                      <span className={cn('grid h-16 gap-1', themeVariants(theme).length === 2 && 'grid-cols-2')} aria-hidden="true">
+                        {themeVariants(theme).map((v) => <ThemePreview key={v} vars={swatchVars(appearance, theme, v)} className="h-full" />)}
+                      </span>
+                      <span className="flex min-w-0 items-center gap-1.5 px-0.5">
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-text">{themeName(appearance, id)}</span>
+                        {theme && !BUILT_IN_THEMES.includes(theme) && <span className="shrink-0 text-[11px] text-text-3">{t('Custom')}</span>}
+                        {active && <LuCheck className="size-4 shrink-0 text-accent" aria-hidden="true" />}
+                      </span>
+                      {description && <span id={`theme-desc-${id}`} className="px-0.5 text-xs leading-snug text-text-3">{description}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -363,11 +406,12 @@ function ThemeEditor({ theme, appearance, initialVariant, onChange, onDone }: {
   onDone: () => void
 }) {
   useTranslation()
-  const [editVariant, setEditVariant] = useState<Variant>(initialVariant)
+  const [chosenVariant, setEditVariant] = useState<Variant>(initialVariant)
+  const editVariant: Variant = theme.darkOnly ? 'dark' : chosenVariant
   const [name, setName] = useState(theme.name)
   const nameValid = normalizeName(name) !== null
   const preview = computeVariant(appearance, editVariant, theme).vars
-  const notes = (['light', 'dark'] as Variant[]).flatMap((variant) =>
+  const notes = themeVariants(theme).flatMap((variant) =>
     computeVariant({ ...appearance, accent: null }, variant, theme).notes.map((note) => ({ variant, note })))
 
   return (
@@ -389,7 +433,7 @@ function ThemeEditor({ theme, appearance, initialVariant, onChange, onDone }: {
       />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
-          <div>
+          <div hidden={theme.darkOnly}>
           <Segmented
             ariaLabel={t('Variant to edit')}
             value={editVariant}
@@ -502,7 +546,7 @@ function AccentSettings({ appearance }: { appearance: Appearance }) {
                 active ? 'border-accent bg-accent-soft text-text' : 'border-border text-text-2 hover:border-border-strong hover:bg-surface-2',
               )}
             >
-              <span className="flex size-7 shrink-0 overflow-hidden rounded-full border border-border-strong" aria-hidden="true">
+              <span className="swatch flex size-7 shrink-0 overflow-hidden rounded-full border border-border-strong" aria-hidden="true">
                 <span className="h-full w-1/2" style={{ background: colors.light }} />
                 <span className="h-full w-1/2" style={{ background: colors.dark }} />
               </span>

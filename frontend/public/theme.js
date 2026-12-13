@@ -18,10 +18,15 @@
     }
   }
   if (mode === 'system') mode = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  if (vars && vars.force === 'dark') mode = 'dark'
   if (mode === 'dark') root.classList.add('dark')
   root.style.colorScheme = mode
-  var tokens = vars && typeof vars[mode] === 'object' ? vars[mode] : {}
-  var name = /^--(color|radius)-[a-z0-9-]{1,40}$/
+  // The "-more" form exists only when the user lets the OS contrast setting apply.
+  var key = mode
+  if (vars && vars[mode + '-more'] && window.matchMedia('(prefers-contrast: more)').matches) key = mode + '-more'
+  if (vars && Array.isArray(vars.high) && vars.high.indexOf(key) >= 0) root.setAttribute('data-contrast', 'high')
+  var tokens = vars && typeof vars[key] === 'object' ? vars[key] : {}
+  var name = /^--(color|radius|focus)-[a-z0-9-]{1,40}$/
   var value = /^(#[0-9a-f]{6}|rgb\(\d{1,3} \d{1,3} \d{1,3} \/ 0?\.\d{1,3}\)|\d{1,2}px)$/i
   // Font stacks: one quoted family without quote, escape or CSS syntax
   // characters, then the authored fallback stack. Uploaded faces load later.

@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { contrast, parseColor } from '../src/lib/color.ts'
 import {
   ACCENT_PRESETS, BUILT_IN_THEMES, DEFAULT_APPEARANCE, MAX_THEME_JSON, accentTokens, newCustomId, parseAppearance,
-  parseThemeJson, resolveAccent, themeToJson, variantVars,
+  parseThemeJson, resolveAccent, themeToJson, themeVariants, variantVars,
 } from '../src/lib/themes.ts'
 import type { Palette, Theme } from '../src/lib/themes.ts'
 
@@ -33,12 +33,14 @@ test('the default theme sets no overrides unless an accent is chosen', () => {
 
 test('every built-in theme and accent preset is readable in both modes without adjustment', () => {
   for (const theme of BUILT_IN_THEMES) {
-    for (const variant of ['light', 'dark'] as const) {
+    for (const variant of themeVariants(theme)) {
       const palette = theme[variant]
       const semantic = variant === 'light' ? SEMANTIC_LIGHT : SEMANTIC_DARK
-      const result = variantVars({ palette, derive: true, accent: null, semantic, radius: theme.radius })
+      const result = variantVars({ palette, derive: true, accent: null, semantic, overrides: theme.semantic?.[variant], radius: theme.radius, contrast: theme.contrast })
       assert.deepEqual(result.notes, [], `${theme.id} ${variant} needed adjustment`)
       assertReadable(result.vars, palette.bg, palette.surface)
+      // High contrast deliberately pushes any accent to AAA, so presets move there.
+      if (theme.contrast === 'high') continue
       for (const preset of ACCENT_PRESETS) {
         const withPreset = variantVars({ palette, derive: true, accent: preset[variant], semantic, radius: 'default' })
         assert.deepEqual(withPreset.notes, [], `${preset.id} on ${theme.id} ${variant}`)
@@ -103,7 +105,20 @@ test('imported JSON is validated and normalized, rejecting injection attempts', 
   assert.deepEqual(parseThemeJson('{not json'), { error: 'invalid-json' })
   assert.deepEqual(parseThemeJson('x'.repeat(MAX_THEME_JSON + 1)), { error: 'too-large' })
   assert.deepEqual(parseThemeJson('[]'), { error: 'not-a-theme' })
-  assert.deepEqual(attempt({ songmirrorTheme: 2 }), { error: 'not-a-theme' })
+  assert.deepEqual(attempt({ songmirrorTheme: 3 }), { error: 'not-a-theme' })
+  assert.ok('theme' in attempt({ songmirrorTheme: 1 }), 'format 1 files still import')
+  // Format 2 fields: status colors, contrast level and dark-only are validated the same way.
+  const v2 = attempt({
+    semantic: { light: { success: '#0757c2', danger: 'url(x)', bogus: '#000000' }, dark: 'nope' },
+    contrast: 'high', darkOnly: true, fonts: { ui: 'Verdana', mono: 'a;b' },
+  })
+  assert.ok('theme' in v2)
+  assert.deepEqual(v2.theme.semantic, { light: { success: '#0757c2' } })
+  assert.equal(v2.theme.contrast, 'high')
+  assert.equal(v2.theme.darkOnly, true)
+  assert.deepEqual(v2.theme.fonts, { ui: 'Verdana' })
+  const plain = attempt({ contrast: 'ultra', darkOnly: 'yes' })
+  assert.ok('theme' in plain && !('contrast' in plain.theme) && !('darkOnly' in plain.theme))
   assert.deepEqual(attempt({ name: '' }), { error: 'invalid-name' })
   assert.deepEqual(attempt({ name: 'x'.repeat(41) }), { error: 'invalid-name' })
   assert.deepEqual(attempt({ name: 'bad\u0000name' }), { error: 'invalid-name' })
