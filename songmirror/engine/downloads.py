@@ -843,12 +843,19 @@ def _audio_stat(path):
 
 
 def _copy_marker(path):
-    return path.with_name(path.name + ".songmirror-incomplete")
+    # Bound the basename length. On a case-insensitive mount either spelling
+    # must see the same guard, including CIFS mounts on Linux.
+    key = hashlib.sha256(os.fsencode(path.name.casefold())).hexdigest()
+    return path.with_name(f".songmirror-incomplete-{key}")
 
 
 def _unpublished_audio(path):
-    # A crash can leave decodable bytes. Only a completed copy clears this marker.
-    return os.path.lexists(_copy_marker(path))
+    # Only a known-absent marker can authorize use of the destination.
+    try:
+        _copy_marker(path).lstat()
+    except FileNotFoundError:
+        return False
+    return True
 
 
 def _place_audio(stage, folder, relative, timeout):

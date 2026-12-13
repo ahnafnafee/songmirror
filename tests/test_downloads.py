@@ -2159,3 +2159,34 @@ def test_matching_replacement_never_inherits_permission_to_unlink(monkeypatch, t
     sp.snapshot = "three"
     run()
     assert (old.read_bytes(), old.stat().st_mtime_ns) == before
+
+
+def test_copy_guard_preserves_long_filenames_and_fails_closed(monkeypatch, tmp_path):
+    import errno
+    import pytest
+
+    stage, folder = tmp_path / "stage", tmp_path / "out"
+    stage.mkdir()
+    folder.mkdir()
+    name = "A" * 246 + ".mp3"
+    try:
+        _synthetic_mp3(stage / name, "Long file")
+    except OSError as exc:
+        if exc.errno == errno.ENAMETOOLONG:
+            pytest.skip("fixture volume does not support a 250-byte basename")
+        raise
+    path, created = lm._place_audio(stage, folder, name, 5)
+    assert created and path.is_file()
+    guard = lm._copy_marker(path)
+    assert guard == lm._copy_marker(path.with_name(name.lower()))
+    real = Path.lstat
+
+    def unreadable(candidate):
+        if candidate == guard:
+            raise PermissionError("fixture")
+        return real(candidate)
+
+    monkeypatch.setattr(Path, "lstat", unreadable)
+    assert lm._existing_audio(folder, name) is None
+    with pytest.raises(PermissionError):
+        lm._existing_audio(folder, name, strict=True)
