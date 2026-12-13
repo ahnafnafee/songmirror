@@ -134,6 +134,6 @@ await Promise.all([
   ...['styles.css', 'install.js', 'navigation.js', '_headers'].map((name) => cp(new URL(`src/${name}`, site), new URL(name, output))),
   ...['mark.png', 'songmirror-preview.webp', 'social-preview.png', 'songmirror-demo.mp4', 'trailer-poster.webp'].map((name) => cp(new URL(name, projectAssets), new URL(name, assets))),
   ...Object.values(providerImages).map((source) => cp(source, new URL(source.pathname.split('/').pop(), assets))),
-  cp(new URL('frontend/node_modules/@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2', repo), new URL('archivo.woff2', assets)),
-  cp(new URL('frontend/node_modules/@fontsource-variable/archivo/LICENSE', repo), new URL('archivo-OFL.txt', assets)),
+  cp(new URL('src/fonts/archivo-latin-wght-normal.woff2', site), new URL('archivo.woff2', assets)),
+  cp(new URL('src/fonts/archivo-OFL.txt', site), new URL('archivo-OFL.txt', assets)),
 ])
