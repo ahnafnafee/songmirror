@@ -2476,15 +2476,17 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
     new_state = {}   # source -> canonical membership to persist (only when the baseline is safe)
     applied_removals = {}  # source -> canonical ids this pass itself removed successfully
 
+    def record_unwritable_peer(peer, reason):
+        collapsed.add(peer.source)  # retain baseline evidence until the peer can rejoin
+        stats["clean"] = False
+        stats["failed"] += 1
+        stats["failures"].append({"playlist": name, "error": reason})
+        log_warn(f"{name}: {reason}", tag=peer.tag)
+
     def record_mirror_auth_failure(peer, exc):
         if authorities is None or peer.source in authorities:
             raise exc
-        collapsed.add(peer.source)  # retain baseline evidence until the mirror can rejoin
-        stats["clean"] = False
-        stats["failed"] += 1
-        reason = f"{peer.name} mirror session unavailable: {exc}"
-        stats["failures"].append({"playlist": name, "error": reason})
-        log_warn(f"{name}: {reason}", tag=peer.tag)
+        record_unwritable_peer(peer, f"{peer.name} mirror session unavailable: {exc}")
 
     for p in peers:
         if should_continue and should_continue() != "run":
@@ -2838,6 +2840,10 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
             except TargetAuthError as e:
                 record_mirror_auth_failure(p, e)
                 continue
+            except TargetCapabilityError as e:
+                # Its read still feeds the other peers; only its writes stop.
+                record_unwritable_peer(p, f"{p.name} is read-only this pass: {e}")
+                continue
             additions, existing, rejected = _split_add_results(additions, result, lambda item: item[1])
             if rejected:
                 rejected_norms = [norm for _cid, _tid, _method, norm in rejected]
@@ -3021,6 +3027,9 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                     )
                 except TargetAuthError as e:
                     record_mirror_auth_failure(p, e)
+                    break
+                except TargetCapabilityError as e:
+                    record_unwritable_peer(p, f"{p.name} is read-only this pass: {e}")
                     break
                 if outcome is not False:
                     actually_removed_cids.update(norm_cids.get(id(norm), []))

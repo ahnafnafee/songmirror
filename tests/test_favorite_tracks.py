@@ -8,7 +8,7 @@ otherwise-different collections as one logical resource.
 import pytest
 
 from songmirror.engine.config import SPOTIFY_SCOPE
-from songmirror.engine.targets.base import TargetAuthError
+from songmirror.engine.targets.base import TargetAuthError, TargetCapabilityError
 from songmirror.engine.targets.amazon_music import AmazonMusicTarget
 from songmirror.engine.targets.apple import AppleMusicTarget
 from songmirror.engine.targets.deezer import DeezerTarget
@@ -391,6 +391,26 @@ def test_apple_music_favorite_songs_contract_uses_tagged_system_playlist(monkeyp
         {"ids[songs]": "apple-1"},
         None,
     )
+
+
+def test_apple_music_favorites_write_404_is_a_capability_error(monkeypatch):
+    from songmirror.engine.targets import apple
+
+    target = AppleMusicTarget.__new__(AppleMusicTarget)
+    calls = []
+
+    def request(method, url, *, params=None, json_body=None, ok404=False):
+        calls.append((method, ok404))
+        return None if ok404 else _Response()
+
+    target._request = request
+    monkeypatch.setattr(apple, "polite_sleep", lambda _seconds: None)
+
+    with pytest.raises(TargetCapabilityError, match="404.*Favorite Songs"):
+        target.add_favorite_tracks(["apple-2", "apple-3"])
+    with pytest.raises(TargetCapabilityError, match="playlist instead of Favorite Songs"):
+        target.remove_favorite_track({"catalog_id": "apple-1"})
+    assert calls == [("POST", True), ("DELETE", True)]
 
 
 def test_youtube_music_liked_music_contract_uses_rating_api(monkeypatch):

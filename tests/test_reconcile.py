@@ -11,7 +11,13 @@ import pytest
 
 from songmirror.engine import archive
 from songmirror.engine.matching import spotify_track_keys, track_key
-from songmirror.engine.targets.base import TargetTransientError, _entry_cids, _merge, reconcile
+from songmirror.engine.targets.base import (
+    TargetCapabilityError,
+    TargetTransientError,
+    _entry_cids,
+    _merge,
+    reconcile,
+)
 from songmirror.engine.targets.subsonic import SubsonicTarget
 
 
@@ -571,6 +577,38 @@ def test_reconcile_uses_the_collection_resource_boundary(tmp_path):
 
     assert stats["added"] == 1
     assert apple.added == ["B"]
+    conn.close()
+
+
+def test_reconcile_treats_an_unwritable_liked_peer_as_read_only(tmp_path):
+    class ReadOnlyPeer(_P):
+        def add(self, _playlist, _ids):
+            raise TargetCapabilityError("favorites write endpoint unavailable")
+
+        def remove(self, _playlist, _raw):
+            raise TargetCapabilityError("favorites write endpoint unavailable")
+
+    conn = archive.connect(str(tmp_path / "liked-read-only.db"))
+    for source in ("spotify", "apple", "ytmusic"):
+        archive.set_playlist_state(conn, "liked songs", source, {"i:A"})
+    # Apple liked C and Spotify liked B since the last pass.
+    apple = ReadOnlyPeer("apple", ["A", "C"])
+    spotify = _P("spotify", ["A", "B"])
+    ytmusic = _P("ytmusic", ["A"])
+    peers = [apple, spotify, ytmusic]
+
+    stats = reconcile(
+        peers, "Liked Songs", {p.source: {"id": p.source} for p in peers},
+        _caches("apple", "spotify", "ytmusic"), conn,
+        execute=True, max_removals=25, max_adds=200,
+    )
+
+    assert sorted(spotify.added) == ["C"]
+    assert sorted(ytmusic.added) == ["B", "C"]
+    assert stats["failed"] == 1 and stats["clean"] is False
+    assert "apple is read-only this pass" in stats["failures"][0]["error"]
+    # The baseline is kept so Apple's pending writes are retried next pass.
+    assert archive.get_playlist_state(conn, "liked songs", "apple") == {"i:A"}
     conn.close()
 
 
