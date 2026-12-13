@@ -1440,5 +1440,22 @@
   "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "粘贴到下面的框中，Bearer token 和 Media-User-Token 会自动填写。如需手动输入：",
   "Paste request headers or cURL": "粘贴请求标头或 cURL",
   "Request headers or cURL": "请求标头或 cURL",
-  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "右键点击任意 <code1/> 请求并选择<strong2>以 cURL 格式复制 (bash)</strong2>，或复制其<strong3>请求标头</strong3>。"
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "右键点击任意 <code1/> 请求并选择<strong2>以 cURL 格式复制 (bash)</strong2>，或复制其<strong3>请求标头</strong3>。",
+  "Approve": "批准",
+  "Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "批准此导入中已匹配的曲目：{{count, number}}。包括被当前搜索或筛选隐藏的行。",
+  "Approved": "已批准",
+  "Artist": "艺人",
+  "Clear filters": "清除筛选",
+  "Filter by status": "按状态筛选",
+  "Find in this import": "在此导入中查找",
+  "Highest confidence first": "置信度从高到低",
+  "Lowest confidence first": "置信度从低到高",
+  "Matching tracks: {{count, number}} of {{total, number}}": "匹配的曲目：{{count, number}} / {{total, number}}",
+  "No tracks match these filters": "没有符合这些筛选条件的曲目",
+  "Other matches to review": "其他待审核的匹配",
+  "Skip": "跳过",
+  "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "跳过此导入中未解决的曲目：{{count, number}}。包括被当前搜索或筛选隐藏的行。",
+  "Sort": "排序",
+  "Source order": "来源顺序",
+  "Title": "标题"
 }

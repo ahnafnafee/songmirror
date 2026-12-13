@@ -1475,5 +1475,22 @@
   "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "Cole na caixa abaixo; o Bearer token e o Media-User-Token são preenchidos sozinhos. Para inseri-los manualmente:",
   "Paste request headers or cURL": "Colar cabeçalhos da requisição ou cURL",
   "Request headers or cURL": "Cabeçalhos da requisição ou cURL",
-  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Clique com o botão direito em qualquer requisição <code1/> e escolha <strong2>Copiar como cURL (bash)</strong2>, ou copie os <strong3>cabeçalhos da requisição</strong3>."
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Clique com o botão direito em qualquer requisição <code1/> e escolha <strong2>Copiar como cURL (bash)</strong2>, ou copie os <strong3>cabeçalhos da requisição</strong3>.",
+  "Approve": "Aprovar",
+  "Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Aprovar as faixas correspondentes desta importação: {{count, number}}. As linhas ocultas pela pesquisa ou pelos filtros atuais estão incluídas.",
+  "Approved": "Aprovada",
+  "Artist": "Artista",
+  "Clear filters": "Limpar filtros",
+  "Filter by status": "Filtrar por status",
+  "Find in this import": "Procurar nesta importação",
+  "Highest confidence first": "Maior confiança primeiro",
+  "Lowest confidence first": "Menor confiança primeiro",
+  "Matching tracks: {{count, number}} of {{total, number}}": "Faixas correspondentes: {{count, number}} de {{total, number}}",
+  "No tracks match these filters": "Nenhuma faixa corresponde a estes filtros",
+  "Other matches to review": "Outras correspondências para revisar",
+  "Skip": "Pular",
+  "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Pular as faixas não resolvidas desta importação: {{count, number}}. As linhas ocultas pela pesquisa ou pelos filtros atuais estão incluídas.",
+  "Sort": "Ordenar",
+  "Source order": "Ordem original",
+  "Title": "Título"
 }

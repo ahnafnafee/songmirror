@@ -1580,5 +1580,22 @@
   "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "الصقه في المربع أدناه؛ سيُملأ Bearer token وMedia-User-Token تلقائيًا. لإدخالهما يدويًا بدلًا من ذلك:",
   "Paste request headers or cURL": "الصق ترويسات الطلب أو cURL",
   "Request headers or cURL": "ترويسات الطلب أو cURL",
-  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "انقر بزر الماوس الأيمن على أي طلب <code1/> واختر <strong2>Copy as cURL (bash)</strong2>، أو انسخ <strong3>ترويسات الطلب</strong3>."
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "انقر بزر الماوس الأيمن على أي طلب <code1/> واختر <strong2>Copy as cURL (bash)</strong2>، أو انسخ <strong3>ترويسات الطلب</strong3>.",
+  "Approve": "موافقة",
+  "Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "الموافقة على المسارات المطابقة في هذا الاستيراد: {{count, number}}. تُضمَّن الصفوف المخفية بسبب البحث أو عوامل التصفية الحالية.",
+  "Approved": "تمت الموافقة",
+  "Artist": "الفنان",
+  "Clear filters": "مسح عوامل التصفية",
+  "Filter by status": "التصفية حسب الحالة",
+  "Find in this import": "البحث في هذا الاستيراد",
+  "Highest confidence first": "الأعلى ثقة أولاً",
+  "Lowest confidence first": "الأدنى ثقة أولاً",
+  "Matching tracks: {{count, number}} of {{total, number}}": "المسارات المطابقة: {{count, number}} من {{total, number}}",
+  "No tracks match these filters": "لا توجد مسارات تطابق عوامل التصفية هذه",
+  "Other matches to review": "مطابقات أخرى للمراجعة",
+  "Skip": "تخطٍّ",
+  "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "تخطي المسارات غير المحلولة في هذا الاستيراد: {{count, number}}. تُضمَّن الصفوف المخفية بسبب البحث أو عوامل التصفية الحالية.",
+  "Sort": "الترتيب",
+  "Source order": "ترتيب المصدر",
+  "Title": "العنوان"
 }

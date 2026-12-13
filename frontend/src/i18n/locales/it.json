@@ -1475,5 +1475,22 @@
   "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "Incollalo nella casella qui sotto; Bearer token e Media-User-Token si compilano da soli. Per inserirli a mano:",
   "Paste request headers or cURL": "Incolla intestazioni di richiesta o cURL",
   "Request headers or cURL": "Intestazioni di richiesta o cURL",
-  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Fai clic destro su una richiesta <code1/> qualsiasi e scegli <strong2>Copia come cURL (bash)</strong2>, oppure copia le sue <strong3>intestazioni di richiesta</strong3>."
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Fai clic destro su una richiesta <code1/> qualsiasi e scegli <strong2>Copia come cURL (bash)</strong2>, oppure copia le sue <strong3>intestazioni di richiesta</strong3>.",
+  "Approve": "Approva",
+  "Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Approva i brani corrispondenti in questa importazione: {{count, number}}. Sono incluse le righe nascoste dalla ricerca o dai filtri attuali.",
+  "Approved": "Approvato",
+  "Artist": "Artista",
+  "Clear filters": "Cancella filtri",
+  "Filter by status": "Filtra per stato",
+  "Find in this import": "Trova in questa importazione",
+  "Highest confidence first": "Prima la fiducia più alta",
+  "Lowest confidence first": "Prima la fiducia più bassa",
+  "Matching tracks: {{count, number}} of {{total, number}}": "Brani corrispondenti: {{count, number}} di {{total, number}}",
+  "No tracks match these filters": "Nessun brano corrisponde a questi filtri",
+  "Other matches to review": "Altre corrispondenze da rivedere",
+  "Skip": "Salta",
+  "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Salta i brani non risolti in questa importazione: {{count, number}}. Sono incluse le righe nascoste dalla ricerca o dai filtri attuali.",
+  "Sort": "Ordina",
+  "Source order": "Ordine originale",
+  "Title": "Titolo"
 }

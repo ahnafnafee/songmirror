@@ -1440,5 +1440,22 @@
   "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "아래 상자에 붙여 넣으세요. Bearer token과 Media-User-Token이 자동으로 채워집니다. 직접 입력하려면:",
   "Paste request headers or cURL": "요청 헤더 또는 cURL 붙여 넣기",
   "Request headers or cURL": "요청 헤더 또는 cURL",
-  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "아무 <code1/> 요청이나 마우스 오른쪽 버튼으로 클릭하고 <strong2>cURL로 복사(bash)</strong2>를 선택하거나 <strong3>요청 헤더</strong3>를 복사하세요."
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "아무 <code1/> 요청이나 마우스 오른쪽 버튼으로 클릭하고 <strong2>cURL로 복사(bash)</strong2>를 선택하거나 <strong3>요청 헤더</strong3>를 복사하세요.",
+  "Approve": "승인",
+  "Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "이 가져오기에서 일치한 트랙 승인: {{count, number}}. 현재 검색이나 필터로 숨겨진 행도 포함됩니다.",
+  "Approved": "승인됨",
+  "Artist": "아티스트",
+  "Clear filters": "필터 지우기",
+  "Filter by status": "상태별 필터",
+  "Find in this import": "이 가져오기에서 찾기",
+  "Highest confidence first": "신뢰도 높은 순",
+  "Lowest confidence first": "신뢰도 낮은 순",
+  "Matching tracks: {{count, number}} of {{total, number}}": "일치하는 트랙: {{count, number}} / {{total, number}}",
+  "No tracks match these filters": "이 필터와 일치하는 트랙이 없습니다",
+  "Other matches to review": "검토할 기타 일치 항목",
+  "Skip": "건너뛰기",
+  "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "이 가져오기에서 해결되지 않은 트랙 건너뛰기: {{count, number}}. 현재 검색이나 필터로 숨겨진 행도 포함됩니다.",
+  "Sort": "정렬",
+  "Source order": "원본 순서",
+  "Title": "제목"
 }

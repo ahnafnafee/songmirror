@@ -1440,5 +1440,22 @@
   "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "Aşağıdaki kutuya yapıştırın; Bearer token ve Media-User-Token kendiliğinden dolar. Bunları elle girmek için:",
   "Paste request headers or cURL": "İstek başlıklarını veya cURL yapıştır",
   "Request headers or cURL": "İstek başlıkları veya cURL",
-  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Herhangi bir <code1/> isteğine sağ tıklayıp <strong2>cURL olarak kopyala (bash)</strong2> seçeneğini seçin ya da <strong3>istek başlıklarını</strong3> kopyalayın."
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Herhangi bir <code1/> isteğine sağ tıklayıp <strong2>cURL olarak kopyala (bash)</strong2> seçeneğini seçin ya da <strong3>istek başlıklarını</strong3> kopyalayın.",
+  "Approve": "Onayla",
+  "Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Bu içe aktarmadaki eşleşen parçaları onayla: {{count, number}}. Geçerli arama veya filtrelerle gizlenen satırlar da dahildir.",
+  "Approved": "Onaylandı",
+  "Artist": "Sanatçı",
+  "Clear filters": "Filtreleri temizle",
+  "Filter by status": "Duruma göre filtrele",
+  "Find in this import": "Bu içe aktarmada bul",
+  "Highest confidence first": "Önce en yüksek güven",
+  "Lowest confidence first": "Önce en düşük güven",
+  "Matching tracks: {{count, number}} of {{total, number}}": "Eşleşen parçalar: {{count, number}} / {{total, number}}",
+  "No tracks match these filters": "Bu filtrelerle eşleşen parça yok",
+  "Other matches to review": "İncelenecek diğer eşleşmeler",
+  "Skip": "Atla",
+  "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Bu içe aktarmadaki çözülmemiş parçaları atla: {{count, number}}. Geçerli arama veya filtrelerle gizlenen satırlar da dahildir.",
+  "Sort": "Sırala",
+  "Source order": "Kaynak sırası",
+  "Title": "Başlık"
 }

@@ -1440,5 +1440,22 @@
   "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "Tempel di kotak di bawah; Bearer token dan Media-User-Token akan terisi sendiri. Untuk memasukkannya secara manual:",
   "Paste request headers or cURL": "Tempel header permintaan atau cURL",
   "Request headers or cURL": "Header permintaan atau cURL",
-  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Klik kanan permintaan <code1/> mana pun lalu pilih <strong2>Copy as cURL (bash)</strong2>, atau salin <strong3>header permintaannya</strong3>."
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Klik kanan permintaan <code1/> mana pun lalu pilih <strong2>Copy as cURL (bash)</strong2>, atau salin <strong3>header permintaannya</strong3>.",
+  "Approve": "Setujui",
+  "Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Setujui lagu yang cocok dalam impor ini: {{count, number}}. Baris yang disembunyikan oleh pencarian atau filter saat ini ikut disertakan.",
+  "Approved": "Disetujui",
+  "Artist": "Artis",
+  "Clear filters": "Hapus filter",
+  "Filter by status": "Filter menurut status",
+  "Find in this import": "Cari di impor ini",
+  "Highest confidence first": "Keyakinan tertinggi dulu",
+  "Lowest confidence first": "Keyakinan terendah dulu",
+  "Matching tracks: {{count, number}} of {{total, number}}": "Lagu yang cocok: {{count, number}} dari {{total, number}}",
+  "No tracks match these filters": "Tidak ada lagu yang cocok dengan filter ini",
+  "Other matches to review": "Kecocokan lain untuk ditinjau",
+  "Skip": "Lewati",
+  "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Lewati lagu yang belum terselesaikan dalam impor ini: {{count, number}}. Baris yang disembunyikan oleh pencarian atau filter saat ini ikut disertakan.",
+  "Sort": "Urutkan",
+  "Source order": "Urutan sumber",
+  "Title": "Judul"
 }

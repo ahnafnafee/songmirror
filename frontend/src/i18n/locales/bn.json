@@ -1440,5 +1440,22 @@
   "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "নিচের বক্সে পেস্ট করুন; Bearer token এবং Media-User-Token নিজে থেকেই পূরণ হবে। এর বদলে হাতে লিখতে চাইলে:",
   "Paste request headers or cURL": "রিকোয়েস্ট হেডার বা cURL পেস্ট করুন",
   "Request headers or cURL": "রিকোয়েস্ট হেডার বা cURL",
-  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "যেকোনো <code1/> রিকোয়েস্টে রাইট-ক্লিক করে <strong2>Copy as cURL (bash)</strong2> বেছে নিন, অথবা এর <strong3>রিকোয়েস্ট হেডার</strong3> কপি করুন।"
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "যেকোনো <code1/> রিকোয়েস্টে রাইট-ক্লিক করে <strong2>Copy as cURL (bash)</strong2> বেছে নিন, অথবা এর <strong3>রিকোয়েস্ট হেডার</strong3> কপি করুন।",
+  "Approve": "অনুমোদন করুন",
+  "Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "এই ইমপোর্টে মিলে যাওয়া ট্র্যাক অনুমোদন করুন: {{count, number}}। বর্তমান অনুসন্ধান বা ফিল্টারে লুকানো সারিগুলিও অন্তর্ভুক্ত।",
+  "Approved": "অনুমোদিত",
+  "Artist": "শিল্পী",
+  "Clear filters": "ফিল্টার মুছুন",
+  "Filter by status": "অবস্থা অনুযায়ী ফিল্টার করুন",
+  "Find in this import": "এই ইমপোর্টে খুঁজুন",
+  "Highest confidence first": "সর্বোচ্চ আস্থা আগে",
+  "Lowest confidence first": "সর্বনিম্ন আস্থা আগে",
+  "Matching tracks: {{count, number}} of {{total, number}}": "মিলে যাওয়া ট্র্যাক: {{total, number}}টির মধ্যে {{count, number}}টি",
+  "No tracks match these filters": "এই ফিল্টারের সাথে কোনো ট্র্যাক মেলে না",
+  "Other matches to review": "পর্যালোচনার জন্য অন্যান্য মিল",
+  "Skip": "এড়িয়ে যান",
+  "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "এই ইমপোর্টে অমীমাংসিত ট্র্যাক এড়িয়ে যান: {{count, number}}। বর্তমান অনুসন্ধান বা ফিল্টারে লুকানো সারিগুলিও অন্তর্ভুক্ত।",
+  "Sort": "সাজান",
+  "Source order": "উৎসের ক্রম",
+  "Title": "শিরোনাম"
 }

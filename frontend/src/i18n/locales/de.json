@@ -1440,5 +1440,22 @@
   "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "Füge sie in das Feld unten ein; Bearer-Token und Media-User-Token füllen sich von selbst aus. Um sie stattdessen von Hand einzugeben:",
   "Paste request headers or cURL": "Anfrage-Header oder cURL einfügen",
   "Request headers or cURL": "Anfrage-Header oder cURL",
-  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Klicke mit der rechten Maustaste auf eine beliebige <code1/>-Anfrage und wähle <strong2>Als cURL (bash) kopieren</strong2>, oder kopiere ihre <strong3>Anfrage-Header</strong3>."
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Klicke mit der rechten Maustaste auf eine beliebige <code1/>-Anfrage und wähle <strong2>Als cURL (bash) kopieren</strong2>, oder kopiere ihre <strong3>Anfrage-Header</strong3>.",
+  "Approve": "Genehmigen",
+  "Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Zugeordnete Titel in diesem Import genehmigen: {{count, number}}. Zeilen, die durch die aktuelle Suche oder Filter ausgeblendet sind, werden einbezogen.",
+  "Approved": "Genehmigt",
+  "Artist": "Künstler",
+  "Clear filters": "Filter zurücksetzen",
+  "Filter by status": "Nach Status filtern",
+  "Find in this import": "In diesem Import suchen",
+  "Highest confidence first": "Höchste Konfidenz zuerst",
+  "Lowest confidence first": "Niedrigste Konfidenz zuerst",
+  "Matching tracks: {{count, number}} of {{total, number}}": "Passende Titel: {{count, number}} von {{total, number}}",
+  "No tracks match these filters": "Keine Titel entsprechen diesen Filtern",
+  "Other matches to review": "Weitere zu prüfende Treffer",
+  "Skip": "Überspringen",
+  "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Ungelöste Titel in diesem Import überspringen: {{count, number}}. Zeilen, die durch die aktuelle Suche oder Filter ausgeblendet sind, werden einbezogen.",
+  "Sort": "Sortieren",
+  "Source order": "Quellreihenfolge",
+  "Title": "Titel"
 }

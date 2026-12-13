@@ -1440,5 +1440,22 @@
   "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:",
   "Paste request headers or cURL": "Paste request headers or cURL",
   "Request headers or cURL": "Request headers or cURL",
-  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>."
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.",
+  "Approve": "Approve",
+  "Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.",
+  "Approved": "Approved",
+  "Artist": "Artist",
+  "Clear filters": "Clear filters",
+  "Filter by status": "Filter by status",
+  "Find in this import": "Find in this import",
+  "Highest confidence first": "Highest confidence first",
+  "Lowest confidence first": "Lowest confidence first",
+  "Matching tracks: {{count, number}} of {{total, number}}": "Matching tracks: {{count, number}} of {{total, number}}",
+  "No tracks match these filters": "No tracks match these filters",
+  "Other matches to review": "Other matches to review",
+  "Skip": "Skip",
+  "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.",
+  "Sort": "Sort",
+  "Source order": "Source order",
+  "Title": "Title"
 }

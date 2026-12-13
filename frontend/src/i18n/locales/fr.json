@@ -1475,5 +1475,22 @@
   "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "Collez-le dans la zone ci-dessous ; le Bearer token et le Media-User-Token se remplissent tout seuls. Pour les saisir à la main :",
   "Paste request headers or cURL": "Coller les en-têtes de requête ou cURL",
   "Request headers or cURL": "En-têtes de requête ou cURL",
-  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Faites un clic droit sur n’importe quelle requête <code1/> et choisissez <strong2>Copier en tant que cURL (bash)</strong2>, ou copiez ses <strong3>en-têtes de requête</strong3>."
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Faites un clic droit sur n’importe quelle requête <code1/> et choisissez <strong2>Copier en tant que cURL (bash)</strong2>, ou copiez ses <strong3>en-têtes de requête</strong3>.",
+  "Approve": "Approuver",
+  "Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Approuver les titres correspondants de cette importation : {{count, number}}. Les lignes masquées par la recherche ou les filtres actuels sont incluses.",
+  "Approved": "Approuvé",
+  "Artist": "Artiste",
+  "Clear filters": "Effacer les filtres",
+  "Filter by status": "Filtrer par statut",
+  "Find in this import": "Rechercher dans cette importation",
+  "Highest confidence first": "Confiance la plus élevée d'abord",
+  "Lowest confidence first": "Confiance la plus faible d'abord",
+  "Matching tracks: {{count, number}} of {{total, number}}": "Titres correspondants : {{count, number}} sur {{total, number}}",
+  "No tracks match these filters": "Aucun titre ne correspond à ces filtres",
+  "Other matches to review": "Autres correspondances à vérifier",
+  "Skip": "Ignorer",
+  "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Ignorer les titres non résolus de cette importation : {{count, number}}. Les lignes masquées par la recherche ou les filtres actuels sont incluses.",
+  "Sort": "Trier",
+  "Source order": "Ordre d'origine",
+  "Title": "Titre"
 }

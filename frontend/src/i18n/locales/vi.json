@@ -1440,5 +1440,22 @@
   "Paste it into the box below; the Bearer token and Media-User-Token fill themselves in. To enter them by hand instead:": "Dán vào ô bên dưới; Bearer token và Media-User-Token sẽ tự điền. Để nhập thủ công:",
   "Paste request headers or cURL": "Dán tiêu đề yêu cầu hoặc cURL",
   "Request headers or cURL": "Tiêu đề yêu cầu hoặc cURL",
-  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Nhấp chuột phải vào bất kỳ yêu cầu <code1/> nào và chọn <strong2>Copy as cURL (bash)</strong2>, hoặc sao chép <strong3>tiêu đề yêu cầu</strong3>."
+  "Right-click any <code1/> request and choose <strong2>Copy as cURL (bash)</strong2>, or copy its <strong3>request headers</strong3>.": "Nhấp chuột phải vào bất kỳ yêu cầu <code1/> nào và chọn <strong2>Copy as cURL (bash)</strong2>, hoặc sao chép <strong3>tiêu đề yêu cầu</strong3>.",
+  "Approve": "Phê duyệt",
+  "Approve matched tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Phê duyệt các bài hát đã khớp trong lần nhập này: {{count, number}}. Bao gồm cả các hàng bị ẩn bởi tìm kiếm hoặc bộ lọc hiện tại.",
+  "Approved": "Đã phê duyệt",
+  "Artist": "Nghệ sĩ",
+  "Clear filters": "Xóa bộ lọc",
+  "Filter by status": "Lọc theo trạng thái",
+  "Find in this import": "Tìm trong lần nhập này",
+  "Highest confidence first": "Độ tin cậy cao nhất trước",
+  "Lowest confidence first": "Độ tin cậy thấp nhất trước",
+  "Matching tracks: {{count, number}} of {{total, number}}": "Bài hát khớp: {{count, number}} / {{total, number}}",
+  "No tracks match these filters": "Không có bài hát nào khớp với các bộ lọc này",
+  "Other matches to review": "Các kết quả khớp khác cần xem xét",
+  "Skip": "Bỏ qua",
+  "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Bỏ qua các bài hát chưa được giải quyết trong lần nhập này: {{count, number}}. Bao gồm cả các hàng bị ẩn bởi tìm kiếm hoặc bộ lọc hiện tại.",
+  "Sort": "Sắp xếp",
+  "Source order": "Thứ tự nguồn",
+  "Title": "Tiêu đề"
 }
