@@ -245,7 +245,7 @@ def test_run_name_collision():
     lm.importlib.util.find_spec = lambda name: object()
     lm.ffmpeg_available = lambda: True
     lm.read_tracks = lambda sp, pid, **kwargs: []
-    lm._download_one = lambda sp, pl, folder, t, tracks, rem, prev: (calls.append(folder.name), (True, {}, set(), {}, {}))[1]
+    lm._download_one = lambda sp, pl, folder, t, tracks, rem, prev: (calls.append(folder.name), (True, {}, set(), {}, {}, {}))[1]
     try:
         with tempfile.TemporaryDirectory() as tmp:
             os.environ["DOWNLOAD_STATE_FILE"] = os.path.join(tmp, "state.json")  # don't pollute cwd
@@ -1883,6 +1883,7 @@ def test_round3_legacy_obsolete_file_without_identity_is_kept(monkeypatch, tmp_p
     state = tmp_path / "state.json"
     legacy = _scoped_state(state, media, "p")
     legacy.pop("audio_stats")
+    legacy.pop("owned_audio")
     legacy.pop("version")
     state.write_text(json.dumps({"p": legacy}))
     [old] = media.rglob("Artist - C.mp3")
@@ -2013,6 +2014,7 @@ def test_round3_refresh_cannot_restore_truncated_audio_after_repair(monkeypatch,
     saved = _scoped_state(state, base, "p")
     saved["files"]["C"] = obsolete.name
     saved["audio_stats"][obsolete.name] = lm._audio_stat(obsolete)
+    saved["owned_audio"][obsolete.name] = lm._audio_stat(obsolete)
     saved["pending_unlinks"] = ["C"]
     saved["snapshot"] = None
     state.write_text(json.dumps({json.dumps([str(base), "spotify", "", "p"]): saved}))
@@ -2138,3 +2140,22 @@ def test_spotify_partial_web_fallback_cannot_cache_the_official_revision(monkeyp
     assert _scoped_state(state, tmp_path / "media", "p")["snapshot"] is None
     run()
     assert _scoped_state(state, tmp_path / "media", "p")["files"].keys() == {"A", "B"}
+
+
+def test_matching_replacement_never_inherits_permission_to_unlink(monkeypatch, tmp_path):
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    set_tracks("A", "C")
+    run()
+    [old] = (tmp_path / "media").rglob("Artist - C.mp3")
+    old.unlink()
+    _synthetic_mp3(old, "C", "Artist")  # Same path and metadata as the managed recording.
+    os.utime(old, ns=(1_500_000_000_000_000_000, 1_500_000_000_000_000_000))
+    before = old.read_bytes(), old.stat().st_mtime_ns
+    sp.snapshot = "two"
+    run()  # It can be matched for playback without becoming managed.
+    saved = _scoped_state(tmp_path / "state.json", tmp_path / "media", "p")
+    assert saved["files"]["C"] == old.name and old.name not in saved["owned_audio"]
+    set_tracks("A")
+    sp.snapshot = "three"
+    run()
+    assert (old.read_bytes(), old.stat().st_mtime_ns) == before
