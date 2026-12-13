@@ -1457,5 +1457,6 @@
   "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Lewati lagu yang belum terselesaikan dalam impor ini: {{count, number}}. Baris yang disembunyikan oleh pencarian atau filter saat ini ikut disertakan.",
   "Sort": "Urutkan",
   "Source order": "Urutan sumber",
-  "Title": "Judul"
+  "Title": "Judul",
+  "Show unmatched tracks": "Tampilkan lagu yang tidak cocok"
 }

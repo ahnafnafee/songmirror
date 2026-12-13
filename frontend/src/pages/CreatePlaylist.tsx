@@ -1138,9 +1138,23 @@ export default function CreatePlaylist() {
               <EmptyState
                 title={t('No tracks match these filters')}
                 action={
-                  <Button variant="secondary" size="sm" onClick={resetReviewView}>
-                    {t('Clear filters')}
-                  </Button>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {groupCounts.unmatched > 0 && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setReviewQuery('')
+                          showReviewGroups(['unmatched'])
+                        }}
+                      >
+                        {t('Show unmatched tracks')}
+                      </Button>
+                    )}
+                    <Button variant="secondary" size="sm" onClick={resetReviewView}>
+                      {t('Clear filters')}
+                    </Button>
+                  </div>
                 }
               />
             ) : (

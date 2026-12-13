@@ -1457,5 +1457,6 @@
   "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Ungelöste Titel in diesem Import überspringen: {{count, number}}. Zeilen, die durch die aktuelle Suche oder Filter ausgeblendet sind, werden einbezogen.",
   "Sort": "Sortieren",
   "Source order": "Quellreihenfolge",
-  "Title": "Titel"
+  "Title": "Titel",
+  "Show unmatched tracks": "Nicht zugeordnete Titel anzeigen"
 }

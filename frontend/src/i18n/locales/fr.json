@@ -1492,5 +1492,6 @@
   "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Ignorer les titres non résolus de cette importation : {{count, number}}. Les lignes masquées par la recherche ou les filtres actuels sont incluses.",
   "Sort": "Trier",
   "Source order": "Ordre d'origine",
-  "Title": "Titre"
+  "Title": "Titre",
+  "Show unmatched tracks": "Afficher les titres sans correspondance"
 }

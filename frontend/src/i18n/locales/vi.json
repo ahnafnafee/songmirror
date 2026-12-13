@@ -1457,5 +1457,6 @@
   "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Bỏ qua các bài hát chưa được giải quyết trong lần nhập này: {{count, number}}. Bao gồm cả các hàng bị ẩn bởi tìm kiếm hoặc bộ lọc hiện tại.",
   "Sort": "Sắp xếp",
   "Source order": "Thứ tự nguồn",
-  "Title": "Tiêu đề"
+  "Title": "Tiêu đề",
+  "Show unmatched tracks": "Hiển thị bài hát chưa khớp"
 }

@@ -1457,5 +1457,6 @@
   "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "このインポート内の未解決のトラックをスキップします: {{count, number}}。現在の検索やフィルターで非表示の行も含まれます。",
   "Sort": "並べ替え",
   "Source order": "元の順序",
-  "Title": "タイトル"
+  "Title": "タイトル",
+  "Show unmatched tracks": "一致しないトラックを表示"
 }

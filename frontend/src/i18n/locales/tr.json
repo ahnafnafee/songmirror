@@ -1457,5 +1457,6 @@
   "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "Bu içe aktarmadaki çözülmemiş parçaları atla: {{count, number}}. Geçerli arama veya filtrelerle gizlenen satırlar da dahildir.",
   "Sort": "Sırala",
   "Source order": "Kaynak sırası",
-  "Title": "Başlık"
+  "Title": "Başlık",
+  "Show unmatched tracks": "Eşleşmeyen parçaları göster"
 }

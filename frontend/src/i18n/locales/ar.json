@@ -1597,5 +1597,6 @@
   "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "تخطي المسارات غير المحلولة في هذا الاستيراد: {{count, number}}. تُضمَّن الصفوف المخفية بسبب البحث أو عوامل التصفية الحالية.",
   "Sort": "الترتيب",
   "Source order": "ترتيب المصدر",
-  "Title": "العنوان"
+  "Title": "العنوان",
+  "Show unmatched tracks": "عرض المسارات غير المطابقة"
 }

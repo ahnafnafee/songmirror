@@ -1457,5 +1457,6 @@
   "Skip unresolved tracks in this import: {{count, number}}. Rows hidden by the current search or filters are included.": "跳过此导入中未解决的曲目：{{count, number}}。包括被当前搜索或筛选隐藏的行。",
   "Sort": "排序",
   "Source order": "来源顺序",
-  "Title": "标题"
+  "Title": "标题",
+  "Show unmatched tracks": "显示未匹配的曲目"
 }
