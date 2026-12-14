@@ -1875,6 +1875,42 @@ def test_round3_replaced_removal_path_is_kept_pending(monkeypatch, tmp_path):
     assert entry["files"]["C"] == old.name
 
 
+def test_timestamp_drift_preserves_pending_removal_and_ownership(monkeypatch, tmp_path):
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media = tmp_path / "media"
+    state = tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    [obsolete] = media.rglob("Artist - C.mp3")
+    saved = _scoped_state(state, media, "p")
+    relative = saved["files"]["C"]
+    original_ownership = saved["owned_audio"][relative]
+    original_audio = obsolete.read_bytes()
+
+    info = obsolete.stat()
+    os.utime(obsolete, ns=(info.st_atime_ns, info.st_mtime_ns + 5_000_000_000))
+    drifted = lm._audio_stat(obsolete)
+    assert drifted[:3] == original_ownership[:3]
+    assert drifted[3] != original_ownership[3]
+
+    warnings = []
+    monkeypatch.setattr(lm, "log_warn", lambda message, **_: warnings.append(message))
+    set_tracks("A")
+    sp.snapshot = "two"
+    for _ in range(2):
+        warnings.clear()
+        run()
+        pending = _scoped_state(state, media, "p")
+        assert obsolete.read_bytes() == original_audio
+        assert lm._audio_stat(obsolete) == drifted
+        assert pending["snapshot"] is None
+        assert pending["files"]["C"] == relative
+        assert pending["owned_audio"][relative] == original_ownership
+        [warning] = [line for line in warnings if "saved ownership could not be verified" in line]
+        assert "Skipped removal of 1" in warning
+        assert relative not in warning and str(media) not in warning
+
+
 def test_round3_legacy_obsolete_file_without_identity_is_kept(monkeypatch, tmp_path):
     sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
     set_tracks("A", "C")

@@ -953,6 +953,7 @@ def _delete_removed(folder, removed_ids, prev_files, retained=(), *,
         pending.update(removed)
         return 0
     deleted = 0
+    unverified_ownership = 0
     for rid, relative in removed.items():
         try:
             path = _existing_audio(root, relative, strict=True)
@@ -962,6 +963,7 @@ def _delete_removed(folder, removed_ids, prev_files, retained=(), *,
             if (info.st_dev, info.st_ino) in retained_ids:
                 continue
             if expected is not None and expected.get(relative) != _audio_stat(path):
+                unverified_ownership += 1
                 pending[rid] = relative
                 continue
         except FileNotFoundError:
@@ -991,6 +993,9 @@ def _delete_removed(folder, removed_ids, prev_files, retained=(), *,
                 omit[rid] = path.resolve(strict=True).relative_to(root).as_posix()
             except (OSError, RuntimeError, ValueError):
                 pass
+    if unverified_ownership and not preview:
+        log_warn(f"Skipped removal of {unverified_ownership} local audio file(s) because saved ownership could not be verified. "
+                 "Check for moved or replaced files or storage that changes file timestamps.", tag="local")
     return deleted
 
 
