@@ -26,6 +26,21 @@ class _Response:
         return self._body
 
 
+class _HttpResponse:
+    def __init__(self, status_code, body=None, headers=None):
+        self.status_code = status_code
+        self._body = body if body is not None else {}
+        self.text = "" if not body else str(body)
+        self.headers = headers or {}
+
+    def json(self):
+        return self._body
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise OSError(f"HTTP {self.status_code}")
+
+
 def _spotify_track(track_id="spotify-1"):
     return {
         "id": track_id,
@@ -370,26 +385,34 @@ def test_apple_music_favorite_songs_contract_uses_tagged_system_playlist(monkeyp
             return _Response({"data": [track]})
         return _Response()
 
+    favorite_calls = []
+
+    def session_request(method, url, *, params=None, json=None, timeout=None):
+        favorite_calls.append((method, url, params))
+        return _HttpResponse(202)
+
     target._request = request
+    target._session = type("S", (), {})()
+    target._session.request = session_request
     monkeypatch.setattr(apple, "polite_sleep", lambda _seconds: None)
+    monkeypatch.setattr(target, "_evict_catalog_id", lambda _cid: None)
 
     tracks = target.favorite_tracks()
-    target.add_favorite_tracks(["apple-2"])
+    written = target.add_favorite_tracks(["apple-2"])
     target.remove_favorite_track(tracks[0])
 
     assert target.favorite_tracks_name == "Favorite Songs"
     assert tracks[0]["catalog_id"] == "apple-1"
-    assert calls[-2][0:4] == (
+    assert written == ["apple-2"]
+    assert favorite_calls[0] == (
         "POST",
         "https://api.music.apple.com/v1/me/favorites",
         {"ids[songs]": "apple-2"},
-        None,
     )
-    assert calls[-1][0:4] == (
+    assert favorite_calls[1] == (
         "DELETE",
         "https://api.music.apple.com/v1/me/favorites",
         {"ids[songs]": "apple-1"},
-        None,
     )
 
 
@@ -397,20 +420,57 @@ def test_apple_music_favorites_write_404_is_a_capability_error(monkeypatch):
     from songmirror.engine.targets import apple
 
     target = AppleMusicTarget.__new__(AppleMusicTarget)
-    calls = []
+    target.tag = "apple"
+    endpoint_404 = {
+        "errors": [{"code": "40401", "title": "Path Not Found", "status": "404"}],
+    }
 
-    def request(method, url, *, params=None, json_body=None, ok404=False):
-        calls.append((method, ok404))
-        return None if ok404 else _Response()
+    def session_request(method, url, *, params=None, json=None, timeout=None):
+        return _HttpResponse(404, endpoint_404)
 
-    target._request = request
+    target._session = type("S", (), {})()
+    target._session.request = session_request
     monkeypatch.setattr(apple, "polite_sleep", lambda _seconds: None)
+    monkeypatch.setattr(target, "_evict_catalog_id", lambda _cid: None)
 
     with pytest.raises(TargetWriteUnavailableError, match="404.*Favorite Songs"):
         target.add_favorite_tracks(["apple-2", "apple-3"])
     with pytest.raises(TargetWriteUnavailableError, match="playlist instead of Favorite Songs"):
         target.remove_favorite_track({"catalog_id": "apple-1"})
-    assert calls == [("POST", True), ("DELETE", True)]
+
+
+def test_apple_music_favorites_write_skips_per_song_resource_404(monkeypatch):
+    from songmirror.engine.targets import apple
+
+    target = AppleMusicTarget.__new__(AppleMusicTarget)
+    target.tag = "apple"
+    song_404 = {
+        "errors": [{
+            "title": "Resource Not Found",
+            "detail": "Requested resource does not exist in the store.",
+            "status": "404",
+        }],
+    }
+    calls = []
+
+    def session_request(method, url, *, params=None, json=None, timeout=None):
+        song_id = (params or {}).get("ids[songs]")
+        calls.append(song_id)
+        if song_id == "apple-bad":
+            return _HttpResponse(404, song_404)
+        return _HttpResponse(202)
+
+    target._session = type("S", (), {})()
+    target._session.request = session_request
+    monkeypatch.setattr(apple, "polite_sleep", lambda _seconds: None)
+    evicted = []
+    monkeypatch.setattr(target, "_evict_catalog_id", lambda cid: evicted.append(cid))
+
+    written = target.add_favorite_tracks(["apple-ok", "apple-bad", "apple-ok-2"])
+
+    assert written == ["apple-ok", "apple-ok-2"]
+    assert evicted == ["apple-bad"]
+    assert calls == ["apple-ok", "apple-bad", "apple-ok-2"]
 
 
 def test_youtube_music_liked_music_contract_uses_rating_api(monkeypatch):

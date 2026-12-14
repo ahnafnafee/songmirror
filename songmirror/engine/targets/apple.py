@@ -2,6 +2,7 @@
 Apple Developer account). Writes go to the same endpoints music.apple.com uses.
 """
 
+import json
 import random
 import time
 
@@ -72,6 +73,35 @@ def is_catalog_playlist_id(playlist_id):
 def _is_library_id(target_id):
     """Apple prefixes a library song id with `i.`; catalog song ids are numeric."""
     return str(target_id or "").startswith("i.")
+
+
+def _apple_error_document(response):
+    try:
+        payload = response.json()
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return {}
+    errors = payload.get("errors")
+    if not isinstance(errors, list) or not errors:
+        return {}
+    row = errors[0]
+    return row if isinstance(row, dict) else {}
+
+
+def _favorites_write_is_endpoint_unavailable(response):
+    """True when /me/favorites itself is missing, not when one catalog song refused."""
+    if response.status_code != 404:
+        return False
+    row = _apple_error_document(response)
+    code = str(row.get("code") or "").strip()
+    title = str(row.get("title") or "").strip().casefold()
+    if code == "40401" or title == "path not found":
+        return True
+    # A per-catalog-song refusal still carries ids[songs] on the request line.
+    detail = str(row.get("detail") or "").casefold()
+    if title == "resource not found" or "does not exist" in detail:
+        return False
+    # Unknown 404 on a targeted song write: treat as a single-item failure.
+    return False
 
 
 def _normalized_playlist_track(track):
@@ -372,9 +402,12 @@ class AppleMusicTarget(MirrorTarget):
         return self.playlist_tracks(self._favorite_playlist())
 
     def add_favorite_tracks(self, target_ids):
+        written = []
         for target_id in target_ids:
-            self._favorites_write("POST", target_id)
+            if self._favorites_write("POST", target_id):
+                written.append(str(target_id))
             polite_sleep(0.4)
+        return written
 
     def remove_favorite_track(self, track):
         target_id = self.track_id(track)
@@ -384,14 +417,59 @@ class AppleMusicTarget(MirrorTarget):
         polite_sleep(0.4)
 
     def _favorites_write(self, method, target_id):
-        response = self._request(
+        """Return True when the write succeeded or can be skipped as a no-op."""
+        response = self._session.request(
             method,
             _FAVORITES_URL,
             params={"ids[songs]": str(target_id)},
-            ok404=True,
+            timeout=REQUEST_TIMEOUT,
         )
-        if response is None:
-            raise TargetWriteUnavailableError(_FAVORITES_WRITE_UNAVAILABLE)
+        if response.status_code in (401, 403):
+            raise TargetAuthError(
+                f"Apple rejected {method} {_FAVORITES_URL.split('/v1/')[-1]} ({response.status_code}). "
+                "Re-capture APPLE_BEARER_TOKEN / APPLE_USER_TOKEN from music.apple.com DevTools."
+            )
+        if is_cloud_library_denial(response):
+            raise TargetCapabilityError(
+                "Apple Music library access requires an active Apple Music subscription. "
+                "This account can still transfer public Apple Music playlist links out."
+            )
+        if response.status_code == 404:
+            if _favorites_write_is_endpoint_unavailable(response):
+                raise TargetWriteUnavailableError(_FAVORITES_WRITE_UNAVAILABLE)
+            row = _apple_error_document(response)
+            detail = row.get("detail") or row.get("title") or "resource not found"
+            log_warn(
+                f"Apple Music could not {method.lower()} favorite for catalog song {target_id}: {detail}",
+                tag=self.tag,
+            )
+            if method == "POST":
+                self._evict_catalog_id(target_id)
+            return False
+        if response.status_code == 400 and method == "DELETE":
+            log_warn(
+                f"Apple Music rejected removing favorite {target_id} "
+                f"({response.status_code}); third-party unfavorite may be unavailable",
+                tag=self.tag,
+            )
+            return False
+        if response.status_code == 429:
+            path = _FAVORITES_URL.split("/v1/")[-1]
+            retry_after = float(response.headers.get("Retry-After") or 10)
+            raise TargetTransientError(
+                f"Apple kept returning HTTP 429 for {path}",
+                retry_after=retry_after,
+            )
+        try:
+            response.raise_for_status()
+        except requests.HTTPError as exc:
+            if response.status_code >= 500:
+                path = _FAVORITES_URL.split("/v1/")[-1]
+                raise TargetTransientError(
+                    f"Apple Music kept returning HTTP {response.status_code} for {method} {path}"
+                ) from exc
+            raise
+        return True
 
     def track_id(self, track):
         return track.get("catalog_id")
