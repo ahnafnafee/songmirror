@@ -2579,6 +2579,123 @@ def _time_platform(monkeypatch, *, fd, nofollow, windows):
     return calls
 
 
+class _WindowsStat:
+    """A stat result carrying Windows CPython ctime and birth-time values."""
+
+    def __init__(self, info, ctime_ns, birthtime_ns):
+        self._info, self.st_ctime_ns, self.st_birthtime_ns = info, ctime_ns, birthtime_ns
+
+    def __getattr__(self, name):
+        return getattr(self._info, name)
+
+    def __getitem__(self, index):
+        return self._info[index]
+
+
+def _windows_stat_model(monkeypatch, *, path_ctime="creation"):
+    """Model Windows CPython 3.13 stat semantics on POSIX.
+
+    Path stat/lstat (win32_xstat) copy the creation time into st_ctime. fstat
+    (_Py_attribute_data_to_stat) reports the NTFS ChangeTime as st_ctime. Both
+    report the creation time as st_birthtime, which SetFileTime with a null
+    creation time never changes. NTFS tunnelling gives a file created at a name
+    that was just deleted or renamed away that name's creation time; the
+    roughly 15 second window is ignored, which is the worst case for identity
+    checks. A file at a fresh name gets a new creation time. path_ctime="change"
+    models the change that CPython's st_ctime deprecation notice anticipates.
+    """
+    import itertools
+    import stat as stat_module
+
+    real = {name: getattr(os, name) for name in ("lstat", "stat", "fstat", "unlink", "rename", "replace")}
+    created, tunnelled, sequence = {}, {}, itertools.count(1)
+
+    def name_of(path, dir_fd=None):
+        if isinstance(path, int) or dir_fd is not None:
+            return None
+        return os.path.abspath(os.fspath(path))
+
+    def creation(info, name=None):
+        key = (info.st_dev, info.st_ino)
+        if key not in created:
+            inherited = tunnelled.pop(name, None) if name else None
+            # Otherwise unique, and earlier than any change time of the file.
+            created[key] = inherited if inherited is not None else info.st_ctime_ns - 1_000 * next(sequence)
+        return created[key]
+
+    def path_stat(stat_name):
+        def wrapped(path, *args, **kwargs):
+            info = real[stat_name](path, *args, **kwargs)
+            if isinstance(path, int) or not stat_module.S_ISREG(info.st_mode):
+                return info
+            birth = creation(info, name_of(path, kwargs.get("dir_fd")))
+            return _WindowsStat(info, birth if path_ctime == "creation" else info.st_ctime_ns + 1, birth)
+        return wrapped
+
+    def fstat(fd):
+        info = real["fstat"](fd)
+        if not stat_module.S_ISREG(info.st_mode):
+            return info
+        return _WindowsStat(info, info.st_ctime_ns + 1, creation(info))
+
+    def vacate(path, dir_fd, *, removing):
+        try:
+            info = real["lstat"](path, dir_fd=dir_fd)
+        except (OSError, TypeError, ValueError):
+            return
+        if not stat_module.S_ISREG(info.st_mode):
+            return
+        name = name_of(path, dir_fd)
+        if name:
+            tunnelled[name] = creation(info, name)
+        if removing and info.st_nlink <= 1:
+            created.pop((info.st_dev, info.st_ino), None)
+
+    def unlink(path, *, dir_fd=None):
+        vacate(path, dir_fd, removing=True)
+        return real["unlink"](path, dir_fd=dir_fd)
+
+    def moving(move_name):
+        def wrapped(src, dst, *, src_dir_fd=None, dst_dir_fd=None):
+            vacate(dst, dst_dir_fd, removing=True)
+            vacate(src, src_dir_fd, removing=False)
+            return real[move_name](src, dst, src_dir_fd=src_dir_fd, dst_dir_fd=dst_dir_fd)
+        return wrapped
+
+    monkeypatch.setattr(os, "lstat", path_stat("lstat"))
+    monkeypatch.setattr(os, "stat", path_stat("stat"))
+    monkeypatch.setattr(os, "fstat", fstat)
+    monkeypatch.setattr(os, "unlink", unlink)
+    monkeypatch.setattr(os, "remove", unlink)
+    monkeypatch.setattr(os, "rename", moving("rename"))
+    monkeypatch.setattr(os, "replace", moving("replace"))
+
+
+_REFRESHED_NS = int(datetime(2026, 2, 1, tzinfo=timezone.utc).timestamp()) * 1_000_000_000
+_STAT_PLATFORMS = pytest.mark.parametrize(
+    "platform", ["native", pytest.param("windows-model", marks=_SIMULATED)])
+
+
+def _refresh_platform(monkeypatch, platform):
+    """Run natively, or under Windows CPython stat semantics with Windows timestamp APIs."""
+    if platform == "windows-model":
+        _windows_stat_model(monkeypatch)
+        return _time_platform(monkeypatch, fd=False, nofollow=False, windows=True)
+    return None
+
+
+def _digest(path):
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _refresh_all(sp, media, added_at="2026-02-01T00:00:00Z"):
+    for item in sp._items:
+        item["added_at"] = added_at
+    lm.refresh(lm._SpotifySource(sp), [{"id": "p", "name": "Mix", "snapshot_id": sp.snapshot}], media)
+
+
 def _mirror_snapshot(media, state):
     """State bytes, exported audio references, and every published audio file."""
     [export] = media.rglob("*.m3u8")
@@ -2745,6 +2862,7 @@ def test_windows_file_time_conversion_and_resolution(monkeypatch):
 
 @_SIMULATED
 def test_refresh_dates_verified_audio_through_attribute_handle_on_windows_apis(monkeypatch, tmp_path):
+    _windows_stat_model(monkeypatch)
     calls = _time_platform(monkeypatch, fd=False, nofollow=False, windows=True)
     sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
     media, state = tmp_path / "media", tmp_path / "state.json"
@@ -2768,3 +2886,176 @@ def test_refresh_dates_verified_audio_through_attribute_handle_on_windows_apis(m
     recorded = _scoped_state(state, media, "p")
     assert recorded["owned_audio"][a.name] == recorded["audio_stats"][a.name] == now
     assert recorded["owned_audio"][c.name] == saved["owned_audio"][c.name] != c_before[1]
+
+
+@_SIMULATED
+def test_windows_stat_model_matches_cpython_3_13_semantics(monkeypatch, tmp_path):
+    _windows_stat_model(monkeypatch)
+    _time_platform(monkeypatch, fd=False, nofollow=False, windows=True)
+    path = tmp_path / "Artist - A.mp3"
+    path.write_bytes(b"first")
+    named = os.lstat(path)
+    assert named.st_ctime_ns == named.st_birthtime_ns == os.stat(path).st_ctime_ns
+    fd = lm.file_times.open_for_times(path)
+    try:
+        handle = os.fstat(fd)
+        assert handle.st_birthtime_ns == named.st_ctime_ns != handle.st_ctime_ns
+        lm.file_times.set_times(fd, handle.st_atime_ns, _REFRESHED_NS)
+        dated = os.fstat(fd)
+    finally:
+        os.close(fd)
+    after = os.lstat(path)
+    assert after.st_ctime_ns == after.st_birthtime_ns == named.st_ctime_ns
+    assert dated.st_ctime_ns != after.st_ctime_ns and dated.st_mtime_ns == after.st_mtime_ns == _REFRESHED_NS
+    assert lm.file_times.path_ctime_established(after)
+    assert lm._handle_facts(dated) == lm._file_facts(after) != lm._file_facts(dated)
+    # NTFS tunnelling: a new file at the vacated name inherits its creation time.
+    path.unlink()
+    path.write_bytes(b"second")
+    assert os.lstat(path).st_birthtime_ns == os.lstat(path).st_ctime_ns == named.st_birthtime_ns
+    moved = tmp_path / "moved.bin"
+    path.rename(moved)
+    path.write_bytes(b"third")
+    assert os.lstat(path).st_birthtime_ns == os.lstat(moved).st_birthtime_ns == named.st_birthtime_ns
+    fresh = tmp_path / "Artist - B.mp3"
+    fresh.write_bytes(b"x")
+    assert os.lstat(fresh).st_birthtime_ns != named.st_birthtime_ns
+
+
+@_STAT_PLATFORMS
+def test_refreshed_owned_recording_remains_legitimately_removable(monkeypatch, tmp_path, platform):
+    _refresh_platform(monkeypatch, platform)
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    [a] = media.rglob("Artist - A.mp3")
+    digest = _digest(a)
+    _refresh_all(sp, media)
+    assert a.stat().st_mtime_ns == _REFRESHED_NS and _digest(a) == digest
+    recorded = _scoped_state(state, media, "p")
+    assert recorded["owned_audio"][a.name] == recorded["audio_stats"][a.name] == lm._audio_stat(a)
+    set_tracks("C")
+    sp.snapshot = "two"
+    run()
+    assert not a.exists()
+
+
+@_STAT_PLATFORMS
+def test_replacement_recording_stays_protected_after_attempted_refresh(monkeypatch, tmp_path, platform):
+    _refresh_platform(monkeypatch, platform)
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    [a] = media.rglob("Artist - A.mp3")
+    saved = _scoped_state(state, media, "p")["owned_audio"][a.name]
+    a.unlink()
+    _synthetic_mp3(a, "A", "Artist")
+    replacement = _digest(a), lm._audio_stat(a)
+    _refresh_all(sp, media)
+    assert (_digest(a), lm._audio_stat(a)) == replacement
+    assert _scoped_state(state, media, "p")["owned_audio"][a.name] == saved != replacement[1]
+    set_tracks("C")
+    sp.snapshot = "two"
+    run()
+    assert (_digest(a), lm._audio_stat(a)) == replacement
+
+
+def _swap_for_copy(path, aside):
+    """Move a recording away and put an identical-bytes copy, a new file, at its name."""
+    import shutil
+
+    path.rename(aside)
+    shutil.copyfile(aside, path)
+
+
+@_STAT_PLATFORMS
+def test_substitution_before_handle_acquisition_is_not_dated_or_owned(monkeypatch, tmp_path, platform):
+    _refresh_platform(monkeypatch, platform)
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    [a] = media.rglob("Artist - A.mp3")
+    aside = tmp_path / "moved-original.bin"
+    saved = _scoped_state(state, media, "p")["owned_audio"][a.name]
+    original = _digest(a), lm._audio_stat(a)
+    acquire = lm.file_times.open_for_times
+
+    def substitute_first(path):
+        if path.name == a.name and not aside.exists():
+            _swap_for_copy(path, aside)
+        return acquire(path)
+
+    monkeypatch.setattr(lm.file_times, "open_for_times", substitute_first)
+    _refresh_all(sp, media)
+    assert aside.exists() and (_digest(aside), lm._audio_stat(aside)[:4]) == (original[0], original[1][:4])
+    substitute = _digest(a), lm._audio_stat(a)
+    assert substitute[0] == original[0] and substitute[1][3] != _REFRESHED_NS
+    assert _scoped_state(state, media, "p")["owned_audio"][a.name] == saved != substitute[1]
+    set_tracks("C")
+    sp.snapshot = "two"
+    run()
+    assert (_digest(a), lm._audio_stat(a)) == substitute
+
+
+@_STAT_PLATFORMS
+def test_substitution_after_handle_close_never_transfers_ownership(monkeypatch, tmp_path, platform):
+    _refresh_platform(monkeypatch, platform)
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    [a] = media.rglob("Artist - A.mp3")
+    aside = tmp_path / "moved-original.bin"
+    digest = _digest(a)
+    stamp = lm._refresh_stamp
+
+    def substitute_after(path, expected, when):
+        facts = stamp(path, expected, when)
+        if facts and path.name == a.name:
+            _swap_for_copy(path, aside)
+        return facts
+
+    monkeypatch.setattr(lm, "_refresh_stamp", substitute_after)
+    _refresh_all(sp, media)
+    recorded = _scoped_state(state, media, "p")["owned_audio"][a.name]
+    substitute = _digest(a), lm._audio_stat(a)
+    assert recorded == lm._audio_stat(aside) and recorded[:2] != substitute[1][:2]
+    assert _digest(aside) == substitute[0] == digest
+    set_tracks("C")
+    sp.snapshot = "two"
+    run()
+    assert (_digest(a), lm._audio_stat(a)) == substitute and _digest(aside) == digest
+
+
+@pytest.mark.parametrize("platform, failure", [
+    ("native", "set-times-rejected"),
+    pytest.param("windows-model", "set-times-rejected", marks=_SIMULATED),
+    pytest.param("windows-model", "ctime-semantics-unestablished", marks=_SIMULATED),
+])
+def test_refresh_that_cannot_complete_preserves_audio_and_state(monkeypatch, tmp_path, platform, failure):
+    if failure == "ctime-semantics-unestablished":
+        _windows_stat_model(monkeypatch, path_ctime="change")
+        _time_platform(monkeypatch, fd=False, nofollow=False, windows=True)
+    else:
+        _refresh_platform(monkeypatch, platform)
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    before = state.read_bytes()
+    audio = {path.name: (_digest(path), lm._audio_stat(path)) for path in media.rglob("*.mp3")}
+    warnings = []
+    monkeypatch.setattr(lm, "log_warn", lambda message, **_: warnings.append(message))
+    if failure == "set-times-rejected":
+        def rejected(fd, atime, mtime):
+            raise PermissionError(13, "fixture")
+
+        monkeypatch.setattr(lm.file_times, "set_times", rejected)
+    _refresh_all(sp, media)
+    assert state.read_bytes() == before
+    assert {path.name: (_digest(path), lm._audio_stat(path)) for path in media.rglob("*.mp3")} == audio
+    if failure == "set-times-rejected":
+        assert any("(PermissionError)" in line for line in warnings)

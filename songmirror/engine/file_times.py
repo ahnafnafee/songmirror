@@ -124,3 +124,28 @@ def is_plain_file(info):
     """Return whether ``os.fstat`` describes a regular, non-reparse file."""
     reparse = getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
     return stat.S_ISREG(info.st_mode) and not reparse
+
+
+def handle_ctime_ns(info):
+    """Return an ``os.fstat`` result's ctime with the meaning path ``lstat`` gives it.
+
+    POSIX reports the inode change time from both calls. Windows CPython 3.12+
+    path ``lstat`` reports the creation time as its deprecated ``st_ctime``, while
+    ``fstat`` reports the NTFS change time there and the creation time as
+    ``st_birthtime``. Return ``None`` when that time is unavailable.
+    """
+    if _WINDOWS:
+        return getattr(info, "st_birthtime_ns", None)
+    return info.st_ctime_ns
+
+
+def path_ctime_established(info):
+    """Whether a path ``lstat`` result's ``st_ctime_ns`` has the meaning saved facts rely on.
+
+    On Windows that is the creation time. If CPython reports the change time
+    there instead, as its deprecation notice anticipates, callers must fail closed.
+    """
+    if not _WINDOWS:
+        return True
+    birth = getattr(info, "st_birthtime_ns", None)
+    return birth is not None and info.st_ctime_ns == birth

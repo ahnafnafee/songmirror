@@ -1598,24 +1598,38 @@ def _mirror_playlists(source, playlists, base, state, *, create=True, should_con
             log_warn(f"'{name}': unable to prepare download folder ({type(e).__name__})", tag="local")
 
 
+def _handle_facts(info):
+    """Ownership facts for an open file, with ctime meaning what path lstat gives it."""
+    return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, file_times.handle_ctime_ns(info)]
+
+
 def _refresh_stamp(path, expected, when):
-    """Date only a proven open file, and return its new exact facts."""
+    """Date only a proven open file, and return its new exact lstat facts."""
     if not when or not file_times.supported():
         return None
     stamp = file_times.representable(int(when.timestamp() * 1_000_000_000))
     if stamp == expected[3]:
         return None
+    # Saved ownership facts come from path lstat; prove the whole saved record there first.
+    before = path.lstat()
+    if (not file_times.path_ctime_established(before) or not file_times.is_plain_file(before)
+            or before.st_nlink != 1 or _file_facts(before) != expected):
+        return None
     fd = file_times.open_for_times(path)
     try:
         info = os.fstat(fd)
-        if not file_times.is_plain_file(info) or info.st_nlink != 1 or _file_facts(info) != expected:
+        # The open file must be that same recording, compared on every field.
+        if not file_times.is_plain_file(info) or info.st_nlink != 1 or _handle_facts(info) != expected:
             return None
         file_times.set_times(fd, info.st_atime_ns, stamp)
         dated_info = os.fstat(fd)
-        dated = _file_facts(dated_info)
-        if (dated_info.st_nlink == 1 and dated[:3] == expected[:3] and dated[3] == stamp
-                and _file_facts(path.lstat()) == dated):
-            return dated
+        dated = _handle_facts(dated_info)
+        if dated_info.st_nlink != 1 or dated[:3] != expected[:3] or dated[3] != stamp:
+            return None
+        after = path.lstat()
+        current = _file_facts(after)
+        if file_times.path_ctime_established(after) and file_times.is_plain_file(after) and current == dated:
+            return current
     finally:
         os.close(fd)
     return None
