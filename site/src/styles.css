@@ -224,10 +224,6 @@ img.service-logo[src$="/amazon-music.png"] { filter: grayscale(1) brightness(1.7
 .support-section { color: #311b12; background: #ffae80; color-scheme: light; }
 .support-section .split { align-items: center; }
 .support-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
-.support-primary { color: #fff2e7; background: #502314; }
-.support-primary:hover { background: #70311b; }
-.support-secondary { border-color: #924b32; }
-.support-secondary:hover { background: #ffbc96; }
 .support-actions .text-link { margin-inline: .15rem; font-size: .9rem; }
 .site-footer { color: var(--muted); }
 .site-footer .brand { margin-inline-end: auto; color: var(--paper); }

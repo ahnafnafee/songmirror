@@ -9,9 +9,8 @@ Tự lưu trữ để đồng bộ theo lịch, sao chép danh sách phát một
 
 [![Chạy bằng Docker][docker-start-badge]](#quick-start)
 [![GHCR][registry-badge]][registry-link]
-[![Ủng hộ trên Ko-fi][kofi-badge]][kofi-link]
 
-[Cài đặt có hướng dẫn](#guided-install) · [Dịch vụ được hỗ trợ](#supported-services) · [Tính năng](#features) · [Ảnh chụp màn hình](guide.vi.md#screenshots) · [Đóng góp](#contributing) · [Ủng hộ SongMirror](#support) · [Trang web][website-link]
+[Cài đặt có hướng dẫn](#guided-install) · [Dịch vụ được hỗ trợ](#supported-services) · [Tính năng](#features) · [Ảnh chụp màn hình](guide.vi.md#screenshots) · [Đóng góp](#contributing) · [Trang web][website-link]
 
 <!-- LANGUAGE NAVIGATION -->
 <p align="center"><a href="../../README.md" lang="en">English</a> · <a href="README.ar.md" lang="ar" dir="rtl">العربية</a> · <a href="README.tr.md" lang="tr">Türkçe</a> · <a href="README.es.md" lang="es">Español</a> · <a href="README.zh.md" lang="zh">简体中文</a> · <a href="README.fr.md" lang="fr">Français</a> · <a href="README.pt.md" lang="pt">Português</a> · <a href="README.de.md" lang="de">Deutsch</a> · <a href="README.ja.md" lang="ja">日本語</a> · <a href="README.hi.md" lang="hi">हिन्दी</a> · <a href="README.bn.md" lang="bn">বাংলা</a> · <a href="README.id.md" lang="id">Bahasa Indonesia</a> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.it.md" lang="it">Italiano</a> · <a href="README.vi.md" lang="vi">Tiếng Việt</a></p>
@@ -100,15 +99,6 @@ Khi báo lỗi đồng bộ, hãy nêu các dịch vụ âm nhạc liên quan v�
 
 [Xem tất cả người đóng góp trên GitHub](https://github.com/ahnafnafee/songmirror/graphs/contributors)
 
-<a id="support"></a>
-
-## Ủng hộ SongMirror
-
-Sự ủng hộ của bạn giúp trang trải chi phí bảo trì và kiểm thử trên các dịch vụ nhạc.
-
-[![Ủng hộ trên Ko-fi][kofi-badge]][kofi-link]
-[![Tài trợ trên GitHub][sponsor-badge]][sponsor-link]
-
 [Gắn sao trên GitHub][stars-link] · [Về đầu trang](#readme-top)
 
 <!-- LINK GROUP -->
@@ -116,10 +106,6 @@ Sự ủng hộ của bạn giúp trang trải chi phí bảo trì và kiểm th
 [docker-start-badge]: https://img.shields.io/badge/Docker-CE4512?logo=docker&logoColor=white&style=for-the-badge
 [registry-badge]: https://img.shields.io/badge/GHCR-27221F?logo=github&logoColor=white&style=for-the-badge
 [registry-link]: https://github.com/ahnafnafee/songmirror/pkgs/container/songmirror
-[kofi-badge]: https://img.shields.io/badge/Ko--fi-8F3B25?logo=ko-fi&logoColor=white&style=for-the-badge
-[kofi-link]: https://ko-fi.com/ahnafnafee
-[sponsor-badge]: https://img.shields.io/badge/GitHub_Sponsors-27221F?logo=githubsponsors&logoColor=white&style=for-the-badge
-[sponsor-link]: https://github.com/sponsors/ahnafnafee
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/ahnafnafee/songmirror/ci.yml?branch=main&label=CI&style=flat-square
 [ci-link]: https://github.com/ahnafnafee/songmirror/actions/workflows/ci.yml
 [license-shield]: https://img.shields.io/badge/license-MIT-CE4512?style=flat-square
