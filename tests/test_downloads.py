@@ -2059,42 +2059,59 @@ def test_round3_refresh_cannot_restore_truncated_audio_after_repair(monkeypatch,
     assert obsolete.is_file()
 
 
-def test_interrupted_copy_is_ignored_and_recovered_without_overwriting(monkeypatch, tmp_path):
+def test_interrupted_staging_preserves_export_state_and_existing_audio(monkeypatch, tmp_path):
+    import pytest
+
     sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
     set_tracks("A", "C")
     run()
-    state = tmp_path / "state.json"
+    media, state = tmp_path / "media", tmp_path / "state.json"
     before = state.read_bytes()
-    [old] = (tmp_path / "media").rglob("Artist - C.mp3")
-    original = old.read_bytes()
+    [old] = media.rglob("Artist - C.mp3")
+    [manifest] = old.parent.glob("*.m3u8")
+    exported = manifest.read_bytes()
+    original = old.read_bytes(), lm._audio_stat(old)
     copy = lm.shutil.copyfileobj
 
     def interrupted(src, dst):
-        if Path(dst.name).name == "Artist - B.mp3":
-            dst.write(src.read())  # Decodable even when publication never completed.
-            raise OSError("fixture interrupted before commitment")
+        if Path(src.name).name == "Artist - B.mp3":
+            assert Path(dst.name).suffix == ".part"
+            dst.write(src.read(800))
+            raise KeyboardInterrupt("fixture interrupted before promotion")
         return copy(src, dst)
 
     set_tracks("A", "B")
     sp.snapshot = "two"
     with monkeypatch.context() as fault:
         fault.setattr(lm.shutil, "copyfileobj", interrupted)
-        run()
-    partial = old.parent / "Artist - B.mp3"
-    assert lm._copy_marker(partial).exists()
-    assert lm._read_audio(partial) is not None
-    [manifest] = old.parent.glob("*.m3u8")
-    assert partial.name not in manifest.read_text()
-    assert old.read_bytes() == original and state.read_bytes() == before
+        with pytest.raises(KeyboardInterrupt):
+            run()
+    assert not list(media.rglob("Artist - B.mp3"))
+    assert (old.read_bytes(), lm._audio_stat(old)) == original
+    assert state.read_bytes() == before and manifest.read_bytes() == exported
 
     run()
     assert not old.exists()
-    assert lm._copy_marker(partial).exists()
-    assert _scoped_state(state, tmp_path / "media", "p")["files"]["B"] == "Recovered Audio/Artist - B.mp3"
-    assert manifest.read_text().splitlines()[-2:] == ["#EXTINF:0,Artist - B", "Recovered Audio/Artist - B.mp3"]
+    assert _scoped_state(state, media, "p")["files"]["B"] == "Artist - B.mp3"
+    assert manifest.read_text().splitlines()[-2:] == ["#EXTINF:0,Artist - B", "Artist - B.mp3"]
 
 
-def test_exclusive_copy_refuses_target_created_after_placement_check(monkeypatch, tmp_path):
+def test_legacy_marked_audio_is_preserved_and_excluded(monkeypatch, tmp_path):
+    _, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    set_tracks("A")
+    run()
+    media = tmp_path / "media"
+    [audio] = media.rglob("Artist - A.mp3")
+    old = audio.read_bytes(), lm._audio_stat(audio)
+    marker = lm._copy_marker(audio)
+    marker.touch()
+    run()
+    assert marker.exists() and (audio.read_bytes(), lm._audio_stat(audio)) == old
+    [manifest] = audio.parent.glob("*.m3u8")
+    assert manifest.read_text().splitlines()[-1] == "Recovered Audio/Artist - A.mp3"
+
+
+def test_promotion_refuses_target_created_after_placement_check(monkeypatch, tmp_path):
     import pytest
 
     stage, folder = tmp_path / "stage", tmp_path / "out"
@@ -2103,15 +2120,14 @@ def test_exclusive_copy_refuses_target_created_after_placement_check(monkeypatch
     src = stage / "Test.mp3"
     _synthetic_mp3(src, "Test")
     target = folder / src.name
-    open_path = Path.open
+    promote = lm._promote_audio
 
-    def race(path, mode="r", *args, **kwargs):
-        if path == target and mode == "xb":
-            with open_path(path, "wb") as other:
-                other.write(b"concurrent replacement")
-        return open_path(path, mode, *args, **kwargs)
+    def race(staged, destination):
+        assert staged.suffix == ".part" and staged.read_bytes() == src.read_bytes()
+        destination.write_bytes(b"concurrent replacement")
+        return promote(staged, destination)
 
-    monkeypatch.setattr(Path, "open", race)
+    monkeypatch.setattr(lm, "_promote_audio", race)
     with pytest.raises(FileExistsError):
         lm._place_audio(stage, folder, src.name, 5)
     assert target.read_bytes() == b"concurrent replacement"
@@ -2226,3 +2242,296 @@ def test_copy_guard_preserves_long_filenames_and_fails_closed(monkeypatch, tmp_p
     assert lm._existing_audio(folder, name) is None
     with pytest.raises(PermissionError):
         lm._existing_audio(folder, name, strict=True)
+
+
+def test_unsupported_promotion_preserves_state_and_committed_audio(monkeypatch, tmp_path):
+    import errno
+
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    before = state.read_bytes()
+    [old] = media.rglob("Artist - C.mp3")
+    original = old.read_bytes(), lm._audio_stat(old)
+    warnings = []
+    monkeypatch.setattr(lm, "log_warn", lambda message, **_: warnings.append(message))
+
+    def unavailable(staged, target):
+        assert staged.is_file() and staged.suffix == ".part" and not target.exists()
+        raise OSError(errno.EOPNOTSUPP, "fixture")
+
+    monkeypatch.setattr(lm, "_promote_audio", unavailable)
+    set_tracks("A", "B")
+    sp.snapshot = "two"
+    run()
+    assert state.read_bytes() == before
+    assert (old.read_bytes(), lm._audio_stat(old)) == original
+    assert not list(media.rglob("Artist - B.mp3"))
+    assert any("atomic no-replace support" in line for line in warnings)
+
+
+def test_short_successful_copy_cannot_publish(monkeypatch, tmp_path):
+    import pytest
+
+    stage, folder = tmp_path / "stage", tmp_path / "out"
+    folder.mkdir()
+    source = stage / "Test.mp3"
+    _synthetic_mp3(source, "Test")
+    monkeypatch.setattr(lm.shutil, "copyfileobj", lambda incoming, output: output.write(incoming.read(12)))
+    with pytest.raises(PermissionError, match="incomplete"):
+        lm._place_audio(stage, folder, source.name, 5)
+    assert not list(folder.rglob("*.mp3"))
+
+
+def test_kill_before_or_after_atomic_promotion_leaves_no_partial_media(tmp_path):
+    import subprocess
+    import sys
+
+    stage, folder = tmp_path / "stage", tmp_path / "mirror"
+    folder.mkdir()
+    source = stage / "Artist - A.mp3"
+    _synthetic_mp3(source, "A")
+    script = """
+import os
+import sys
+from pathlib import Path
+from songmirror.engine import downloads as lm
+
+stage, target, point = sys.argv[1:]
+promote = lm._promote_audio
+def interrupt(staged, final):
+    if point == "after":
+        promote(staged, final)
+    os._exit(73)
+lm._promote_audio = interrupt
+lm._place_audio(Path(stage), Path(target), "Artist - A.mp3", 5)
+"""
+    final = folder / source.name
+    for point in ("before", "after"):
+        result = subprocess.run([sys.executable, "-c", script, str(stage), str(folder), point],
+                                timeout=20, check=False)
+        assert result.returncode == 73
+        assert list(lm._mirror_audio_paths(folder)) == ([final] if point == "after" else [])
+        if point == "before":
+            assert not final.exists() and len(list(folder.rglob("*.part"))) == 1
+        else:
+            assert final.read_bytes() == source.read_bytes()
+            if os.name != "nt":
+                assert any(path.samefile(final) for path in folder.rglob("*.part"))
+
+    path, ownership = lm._place_audio(stage, folder, source.name, 5)
+    assert path == final and ownership is None
+
+
+def test_case_alias_promotion_never_overwrites_on_case_insensitive_volume(monkeypatch, tmp_path):
+    import pytest
+
+    if _case_sensitive(tmp_path):
+        pytest.skip("requires case-insensitive destination")
+    stage, folder = tmp_path / "source", tmp_path / "out"
+    folder.mkdir()
+    source = stage / "TRACK.mp3"
+    _synthetic_mp3(source, "Track")
+    promote = lm._promote_audio
+
+    def competing_alias(staged, target):
+        target.with_name(target.name.lower()).write_bytes(b"independent recording")
+        return promote(staged, target)
+
+    monkeypatch.setattr(lm, "_promote_audio", competing_alias)
+    with pytest.raises(FileExistsError):
+        lm._place_audio(stage, folder, source.name, 5)
+    assert (folder / "track.mp3").read_bytes() == b"independent recording"
+
+
+def test_abort_export_replace_preserves_previous_export_and_audio(monkeypatch, tmp_path):
+    import pytest
+
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    [manifest] = media.rglob("*.m3u8")
+    before = manifest.read_bytes(), state.read_bytes()
+    replace = os.replace
+
+    def interrupt(staged, dest):
+        if dest == manifest:
+            assert Path(staged).suffix == ".part" and Path(staged).stat().st_size
+            assert manifest.read_bytes() == before[0]
+            raise KeyboardInterrupt
+        return replace(staged, dest)
+
+    set_tracks("A", "B")
+    sp.snapshot = "two"
+    with monkeypatch.context() as fault:
+        fault.setattr(os, "replace", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            run()
+    assert (manifest.read_bytes(), state.read_bytes()) == before
+    assert len(list(media.rglob("Artist - C.mp3"))) == 1
+    [b] = media.rglob("Artist - B.mp3")
+    saved = b.read_bytes(), lm._audio_stat(b)
+    run()
+    assert not list(media.rglob("Artist - C.mp3"))
+    assert (b.read_bytes(), lm._audio_stat(b)) == saved
+    assert b.name not in _scoped_state(state, media, "p")["owned_audio"]
+
+
+def test_restart_after_export_before_state_reuses_uncommitted_audio(monkeypatch, tmp_path):
+    import pytest
+
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    before = state.read_bytes()
+    set_tracks("A", "B")
+    sp.snapshot = "two"
+
+    def interrupt(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as fault:
+        fault.setattr(lm, "_save_json", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            run()
+    [manifest] = media.rglob("*.m3u8")
+    [b] = media.rglob("Artist - B.mp3")
+    assert b.name in manifest.read_text() and "Artist - C.mp3" not in manifest.read_text()
+    assert state.read_bytes() == before
+    original = b.read_bytes(), lm._audio_stat(b)
+
+    def unexpected(*args):
+        raise AssertionError("already published audio must be reused")
+
+    monkeypatch.setattr(lm, "_stream_spotdl", unexpected)
+    run()
+    entry = _scoped_state(state, media, "p")
+    assert entry["snapshot"] == "two" and entry["files"]["B"] == b.name
+    assert b.name not in entry["owned_audio"]
+    assert (b.read_bytes(), lm._audio_stat(b)) == original
+
+
+def test_new_tags_and_artwork_are_ready_at_promotion(monkeypatch, tmp_path):
+    from mutagen.id3 import ID3
+
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    set_tracks("A")
+    sp._items[0]["track"]["album"] = {"name": "Release", "images": [{"url": "https://example.test/art"}]}
+    monkeypatch.setattr(lm, "_fetch_image", lambda url, cache: b"synthetic cover")
+    promote = lm._promote_audio
+    calls = []
+
+    def inspect_promotion(staged, final):
+        tags = ID3(staged)
+        assert str(tags["TALB"]) == "Release"
+        assert tags.getall("APIC")[0].data == b"synthetic cover"
+        assert not final.exists()
+        calls.append(staged.read_bytes())
+        return promote(staged, final)
+
+    monkeypatch.setattr(lm, "_promote_audio", inspect_promotion)
+    run()
+    [audio] = (tmp_path / "media").rglob("Artist - A.mp3")
+    assert calls == [audio.read_bytes()]
+
+
+def test_refresh_keeps_audio_bytes_and_only_updates_proven_timestamps(monkeypatch, tmp_path):
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    [a], [c] = media.rglob("Artist - A.mp3"), media.rglob("Artist - C.mp3")
+    [manifest] = media.rglob("*.m3u8")
+    saved = _scoped_state(state, media, "p")
+    a_before = a.read_bytes(), lm._audio_stat(a)
+    c.unlink()
+    _synthetic_mp3(c, "C", "Artist")
+    c_before = c.read_bytes(), lm._audio_stat(c)
+    for item in sp._items:
+        item["added_at"] = "2026-02-01T00:00:00Z"
+        item["track"]["album"] = {"name": "New tags", "images": [{"url": "https://example.test/art"}]}
+    monkeypatch.setattr(lm, "_fetch_image", lambda url, cache: b"synthetic cover")
+    manifest.unlink()
+    lm.refresh(lm._SpotifySource(sp), [{"id": "p", "name": "Mix", "snapshot_id": "one"}], media)
+    assert manifest.exists() and (a.parent / "cover.jpg").read_bytes() == b"synthetic cover"
+    assert a.read_bytes() == a_before[0]
+    assert (c.read_bytes(), lm._audio_stat(c)) == c_before
+    recorded = _scoped_state(state, media, "p")
+    assert recorded["owned_audio"][c.name] == saved["owned_audio"][c.name] != c_before[1]
+    if os.utime in os.supports_fd:
+        now = lm._audio_stat(a)
+        assert now[:3] == a_before[1][:3] and now[3] != a_before[1][3]
+        assert recorded["owned_audio"][a.name] == recorded["audio_stats"][a.name] == now
+    else:
+        assert lm._audio_stat(a) == a_before[1]
+
+
+def test_private_acquisition_hardlink_cannot_retag_existing_audio(monkeypatch, tmp_path):
+    import pytest
+
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    set_tracks("A", "C")
+    run()
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    [old] = media.rglob("Artist - C.mp3")
+    original = old.read_bytes()
+    saved = state.read_bytes()
+
+    def aliased_download(cmd, folder, timeout):
+        try:
+            os.link(old, folder / "Artist - B.mp3")
+        except OSError as exc:
+            pytest.skip(f"test volume cannot create the hard link ({exc.errno})")
+        return 1, 0, 0, 0
+
+    set_tracks("A", "B")
+    sp.snapshot = "two"
+    sp._items[-1]["track"]["album"] = {"name": "Unrelated release"}
+    monkeypatch.setattr(lm, "_stream_spotdl", aliased_download)
+    run()
+    assert old.read_bytes() == original and state.read_bytes() == saved
+    assert not list(media.rglob("Artist - B.mp3"))
+
+
+def test_atomic_export_keeps_scanner_read_permissions(tmp_path):
+    import stat
+    import pytest
+
+    if os.name != "posix":
+        pytest.skip("requires POSIX mode bits")
+    playlist = tmp_path / "Mix.m3u8"
+    previous_umask = os.umask(0o022)
+    try:
+        lm._write_export(playlist, ["#EXTM3U"])
+    finally:
+        os.umask(previous_umask)
+    assert stat.S_IMODE(playlist.stat().st_mode) == 0o644
+    playlist.chmod(0o640)
+    lm._write_export(playlist, ["#EXTM3U", "track.mp3"])
+    assert stat.S_IMODE(playlist.stat().st_mode) == 0o640
+    assert playlist.read_text().splitlines() == ["#EXTM3U", "track.mp3"]
+
+
+def test_export_does_not_authorize_removal_after_source_revision_changes(monkeypatch, tmp_path):
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    [old] = media.rglob("Artist - C.mp3")
+    original = old.read_bytes(), lm._audio_stat(old)
+    export = lm._write_export
+
+    def change_source(path, lines):
+        export(path, lines)
+        sp.snapshot = "three"
+
+    monkeypatch.setattr(lm, "_write_export", change_source)
+    set_tracks("A", "B")
+    sp.snapshot = "two"
+    run()
+    entry = _scoped_state(state, media, "p")
+    assert entry["snapshot"] is None and entry["files"]["C"] == old.name
+    assert (old.read_bytes(), lm._audio_stat(old)) == original

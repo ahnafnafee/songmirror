@@ -5,8 +5,7 @@ a `<Playlist>.m3u8` Jellyfin imports as the playlist and the Spotify cover art
 saved as `cover.jpg`/`folder.jpg`. spotDL's `sync` is incremental and
 resumable: completed files are skipped, tracks removed from the playlist are
 deleted, and an interrupted run just continues on the next pass (only the file
-being downloaded when it stopped is re-fetched). Each pass restamps every
-file's mtime to its Spotify added-at date so Date-Modified sort = date-added.
+being downloaded when it stopped is re-fetched). New Spotify audio is stamped with its added-at date before publication.
 """
 
 import filecmp
@@ -420,13 +419,51 @@ def _recording_paths(folder, tracks, audio_files):
     return [None if rel in rejected else rel for rel in resolved], uncertain | rejected
 
 
+def _write_export(path, lines):
+    try:
+        previous = path.lstat()
+    except FileNotFoundError:
+        previous = None
+    temporary = path.with_name(f".songmirror-export-{os.urandom(12).hex()}.part")
+    with temporary.open("x", encoding="utf-8") as handle:
+        own = os.fstat(handle.fileno())
+        try:
+            handle.write("\n".join(lines) + "\n")
+            handle.flush()
+            if previous is not None and os.name == "posix":
+                os.fchmod(handle.fileno(), previous.st_mode & 0o777)
+            os.fsync(handle.fileno())
+            handle.close()
+            if _protected_output(path):
+                raise ValueError("Local playlist output is not a private file")
+            os.replace(temporary, path)
+        finally:
+            handle.close()
+            try:
+                if os.path.samestat(own, temporary.lstat()):
+                    temporary.unlink()
+            except FileNotFoundError:
+                pass
+
+
+def _save_album_cover(path, track, cache):
+    cover = path.parent / "cover.jpg"
+    if not track.get("image") or _protected_output(cover) or cover.exists():
+        return
+    if data := _fetch_image(track["image"], cache):
+        try:
+            with cover.open("xb") as handle:
+                handle.write(data)
+        except OSError:
+            pass
+
+
 def finalize_folder(folder, tracks, newest_first=True, *, omit_unmatched=(), render=True,
-                    update=True, verify_audio=None, writable=None):
-    """Read valid audio once, then use the same matching for state and the export."""
+                    update=True, verify_audio=None, writable=None, restamp=None):
+    """Associate and export published files without changing their audio bytes."""
     m3u = folder / f"{folder.name}.m3u8"
     if render and _protected_output(m3u):
         raise ValueError("Local playlist output is not a private file")
-
     audio_files = {}
     for path in sorted(_mirror_audio_paths(folder)):
         rel = path.relative_to(folder).as_posix()
@@ -435,46 +472,19 @@ def finalize_folder(folder, tracks, newest_first=True, *, omit_unmatched=(), ren
             audio_files[rel] = audio
     resolved, uncertain = _recording_paths(folder, tracks, audio_files)
     selected = {rel: track for track, rel in zip(tracks, resolved) if rel}
-    stamped = tagged = 0
-    invalid = set()
-    backfill = os.getenv("LOCAL_MIRROR_TAG_BACKFILL", "1") != "0"
-    img_cache = {}
+    stamped = 0
     if update:
+        img_cache = {}
+        backfill = os.getenv("LOCAL_MIRROR_TAG_BACKFILL", "1") != "0"
         for rel, track in selected.items():
             path = folder / rel
-            if (writable is not None and rel not in writable) or path.stat().st_nlink != 1:
+            if writable is None or rel not in writable or path.stat().st_nlink != 1:
                 continue
-            audio = audio_files[rel]
-            touched = False
             if backfill:
-                if _fill_missing(audio, track):
-                    try:
-                        audio.save()
-                        touched = True
-                    except (OSError, ValueError):
-                        pass
-                cover = path.parent / "cover.jpg"
-                if track.get("image") and not _protected_output(cover) and (not cover.exists() or touched):
-                    data = _fetch_image(track["image"], img_cache)
-                    if data:
-                        if not cover.exists():
-                            try:
-                                cover.write_bytes(data)
-                                touched = True
-                            except OSError:
-                                pass
-                        touched |= _embed_cover(path, data)
-                if verify_audio and not verify_audio(path, rel):
-                    invalid.add(rel)
-                    continue
-            tagged += int(touched)
-            if when := track.get("when"):
-                stamp = int(when.timestamp() * 1_000_000_000)
-                if path.stat().st_mtime_ns != stamp:
-                    os.utime(path, ns=(stamp, stamp))
-                stamped += 1
+                _save_album_cover(path, track, img_cache)
+            if restamp is not None:
+                stamped += restamp(path, rel, track)
 
-    resolved = [None if rel in invalid else rel for rel in resolved]
     id_to_file, missing_ids = {}, []
     for track, rel in zip(tracks, resolved):
         if track.get("id"):
@@ -483,11 +493,11 @@ def finalize_folder(folder, tracks, newest_first=True, *, omit_unmatched=(), ren
             else:
                 missing_ids.append(track["id"])
     if render:
-        omitted = set(omit_unmatched) | uncertain | invalid
+        omitted = set(omit_unmatched) | uncertain
         visible = (rel for rel in audio_files if rel not in omitted)
         lines = build_m3u(tracks, {}, {}, visible, newest_first, resolved=resolved)
-        m3u.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return stamped, len(audio_files.keys() - selected.keys()), tagged, id_to_file, missing_ids
+        _write_export(m3u, lines)
+    return stamped, len(audio_files.keys() - selected.keys()), 0, id_to_file, missing_ids
 
 
 def save_cover(playlist, folder):
@@ -691,6 +701,10 @@ def _download_queries(batch, folder, owner, deadline, *, split, facts, owned):
         return 0, set(), True
     with tempfile.TemporaryDirectory(prefix="songmirror-acquire-") as staging:
         stage = Path(staging).resolve()
+        if stage.is_relative_to(folder.parent):
+            log_warn("Local audio staging must be outside the download directory. Check the temporary directory setting.",
+                     tag="local")
+            return 0, set(), True
         try:
             added, skipped, misses, code = _stream_spotdl(
                 build_download_cmd([query for _, query in batch]), stage, remaining)
@@ -710,7 +724,7 @@ def _download_queries(batch, folder, owner, deadline, *, split, facts, owned):
                 if len(missing) != misses or len(set(matched.values())) != added:
                     return 0, set(), True
                 unavailable.update(missing)
-            if not _place_batch(stage, folder, owner, added, remaining, facts, owned):
+            if not _place_batch(stage, folder, owner, added, remaining, facts, owned, [track for track, _ in batch]):
                 return 0, set(), True
             return added, unavailable, False
     # spotDL resolves the whole query list before starting any download.
@@ -839,9 +853,12 @@ def _decode_audio(path, timeout):
     return 0 < elapsed and elapsed >= length - tolerance
 
 
-def _audio_stat(path):
-    info = path.stat()
+def _file_facts(info):
     return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+
+
+def _audio_stat(path):
+    return _file_facts(path.stat())
 
 
 def _copy_marker(path):
@@ -860,7 +877,15 @@ def _unpublished_audio(path):
     return True
 
 
-def _place_audio(stage, folder, relative, timeout):
+def _promote_audio(staged, target):
+    if os.name == "nt":
+        # CPython uses MoveFileExW without REPLACE_EXISTING or COPY_ALLOWED.
+        os.rename(staged, target)
+    else:
+        os.link(staged, target, follow_symlinks=False)
+
+
+def _place_audio(stage, folder, relative, timeout, *, stamp=None, owner=None):
     source = stage / relative
 
     def usable_target(path):
@@ -881,56 +906,111 @@ def _place_audio(stage, folder, relative, timeout):
 
     target = folder / relative
     if not usable_target(target):
-        recovery = folder / "Recovered Audio"
-        target = recovery / relative
+        target = folder / "Recovered Audio" / relative
         if not usable_target(target):
-            recovery.mkdir(parents=True, exist_ok=True)
-            target = Path(tempfile.mkdtemp(prefix="retry-", dir=recovery)) / relative
+            raise FileExistsError("Recovery output requires inspection")
     if target.exists():
-        # Check again only to distinguish an identical already copied file from
-        # a competing writer. In the absent case below, "xb" does that atomically.
-        if target.is_file() and filecmp.cmp(source, target, shallow=False):
-            return target, False
+        if _existing_audio(folder, target.relative_to(folder).as_posix()) and filecmp.cmp(source, target, shallow=False):
+            return target, None
         raise FileExistsError("Acquisition target appeared")
     target.parent.mkdir(parents=True, exist_ok=True)
-    marker = _copy_marker(target)
-    with marker.open("xb"):
-        pass
+    parent = target.parent
+    parent_info = parent.stat()
+    private = None
+    if os.name == "nt":
+        # A sibling inherits the normal Windows ACL. Rename consumes it on success.
+        temporary = parent / f".songmirror-audio-{os.urandom(12).hex()}.part"
+    else:
+        private = Path(tempfile.mkdtemp(prefix=".songmirror-audio-", dir=parent))
+        temporary = private / "audio.part"
+    staged = None
     try:
-        output = target.open("xb")
-    except FileExistsError:
-        marker.unlink()
-        raise
-    with output, source.open("rb") as incoming:
-        shutil.copyfileobj(incoming, output)
-        output.flush()
-        os.fsync(output.fileno())
-    marker.unlink()
-    return target, True
+        with temporary.open("xb") as output:
+            inode = _file_facts(os.fstat(output.fileno()))[:2]
+            staged = inode
+            with source.open("rb") as incoming:
+                shutil.copyfileobj(incoming, output)
+            output.flush()
+            os.fsync(output.fileno())
+            written = _file_facts(os.fstat(output.fileno()))
+        complete = _file_facts(temporary.lstat())
+        if complete[:3] != written[:3] or not filecmp.cmp(temporary, source, shallow=False):
+            raise PermissionError("Acquisition staging changed or copy is incomplete")
+        if stamp is not None:
+            os.utime(temporary, ns=(stamp, stamp), follow_symlinks=False)
+            dated = _file_facts(temporary.lstat())
+            if dated[:3] != complete[:3]:
+                raise PermissionError("Acquisition staging changed")
+            complete = dated
+        _check_nested_path(folder, target)
+        if (parent.resolve() != parent or not os.path.samestat(parent_info, parent.stat())
+                or (owner is not None and not _owned_by(folder, owner))
+                or _unpublished_audio(target) or _file_facts(temporary.lstat()) != complete):
+            raise PermissionError("Acquisition staging or destination changed")
+        _promote_audio(temporary, target)
+    finally:
+        # On Windows a failed attempt can leave its non-media path. A POSIX
+        # hard-link alias is removed only inside this attempt's private directory.
+        if private is not None:
+            if staged is not None:
+                try:
+                    info = temporary.lstat()
+                except FileNotFoundError:
+                    pass
+                else:
+                    if stat.S_ISREG(info.st_mode) and _file_facts(info)[:2] == staged:
+                        temporary.unlink()
+            try:
+                private.rmdir()
+            except OSError:
+                pass
+    info = target.lstat()
+    final = _file_facts(info)
+    if stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and final[:4] == complete[:4]:
+        return target, final
+    raise PermissionError("Published audio could not be verified")
 
 
-def _place_batch(stage, folder, owner, count, timeout, facts, owned):
-    paths = [p.relative_to(stage).as_posix() for p in _mirror_audio_paths(stage)]
-    if len(paths) != count or not all(
-        _existing_audio(stage, rel) and _decode_audio(stage / rel, timeout) for rel in paths
-    ):
+def _place_batch(stage, folder, owner, count, timeout, facts, owned, tracks):
+    paths = sorted(path.relative_to(stage).as_posix() for path in _mirror_audio_paths(stage))
+    if len(paths) != count:
         return False
+    audio = {}
+    for rel in paths:
+        path = _existing_audio(stage, rel)
+        # A downloader can create aliases even inside its private staging root.
+        if path is None or path.stat().st_nlink != 1 or (recording := _read_audio(path)) is None:
+            return False
+        audio[rel] = recording
+    resolved, _ = _recording_paths(stage, tracks, audio)
+    selected = {rel: track for track, rel in zip(tracks, resolved) if rel}
+    img_cache = {}
+    backfill = os.getenv("LOCAL_MIRROR_TAG_BACKFILL", "1") != "0"
     try:
-        if not _owned_by(folder, owner):
+        for rel, track in selected.items():
+            if backfill:
+                if _fill_missing(audio[rel], track):
+                    audio[rel].save()
+                if track.get("image") and (data := _fetch_image(track["image"], img_cache)):
+                    _embed_cover(stage / rel, data)
+        if not all(_decode_audio(stage / rel, timeout) for rel in paths) or not _owned_by(folder, owner):
             return False
         for rel in paths:
-            dst, created = _place_audio(stage, folder, rel, timeout)
+            when = selected.get(rel, {}).get("when")
+            stamp = int(when.timestamp() * 1_000_000_000) if when else None
+            dst, placed_facts = _place_audio(stage, folder, rel, timeout, stamp=stamp, owner=owner)
             relative = dst.relative_to(folder).as_posix()
-            facts[relative] = _audio_stat(dst)
-            if created:
-                owned[relative] = facts[relative]
+            if placed_facts is not None:
+                facts[relative] = owned[relative] = placed_facts
     except (OSError, ValueError, RuntimeError):
+        log_warn("Could not safely publish local audio. Check write access and atomic no-replace support on the download filesystem.",
+                 tag="local")
         return False
     return True
 
 
 def _delete_removed(folder, removed_ids, prev_files, retained=(), *,
-                    expected=None, pending=None, omit=None, preview=False):
+                    expected=None, pending=None, omit=None, preview=False, planned=None):
     """Remove unretained files, or preview omissions with the same identity checks."""
     removed = {rid: prev_files[rid] for rid in removed_ids if rid in prev_files}
     if not removed:
@@ -964,6 +1044,9 @@ def _delete_removed(folder, removed_ids, prev_files, retained=(), *,
                 continue
             if expected is not None and expected.get(relative) != _audio_stat(path):
                 unverified_ownership += 1
+                pending[rid] = relative
+                continue
+            if planned is not None and planned.get(rid) != path.relative_to(root).as_posix():
                 pending[rid] = relative
                 continue
         except FileNotFoundError:
@@ -1143,9 +1226,13 @@ def _audio_verifier(verified, timeout_s):
 def _acquire(source, folder, owner, deadline, tracks, new_ids, facts, owned):
     with tempfile.TemporaryDirectory(prefix="songmirror-library-") as staging:
         stage = Path(staging).resolve()
+        if stage.is_relative_to(folder.parent):
+            log_warn("Local audio staging must be outside the download directory. Check the temporary directory setting.",
+                     tag="local")
+            return 0, 0, set(), set(), True
         pending = local_library.serve(stage, tracks, new_ids)
         served = len(new_ids) - len(pending)
-        failed = bool(served and not _place_batch(stage, folder, owner, served, deadline - time.monotonic(), facts, owned))
+        failed = bool(served and not _place_batch(stage, folder, owner, served, deadline - time.monotonic(), facts, owned, tracks))
 
     native = isinstance(source, TargetSource)
     by_id = {t["id"]: t for t in tracks if t.get("id")}
@@ -1200,7 +1287,7 @@ def _download_one(source, playlist, folder, timeout_s, tracks, removed_ids, prev
 
     check_removals = bool(removed_ids) and isinstance(source, _SpotifySource) and bool(playlist.get("snapshot_id"))
     preview = bool(previous.get("pending_unlinks"))
-    stamped, _, tagged, matched, missing = finalize_folder(
+    _, _, _, matched, missing = finalize_folder(
         folder, tracks, order, render=not (check_removals or preview), verify_audio=verify, writable=owned)
     retry = set(missing) - unavailable
     failed |= bool(retry - deferred)
@@ -1211,39 +1298,51 @@ def _download_one(source, playlist, folder, timeout_s, tracks, removed_ids, prev
     pending = {}
     pending_unlinks = {}
     omitted = set()
+    planned = None
     if failed:
         log_warn(f"'{name}': acquisition results incomplete; preserving state and audio", tag="local")
         omitted = _preview_pending(source, playlist, folder, tracks, matched, previous)
     elif removed_ids:
         if check_removals and source.removals_verified(playlist, tracks):
-            removed = _delete_removed(folder, removed_ids, saved_files, _retained_files(tracks, matched, saved_files),
-                                      expected=previous.get("owned_audio", {}),
-                                      pending=pending, omit=pending_unlinks)
-            omitted = set(pending_unlinks.values())
+            retained = _retained_files(tracks, matched, saved_files)
+            expected = previous.get("owned_audio", {})
+            planned = {}
+            _delete_removed(folder, removed_ids, saved_files, retained, expected=expected, omit=planned, preview=True)
+            omitted = set(planned.values())
         else:
             pending = {rid: saved_files[rid] for rid in removed_ids}
-        if pending:
-            log_warn(f"'{name}': holding {len(pending)} pending removal(s)", tag="local")
     if check_removals or preview:
-        stamped, _, extra, matched, missing = finalize_folder(
+        _, _, _, matched, missing = finalize_folder(
             folder, tracks, order, omit_unmatched=omitted, verify_audio=verify, writable=owned)
-        tagged += extra
+    if planned is not None and not (set(missing) - unavailable - deferred):
+        # Publish the complete export before unlinking, then recheck authorization.
+        if not _owned_by(folder, owner):
+            raise ValueError("Playlist folder ownership changed")
+        if planned and not source.removals_verified(playlist, tracks):
+            pending = {rid: saved_files[rid] for rid in removed_ids}
+        else:
+            removed = _delete_removed(folder, removed_ids, saved_files, _retained_files(tracks, matched, saved_files),
+                                      expected=expected, pending=pending, omit=pending_unlinks, planned=planned)
+            # A late mismatch can defer an omission already visible in the export.
+            pending_unlinks.update({rid: rel for rid, rel in planned.items() if rid in pending})
+    if pending:
+        log_warn(f"'{name}': holding {len(pending)} pending removal(s)", tag="local")
     if failed:
         retry = set(missing)
     elif set(missing) - unavailable - deferred:
         failed = True
         retry = set(missing)
     parts = [f"{n} {label}" for n, label in (
-        (served, "from library"), (downloaded, "downloaded"), (removed, "removed"), (tagged, "tagged"),
+        (served, "from library"), (downloaded, "downloaded"), (removed, "removed"),
         (len(retry), "retry pending"), (len(set(missing) - retry), "unavailable")) if n]
     summary = ", ".join(parts) or "no changes"
-    log_summary(f"{name}: {summary}, {stamped} date-stamped, m3u {_ORDER_LABEL[order]}"
+    log_summary(f"{name}: {summary}, m3u {_ORDER_LABEL[order]}"
                 f"  (in {fmt_secs(time.monotonic() - started)})", tag="local")
     owned_now = {}
     if not failed:
         for rel in set(matched.values()) & owned.keys():
             facts = _audio_stat(folder / rel)
-            if facts[:2] == owned[rel][:2]:
+            if facts == owned[rel]:
                 owned_now[rel] = facts
     return not failed, matched, set(missing) - retry, pending, pending_unlinks, owned_now
 
@@ -1497,12 +1596,31 @@ def _mirror_playlists(source, playlists, base, state, *, create=True, should_con
             log_warn(f"'{name}': unable to prepare download folder ({type(e).__name__})", tag="local")
 
 
-def refresh(source, spotify_playlists, download_dir):
-    """Rebuild covers, mtimes and the newest-first m3u from ALREADY-downloaded
-    files: no spotDL, no mirrors. For when you just want the playlist files
-    regenerated. Never raises out.
+def _refresh_stamp(path, expected, when):
+    """Date only a proven open file, and return its new exact facts."""
+    if not when or os.utime not in os.supports_fd:
+        return None
+    stamp = int(when.timestamp() * 1_000_000_000)
+    if stamp == expected[3]:
+        return None
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(fd)
+        if info.st_nlink != 1 or _file_facts(info) != expected:
+            return None
+        os.utime(fd, ns=(info.st_atime_ns, stamp))
+        dated_info = os.fstat(fd)
+        dated = _file_facts(dated_info)
+        if (dated_info.st_nlink == 1 and dated[:3] == expected[:3] and dated[3] == stamp
+                and _file_facts(path.lstat()) == dated):
+            return dated
+    finally:
+        os.close(fd)
+    return None
 
-    `source` is a mirror source, or a bare Spotify client / None as before."""
+
+def refresh(source, spotify_playlists, download_dir):
+    """Rebuild exports and separate covers without rewriting published audio."""
     try:
         source = _as_source(source)
         if importlib.util.find_spec("mutagen") is None:
@@ -1534,22 +1652,34 @@ def refresh(source, spotify_playlists, download_dir):
                     with media.trusted_origins(getattr(source, "media_origins", lambda: ())()):
                         save_cover(playlist, folder)
                         tracks = source.read(native)
-                        saved, _ = _download_state(_load_json(state_file), key, legacy, base)
+                        saved, migrated = _download_state(_load_json(state_file), key, legacy, base)
                         if saved.get("folder") != str(folder):
                             saved = {}
                         preview = saved.get("pending_unlinks")
                         verify_audio = _audio_verifier(saved.get("audio_stats", {}), timeout)
                         owned = _confirmed_owned_audio(folder, saved)
-                        stamped, _, tagged, matched, _ = finalize_folder(
-                            folder, tracks, newest_first, render=not preview, verify_audio=verify_audio, writable=owned)
+                        dated = {}
+
+                        def restamp(path, rel, track):
+                            if migrated is None and (facts := _refresh_stamp(path, owned[rel], track.get("when"))):
+                                dated[rel] = facts
+                                return 1
+                            return 0
+
+                        omitted = ()
                         if preview:
-                            omit = _preview_pending(source, playlist, folder, tracks, matched, saved)
-                            stamped, _, extra_tags, _, _ = finalize_folder(
-                                folder, tracks, newest_first, omit_unmatched=omit, verify_audio=verify_audio, writable=owned)
-                            tagged += extra_tags
+                            _, _, _, matched, _ = finalize_folder(
+                                folder, tracks, newest_first, render=False, update=False, verify_audio=verify_audio)
+                            omitted = _preview_pending(source, playlist, folder, tracks, matched, saved)
+                        stamped, _, _, _, _ = finalize_folder(
+                            folder, tracks, newest_first, omit_unmatched=omitted, verify_audio=verify_audio,
+                            writable=owned, restamp=restamp)
+                        if dated:
+                            updated = {**saved, "owned_audio": {**saved.get("owned_audio", {}), **dated},
+                                       "audio_stats": {**saved.get("audio_stats", {}), **dated}}
+                            _save_json(state_file, {key: updated})
                 order = _ORDER_LABEL[newest_first]
-                extra = f", {tagged} tagged" if tagged else ""
-                log_summary(f"{name}: m3u {order}, {stamped} date-stamped{extra}", tag="local")
+                log_summary(f"'{name}': m3u {order}, {stamped} date-stamped", tag="local")
             except Exception as e:
                 log_warn(f"'{name}': local refresh failed ({type(e).__name__})", tag="local")
     except Exception as e:

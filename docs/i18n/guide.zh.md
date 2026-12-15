@@ -389,7 +389,7 @@ uv tool install spotdl       # isolated CLI; or: pipx install spotdl
 ```
 
 - **增量更新** — 首次完整下载后，系统会下载新增歌曲，并重试之前失败的下载。中断后会在原先预留的文件夹中继续。只有来源的官方 API 确认歌单版本未变且已读取全部曲目，系统才会删除文件。其他服务以及仅通过 Cookie 读取的方式目前还无法提供这项确认。如果确认后删除失败，系统会保留文件和映射关系以便重试。只要能确认歌曲已从来源移除，且当前没有曲目使用该文件，M3U8 就可以省略此文件。无法确认归属的旧文件夹会单独保留。LOCAL_MIRROR_VERBOSE 选项已移除。日志显示进度和错误，不再显示下载工具的原始输出。
-- **`.m3u8` 排序** — Spotify 默认按添加时间从新到旧排列。设置 `LOCAL_MIRROR_ORDER=oldest` 可反转顺序。其他歌单保留来源中的曲目顺序和重复项。运行 `uv run main.py --refresh-local` 可根据现有文件更新封面、标签和修改时间。
+- **`.m3u8` 排序** — Spotify 默认按添加时间从新到旧排列。设置 `LOCAL_MIRROR_ORDER=oldest` 可反转顺序。其他歌单保留来源中的曲目顺序和重复项。运行 `uv run main.py --refresh-local` 可重新生成 M3U8 和独立封面文件。现有音频、标签和嵌入的封面保持不变。
 - Jellyfin - Jellyfin 中的播放列表封面会忽略 m3u 旁边的封面文件，因此设置 `JELLYFIN_URL` + `JELLYFIN_API_KEY`，并且每次传递都会通过 Jellyfin API 上传真实的播放列表封面。
 - **Jellyfin 播放列表同步**：从这些 `.m3u8` 文件导入的 Jellyfin 播放列表对同步是只读的，因此以相同名称为目标的同步会跳过该播放列表。如需把其他播放列表直接同步到 Jellyfin，请参阅[Jellyfin](../jellyfin-compatibility.md)。
 - **选择来源** — 系统从同步时选择的服务读取歌单。Spotify 歌单通过目录 URL 下载。对于包括 Last.fm 在内的其他来源，系统按艺人和歌名搜索。
