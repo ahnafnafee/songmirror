@@ -28,7 +28,7 @@ from pathlib import Path
 
 import spotipy
 
-from . import local_library, media, spotify, spotify_cookie, spotify_web
+from . import file_times, local_library, media, spotify, spotify_cookie, spotify_web
 from .logs import fmt_secs, log_download, log_miss, log_note, log_section, log_summary, log_warn
 from .matching import CATALOG_DURATION_TOLERANCE_MS, track_artist
 from .matching import normalize_text as _norm
@@ -913,6 +913,8 @@ def _place_audio(stage, folder, relative, timeout, *, stamp=None, owner=None):
         if _existing_audio(folder, target.relative_to(folder).as_posix()) and filecmp.cmp(source, target, shallow=False):
             return target, None
         raise FileExistsError("Acquisition target appeared")
+    if stamp is not None and not file_times.supported():
+        raise file_times.TimestampUnavailable("Acquisition source dates cannot be preserved")
     target.parent.mkdir(parents=True, exist_ok=True)
     parent = target.parent
     parent_info = parent.stat()
@@ -932,16 +934,16 @@ def _place_audio(stage, folder, relative, timeout, *, stamp=None, owner=None):
                 shutil.copyfileobj(incoming, output)
             output.flush()
             os.fsync(output.fileno())
+            if stamp is not None:
+                # Bytes and tags are final. Date this open staging file, never a path.
+                file_times.set_times(output.fileno(), stamp, stamp)
+                os.fsync(output.fileno())
             written = _file_facts(os.fstat(output.fileno()))
         complete = _file_facts(temporary.lstat())
         if complete[:3] != written[:3] or not filecmp.cmp(temporary, source, shallow=False):
             raise PermissionError("Acquisition staging changed or copy is incomplete")
-        if stamp is not None:
-            os.utime(temporary, ns=(stamp, stamp), follow_symlinks=False)
-            dated = _file_facts(temporary.lstat())
-            if dated[:3] != complete[:3]:
-                raise PermissionError("Acquisition staging changed")
-            complete = dated
+        if stamp is not None and complete[3] != stamp:
+            raise file_times.TimestampUnavailable("Acquisition source date was not preserved")
         _check_nested_path(folder, target)
         if (parent.resolve() != parent or not os.path.samestat(parent_info, parent.stat())
                 or (owner is not None and not _owned_by(folder, owner))
@@ -997,14 +999,14 @@ def _place_batch(stage, folder, owner, count, timeout, facts, owned, tracks):
             return False
         for rel in paths:
             when = selected.get(rel, {}).get("when")
-            stamp = int(when.timestamp() * 1_000_000_000) if when else None
+            stamp = file_times.representable(int(when.timestamp() * 1_000_000_000)) if when else None
             dst, placed_facts = _place_audio(stage, folder, rel, timeout, stamp=stamp, owner=owner)
             relative = dst.relative_to(folder).as_posix()
             if placed_facts is not None:
                 facts[relative] = owned[relative] = placed_facts
-    except (OSError, ValueError, RuntimeError):
-        log_warn("Could not safely publish local audio. Check write access and atomic no-replace support on the download filesystem.",
-                 tag="local")
+    except (OSError, ValueError, RuntimeError) as e:
+        log_warn(f"Could not safely publish local audio ({type(e).__name__}). Check write access and "
+                 "atomic no-replace support on the download filesystem.", tag="local")
         return False
     return True
 
@@ -1598,17 +1600,17 @@ def _mirror_playlists(source, playlists, base, state, *, create=True, should_con
 
 def _refresh_stamp(path, expected, when):
     """Date only a proven open file, and return its new exact facts."""
-    if not when or os.utime not in os.supports_fd:
+    if not when or not file_times.supported():
         return None
-    stamp = int(when.timestamp() * 1_000_000_000)
+    stamp = file_times.representable(int(when.timestamp() * 1_000_000_000))
     if stamp == expected[3]:
         return None
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    fd = file_times.open_for_times(path)
     try:
         info = os.fstat(fd)
-        if info.st_nlink != 1 or _file_facts(info) != expected:
+        if not file_times.is_plain_file(info) or info.st_nlink != 1 or _file_facts(info) != expected:
             return None
-        os.utime(fd, ns=(info.st_atime_ns, stamp))
+        file_times.set_times(fd, info.st_atime_ns, stamp)
         dated_info = os.fstat(fd)
         dated = _file_facts(dated_info)
         if (dated_info.st_nlink == 1 and dated[:3] == expected[:3] and dated[3] == stamp
@@ -1629,6 +1631,8 @@ def refresh(source, spotify_playlists, download_dir):
         if not ffmpeg_available():
             log_note("refresh skipped: FFmpeg is required to verify mirror audio", tag="local")
             return
+        if not file_times.supported():
+            log_note("refresh cannot update dates: this platform cannot date an open file", tag="local")
         timeout = int(os.getenv("LOCAL_MIRROR_TIMEOUT", DEFAULT_TIMEOUT_S))
         base = Path(download_dir).resolve()
         if not _check_download_root(base):

@@ -7,6 +7,8 @@ import types
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 from songmirror.engine import downloads as lm
 from songmirror.engine.targets.base import MirrorTarget
 
@@ -2461,7 +2463,7 @@ def test_refresh_keeps_audio_bytes_and_only_updates_proven_timestamps(monkeypatc
     assert (c.read_bytes(), lm._audio_stat(c)) == c_before
     recorded = _scoped_state(state, media, "p")
     assert recorded["owned_audio"][c.name] == saved["owned_audio"][c.name] != c_before[1]
-    if os.utime in os.supports_fd:
+    if lm.file_times.supported():
         now = lm._audio_stat(a)
         assert now[:3] == a_before[1][:3] and now[3] != a_before[1][3]
         assert recorded["owned_audio"][a.name] == recorded["audio_stats"][a.name] == now
@@ -2535,3 +2537,234 @@ def test_export_does_not_authorize_removal_after_source_revision_changes(monkeyp
     entry = _scoped_state(state, media, "p")
     assert entry["snapshot"] is None and entry["files"]["C"] == old.name
     assert (old.read_bytes(), lm._audio_stat(old)) == original
+
+
+_SOURCE_DATE_NS = int(datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp()) * 1_000_000_000
+_SIMULATED = pytest.mark.skipif(os.name == "nt", reason="simulates native Windows APIs on POSIX")
+
+
+def _time_platform(monkeypatch, *, fd, nofollow, windows):
+    """Give os.utime the requested capabilities and record every time change."""
+    real = os.utime
+    calls = {"path": [], "fd": [], "handle": [], "open": []}
+
+    def utime(target, *args, follow_symlinks=True, **kwargs):
+        if isinstance(target, int):
+            if not fd:
+                raise TypeError("utime: path should be string, bytes or os.PathLike, not int")
+            calls["fd"].append(os.fstat(target).st_ino)
+        elif not follow_symlinks and not nofollow:
+            # The exact rejection from the shipped Windows CPython 3.13.18 build.
+            raise NotImplementedError("utime: follow_symlinks unavailable on this platform")
+        else:
+            calls["path"].append(Path(target).name)
+        return real(target, *args, follow_symlinks=follow_symlinks, **kwargs)
+
+    def handle_times(handle, atime, mtime):
+        calls["handle"].append(os.fstat(handle).st_ino)
+        real(handle, ns=(atime, mtime))
+
+    def attributes(path):
+        calls["open"].append(Path(path).name)
+        return os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+
+    monkeypatch.setattr(os, "utime", utime)
+    monkeypatch.setattr(os, "supports_fd", (os.supports_fd - {real}) | ({utime} if fd else set()))
+    monkeypatch.setattr(os, "supports_follow_symlinks",
+                        (os.supports_follow_symlinks - {real}) | ({utime} if nofollow else set()))
+    monkeypatch.setattr(lm.file_times, "_WINDOWS", windows)
+    monkeypatch.setattr(lm.file_times, "_os_handle", lambda descriptor: descriptor)
+    monkeypatch.setattr(lm.file_times, "_windows_set_times", handle_times)
+    monkeypatch.setattr(lm.file_times, "_windows_open_attributes", attributes)
+    return calls
+
+
+def _mirror_snapshot(media, state):
+    """State bytes, exported audio references, and every published audio file."""
+    [export] = media.rglob("*.m3u8")
+    lines = export.read_text(encoding="utf-8").splitlines()
+    audio = {path.relative_to(media).as_posix(): (path.read_bytes(), lm._audio_stat(path))
+             for path in media.rglob("*.mp3")}
+    return state.read_bytes(), sorted(line for line in lines if line and not line.startswith("#")), audio
+
+
+def _no_new_media_or_staging(media, before):
+    assert {path.relative_to(media).as_posix() for path in media.rglob("*.mp3")} == set(before[2])
+    if os.name != "nt":
+        assert not [path for path in media.rglob("*") if path.name.startswith(".songmirror-audio-")]
+
+
+@_SIMULATED
+@pytest.mark.parametrize("fd, nofollow, windows", [(False, False, True), (True, False, False)],
+                         ids=["native-windows-apis", "descriptor-only"])
+def test_dated_acquisition_dates_open_staging_file_without_no_follow_utime(monkeypatch, tmp_path, fd, nofollow,
+                                                                           windows):
+    calls = _time_platform(monkeypatch, fd=fd, nofollow=nofollow, windows=windows)
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    published = sorted(media.rglob("*.mp3"))
+    assert [path.name for path in published] == ["Artist - A.mp3", "Artist - C.mp3"]
+    assert [path.stat().st_mtime_ns for path in published] == [_SOURCE_DATE_NS] * 2
+    # The staged inode dated through its handle is the inode that was published.
+    assert sorted(calls["handle" if windows else "fd"]) == sorted(path.stat().st_ino for path in published)
+    assert calls["path"] == [] and calls["handle" if fd else "fd"] == []
+    saved = _scoped_state(state, media, "p")
+    for path in published:
+        assert saved["owned_audio"][path.name] == saved["audio_stats"][path.name] == lm._audio_stat(path)
+    set_tracks("A", "C")
+    before = _mirror_snapshot(media, state)
+    run()
+    assert _mirror_snapshot(media, state) == before
+
+
+@_SIMULATED
+def test_dated_acquisition_without_handle_timestamps_fails_closed_before_staging(monkeypatch, tmp_path):
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    before = _mirror_snapshot(media, state)
+    # Path-based no-follow utime exists here, but it is never used as a fallback.
+    calls = _time_platform(monkeypatch, fd=False, nofollow=True, windows=False)
+    warnings = []
+    monkeypatch.setattr(lm, "log_warn", lambda message, **_: warnings.append(message))
+    set_tracks("A", "B")
+    sp.snapshot = "two"
+    run()
+    assert _mirror_snapshot(media, state) == before
+    _no_new_media_or_staging(media, before)
+    assert calls == {"path": [], "fd": [], "handle": [], "open": []}
+    assert any("(TimestampUnavailable)" in line and "atomic no-replace support" in line for line in warnings)
+
+
+@pytest.mark.parametrize("failure", ["rejected", "not-persisted"])
+def test_timestamp_failure_preserves_existing_audio_export_and_state(monkeypatch, tmp_path, failure):
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    before = _mirror_snapshot(media, state)
+    real = lm.file_times.set_times
+    warnings = []
+
+    def broken(fd, atime, mtime):
+        if failure == "rejected":
+            raise PermissionError(13, "fixture")
+        real(fd, atime, mtime + 2_000_000_000)
+
+    monkeypatch.setattr(lm.file_times, "set_times", broken)
+    monkeypatch.setattr(lm, "log_warn", lambda message, **_: warnings.append(message))
+    set_tracks("A", "B")
+    sp.snapshot = "two"
+    run()
+    assert _mirror_snapshot(media, state) == before
+    _no_new_media_or_staging(media, before)
+    expected = "(PermissionError)" if failure == "rejected" else "(TimestampUnavailable)"
+    assert any(expected in line for line in warnings)
+    monkeypatch.setattr(lm.file_times, "set_times", real)
+    run()
+    [added] = media.rglob("Artist - B.mp3")
+    assert added.stat().st_mtime_ns == _SOURCE_DATE_NS
+    assert _scoped_state(state, media, "p")["owned_audio"][added.name] == lm._audio_stat(added)
+
+
+@_SIMULATED
+def test_substituted_staging_path_cannot_redirect_dates_or_publish(monkeypatch, tmp_path):
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    before = _mirror_snapshot(media, state)
+    [existing] = media.rglob("Artist - C.mp3")
+    real = lm.file_times.set_times
+    substituted = []
+
+    def substitute(fd, atime, mtime):
+        [staging] = media.rglob(".songmirror-audio-*/audio.part")
+        staging.unlink()
+        staging.symlink_to(existing)
+        substituted.append(staging)
+        real(fd, atime, mtime + 7_000_000_000)
+
+    monkeypatch.setattr(lm.file_times, "set_times", substitute)
+    set_tracks("A", "B")
+    sp.snapshot = "two"
+    run()
+    assert len(substituted) == 1
+    assert _mirror_snapshot(media, state) == before
+    assert not list(media.rglob("Artist - B.mp3"))
+    # The substitute is retained for inspection, never removed or published.
+    assert substituted[0].is_symlink() and os.readlink(substituted[0]) == str(existing)
+
+
+def test_open_handle_date_survives_close_and_atomic_promotion(tmp_path):
+    stage, folder = tmp_path / "stage", tmp_path / "mirror"
+    folder.mkdir()
+    source = stage / "Album" / "Artist - A.mp3"
+    _synthetic_mp3(source, "A")
+    stamp = lm.file_times.representable(_SOURCE_DATE_NS + 123_456_789)
+    target, facts = lm._place_audio(stage, folder, "Album/Artist - A.mp3", 5, stamp=stamp)
+    assert target == folder / "Album" / "Artist - A.mp3" and target.read_bytes() == source.read_bytes()
+    assert target.stat().st_mtime_ns == stamp == facts[3] and lm._audio_stat(target) == facts
+    assert [path.name for path in folder.rglob("*")] == ["Album", "Artist - A.mp3"]
+
+
+def test_timestamp_handle_for_published_audio_cannot_write_bytes(tmp_path):
+    path = tmp_path / "Artist - A.mp3"
+    _synthetic_mp3(path, "A")
+    original = path.read_bytes()
+    stamp = lm.file_times.representable(_SOURCE_DATE_NS)
+    fd = lm.file_times.open_for_times(path)
+    try:
+        info = os.fstat(fd)
+        assert lm.file_times.is_plain_file(info) and lm._file_facts(info)[:2] == lm._audio_stat(path)[:2]
+        with pytest.raises(OSError):
+            os.write(fd, b"x")
+        lm.file_times.set_times(fd, info.st_atime_ns, stamp)
+    finally:
+        os.close(fd)
+    assert path.read_bytes() == original and path.stat().st_mtime_ns == stamp
+
+
+def test_windows_file_time_conversion_and_resolution(monkeypatch):
+    assert lm.file_times._filetime(0) == 116_444_736_000_000_000
+    assert lm.file_times._filetime(_SOURCE_DATE_NS + 199) == (_SOURCE_DATE_NS + 100) // 100 + 116_444_736_000_000_000
+    with pytest.raises(ValueError):
+        lm.file_times._filetime(-11_644_473_600 * 1_000_000_000)
+    monkeypatch.setattr(lm.file_times, "_WINDOWS", True)
+    monkeypatch.setattr(os, "supports_fd", os.supports_fd - {os.utime})
+    assert lm.file_times.supported()
+    assert lm.file_times.representable(_SOURCE_DATE_NS + 199) == _SOURCE_DATE_NS + 100
+    monkeypatch.setattr(lm.file_times, "_WINDOWS", False)
+    assert not lm.file_times.supported()
+    with pytest.raises(lm.file_times.TimestampUnavailable):
+        lm.file_times.set_times(0, 0, 0)
+
+
+@_SIMULATED
+def test_refresh_dates_verified_audio_through_attribute_handle_on_windows_apis(monkeypatch, tmp_path):
+    calls = _time_platform(monkeypatch, fd=False, nofollow=False, windows=True)
+    sp, set_tracks, run = _review_spotify(monkeypatch, tmp_path)
+    media, state = tmp_path / "media", tmp_path / "state.json"
+    set_tracks("A", "C")
+    run()
+    [a], [c] = media.rglob("Artist - A.mp3"), media.rglob("Artist - C.mp3")
+    saved = _scoped_state(state, media, "p")
+    a_before = a.read_bytes(), lm._audio_stat(a)
+    c.unlink()
+    _synthetic_mp3(c, "C", "Artist")
+    c_before = c.read_bytes(), lm._audio_stat(c)
+    for item in sp._items:
+        item["added_at"] = "2026-02-01T00:00:00Z"
+    calls["handle"].clear()
+    lm.refresh(lm._SpotifySource(sp), [{"id": "p", "name": "Mix", "snapshot_id": "one"}], media)
+    refreshed = int(datetime(2026, 2, 1, tzinfo=timezone.utc).timestamp()) * 1_000_000_000
+    now = lm._audio_stat(a)
+    assert a.read_bytes() == a_before[0] and now[:3] == a_before[1][:3] and now[3] == refreshed
+    assert (c.read_bytes(), lm._audio_stat(c)) == c_before
+    assert calls["open"] == [a.name] and calls["handle"] == [now[1]] and calls["path"] == []
+    recorded = _scoped_state(state, media, "p")
+    assert recorded["owned_audio"][a.name] == recorded["audio_stats"][a.name] == now
+    assert recorded["owned_audio"][c.name] == saved["owned_audio"][c.name] != c_before[1]
