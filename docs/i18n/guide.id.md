@@ -9,9 +9,8 @@ Jalankan sinkronisasi terjadwal di server sendiri, salin playlist sekali saja, a
 
 [![Jalankan dengan Docker][docker-start-badge]](#quick-start)
 [![GHCR][registry-badge]][registry-link]
-[![Dukung di Ko-fi][kofi-badge]][kofi-link]
 
-[Instalasi terpandu](#guided-install) · [Layanan yang didukung](#supported-services) · [Fitur](#features) · [Tangkapan layar](#screenshots) · [Dukung SongMirror](#support) · [Situs web][website-link]
+[Instalasi terpandu](#guided-install) · [Layanan yang didukung](#supported-services) · [Fitur](#features) · [Tangkapan layar](#screenshots) · [Situs web][website-link]
 
 <!-- LANGUAGE NAVIGATION -->
 <p align="center"><a href="../../README.md" lang="en">English</a> · <a href="README.ar.md" lang="ar" dir="rtl">العربية</a> · <a href="README.tr.md" lang="tr">Türkçe</a> · <a href="README.es.md" lang="es">Español</a> · <a href="README.zh.md" lang="zh">简体中文</a> · <a href="README.fr.md" lang="fr">Français</a> · <a href="README.pt.md" lang="pt">Português</a> · <a href="README.de.md" lang="de">Deutsch</a> · <a href="README.ja.md" lang="ja">日本語</a> · <a href="README.hi.md" lang="hi">हिन्दी</a> · <a href="README.bn.md" lang="bn">বাংলা</a> · <a href="README.id.md" lang="id">Bahasa Indonesia</a> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.it.md" lang="it">Italiano</a> · <a href="README.vi.md" lang="vi">Tiếng Việt</a></p>
@@ -61,7 +60,6 @@ Jalankan sinkronisasi terjadwal di server sendiri, salin playlist sekali saja, a
 - [🩺 Pemecahan masalah](#troubleshooting)
 - [📄 Lisensi](#license)
 
-- [Dukung SongMirror](#support)
 
 </details>
 
@@ -660,15 +658,6 @@ Menambahkan layanan lain: subkelas `MirrorTarget`, implementasikan metode ~8, ta
 Hak Cipta © 2026 [Ahnaf An Nafee](https://github.com/ahnafnafee).<br/>
 Proyek ini [MIT](../../LICENSE) berlisensi.
 
-<a id="support"></a>
-
-## Dukung SongMirror
-
-Dukungan Anda membantu membiayai pemeliharaan dan pengujian di berbagai layanan musik.
-
-[![Dukung di Ko-fi][kofi-badge]][kofi-link]
-[![Jadi sponsor di GitHub][sponsor-badge]][sponsor-link]
-
 [Beri bintang di GitHub][stars-link] · [Kembali ke atas](#readme-top)
 
 <!-- LINK GROUP -->
@@ -676,10 +665,6 @@ Dukungan Anda membantu membiayai pemeliharaan dan pengujian di berbagai layanan 
 [docker-start-badge]: https://img.shields.io/badge/Docker-CE4512?logo=docker&logoColor=white&style=for-the-badge
 [registry-badge]: https://img.shields.io/badge/GHCR-27221F?logo=github&logoColor=white&style=for-the-badge
 [registry-link]: https://github.com/ahnafnafee/songmirror/pkgs/container/songmirror
-[kofi-badge]: https://img.shields.io/badge/Ko--fi-8F3B25?logo=ko-fi&logoColor=white&style=for-the-badge
-[kofi-link]: https://ko-fi.com/ahnafnafee
-[sponsor-badge]: https://img.shields.io/badge/GitHub_Sponsors-27221F?logo=githubsponsors&logoColor=white&style=for-the-badge
-[sponsor-link]: https://github.com/sponsors/ahnafnafee
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/ahnafnafee/songmirror/ci.yml?branch=main&label=CI&style=flat-square
 [ci-link]: https://github.com/ahnafnafee/songmirror/actions/workflows/ci.yml
 [license-shield]: https://img.shields.io/badge/license-MIT-CE4512?style=flat-square

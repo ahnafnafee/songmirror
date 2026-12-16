@@ -9,9 +9,8 @@
 
 [![Docker로 실행][docker-start-badge]](#quick-start)
 [![GHCR][registry-badge]][registry-link]
-[![Ko-fi에서 후원하기][kofi-badge]][kofi-link]
 
-[설치 마법사](#guided-install) · [지원 서비스](#supported-services) · [특징](#features) · [스크린샷](guide.ko.md#screenshots) · [기여하기](#contributing) · [SongMirror 후원하기](#support) · [웹사이트][website-link]
+[설치 마법사](#guided-install) · [지원 서비스](#supported-services) · [특징](#features) · [스크린샷](guide.ko.md#screenshots) · [기여하기](#contributing) · [웹사이트][website-link]
 
 <!-- LANGUAGE NAVIGATION -->
 <p align="center"><a href="../../README.md" lang="en">English</a> · <a href="README.ar.md" lang="ar" dir="rtl">العربية</a> · <a href="README.tr.md" lang="tr">Türkçe</a> · <a href="README.es.md" lang="es">Español</a> · <a href="README.zh.md" lang="zh">简体中文</a> · <a href="README.fr.md" lang="fr">Français</a> · <a href="README.pt.md" lang="pt">Português</a> · <a href="README.de.md" lang="de">Deutsch</a> · <a href="README.ja.md" lang="ja">日本語</a> · <a href="README.hi.md" lang="hi">हिन्दी</a> · <a href="README.bn.md" lang="bn">বাংলা</a> · <a href="README.id.md" lang="id">Bahasa Indonesia</a> · <a href="README.ko.md" lang="ko">한국어</a> · <a href="README.it.md" lang="it">Italiano</a> · <a href="README.vi.md" lang="vi">Tiếng Việt</a></p>
@@ -100,15 +99,6 @@ script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main
 
 [GitHub에서 모든 기여자 보기](https://github.com/ahnafnafee/songmirror/graphs/contributors)
 
-<a id="support"></a>
-
-## SongMirror 후원하기
-
-후원금은 여러 음악 서비스의 연동을 유지하고 테스트하는 데 도움이 됩니다.
-
-[![Ko-fi에서 후원하기][kofi-badge]][kofi-link]
-[![GitHub에서 후원하기][sponsor-badge]][sponsor-link]
-
 [GitHub에서 별표 누르기][stars-link] · [맨 위로](#readme-top)
 
 <!-- LINK GROUP -->
@@ -116,10 +106,6 @@ script=$(curl -fsSL https://raw.githubusercontent.com/ahnafnafee/songmirror/main
 [docker-start-badge]: https://img.shields.io/badge/Docker-CE4512?logo=docker&logoColor=white&style=for-the-badge
 [registry-badge]: https://img.shields.io/badge/GHCR-27221F?logo=github&logoColor=white&style=for-the-badge
 [registry-link]: https://github.com/ahnafnafee/songmirror/pkgs/container/songmirror
-[kofi-badge]: https://img.shields.io/badge/Ko--fi-8F3B25?logo=ko-fi&logoColor=white&style=for-the-badge
-[kofi-link]: https://ko-fi.com/ahnafnafee
-[sponsor-badge]: https://img.shields.io/badge/GitHub_Sponsors-27221F?logo=githubsponsors&logoColor=white&style=for-the-badge
-[sponsor-link]: https://github.com/sponsors/ahnafnafee
 [ci-shield]: https://img.shields.io/github/actions/workflow/status/ahnafnafee/songmirror/ci.yml?branch=main&label=CI&style=flat-square
 [ci-link]: https://github.com/ahnafnafee/songmirror/actions/workflows/ci.yml
 [license-shield]: https://img.shields.io/badge/license-MIT-CE4512?style=flat-square

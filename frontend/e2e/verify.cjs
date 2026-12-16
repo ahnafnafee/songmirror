@@ -1761,14 +1761,11 @@ async function main() {
       console.log(`${faviconOk ? 'ok        ' : 'FAIL      '} favicon mark is proportional and fills the tile (ratio=${faviconGeometry.markRatio.toFixed(3)} coverage=${faviconGeometry.coverage.toFixed(3)})`)
       if (!faviconOk) results.push({ label: 'favicon mark geometry', overflow: true })
 
-      const kofi = ['Support on Ko-fi', 'https://ko-fi.com/ahnafnafee']
-      const secondaryProjectLinks = [
+      const projectLinks = [
         ['SongMirror on GitHub', 'https://github.com/ahnafnafee/songmirror'],
-        ['Sponsor on GitHub', 'https://github.com/sponsors/ahnafnafee'],
       ]
 
-      async function checkProjectLinks(scope, state, { centered = false, includesKofi = true } = {}) {
-        const projectLinks = includesKofi ? [kofi, ...secondaryProjectLinks] : secondaryProjectLinks
+      async function checkProjectLinks(scope, state, { centered = false } = {}) {
         const group = scope.getByRole('group', { name: 'Project links', exact: true })
         let linksOk = await group.isVisible() && await group.getByRole('link').count() === projectLinks.length
         const linkBoxes = []
@@ -1824,10 +1821,6 @@ async function main() {
       await page.setViewportSize({ width: 375, height: 900 })
       await page.reload({ waitUntil: 'networkidle' })
       await page.waitForSelector('text=Next check')
-      const donate = page.locator('[data-tour="shell-header"]').getByRole('link', { name: 'Donate', exact: true })
-      const donateOk = await donate.isVisible() && await donate.getAttribute('href') === kofi[1]
-      console.log(`${donateOk ? 'ok        ' : 'FAIL      '} mobile header exposes the Ko-fi link before opening the drawer`)
-      if (!donateOk) results.push({ label: 'mobile header Ko-fi link', overflow: true })
       await page.getByRole('button', { name: 'Open menu', exact: true }).click()
       await page.waitForSelector('#mobile-nav')
       await checkProjectLinks(page.locator('#mobile-nav'), 'mobile drawer')

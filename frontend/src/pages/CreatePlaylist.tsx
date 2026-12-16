@@ -46,6 +46,10 @@ const AMBIGUOUS_SCORE = 0.5
 const TRACKS_PER_PAGE = 100
 const REVIEW_TRACKS_PER_PAGE = 50
 
+function trackSearchQuery(track: ImportTrack): string {
+  return `${track.artist || ''} ${track.title || ''}`.trim()
+}
+
 function trackTone(track: ImportTrack): string {
   if (track.decision === 'unmatched') return 'bg-danger-soft text-danger'
   if (track.decision === 'skipped') return 'bg-neutral-soft text-neutral'
@@ -141,7 +145,7 @@ function resolveSourceMethod(value: string | undefined): SourceMethod {
 export default function CreatePlaylist() {
   useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { accounts } = useAccounts()
+  const { accounts, loading: loadingAccounts, error: accountsError, refresh: refreshAccounts } = useAccounts()
   const { settings } = useSettings()
   const tracksFieldId = useId()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -172,6 +176,7 @@ export default function CreatePlaylist() {
   const [error, setError] = useState('')
   const [searchModalTrack, setSearchModalTrack] = useState<ImportTrack | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [searchModeOverride, setSearchModeOverride] = useState<'text' | 'link' | null>(null)
   const [searchResults, setSearchResults] = useState<ImportSearchResult[]>([])
   const [searching, setSearching] = useState(false)
   const searchRequest = useRef<AbortController | null>(null)
@@ -205,6 +210,13 @@ export default function CreatePlaylist() {
   const destinationPlaylists = destinationPlaylistEntries[destinationAccount]?.playlists ?? []
   const destinationPlaylistsLoading = Boolean(destinationPlaylistEntries[destinationAccount]?.loading)
   const destinationAccountRecord = writableAccounts.find((a) => a.id === destinationAccount)
+  const searchProvider = job?.destination_provider ?? accounts?.find((account) => account.id === job?.destination_account
+    || (account.is_default && account.provider === job?.destination_account))?.provider
+  const youtubeSearch = searchProvider === 'ytmusic'
+  const originalQuery = searchModalTrack ? trackSearchQuery(searchModalTrack) : ''
+  const enteredLink = searchQuery.trim() !== originalQuery
+    && /^(?:https?:\/\/|(?:[\w-]+\.)+[\w-]+\/\S+$)/i.test(searchQuery.trim())
+  const searchMode = searchModeOverride ?? (enteredLink ? 'link' : 'text')
   const canPublish = Boolean(destinationAccountRecord?.public_playlists)
   const destinationAccountName = destinationAccountRecord?.name ?? t('This account')
 
@@ -457,7 +469,8 @@ export default function CreatePlaylist() {
 
   function openSearchModal(track: ImportTrack) {
     setSearchModalTrack(track)
-    setSearchQuery(`${track.artist || ''} ${track.title || ''}`.trim())
+    setSearchQuery(trackSearchQuery(track))
+    setSearchModeOverride(null)
     setSearchResults([])
     setSearchError('')
     setHasSearched(false)
@@ -485,7 +498,8 @@ export default function CreatePlaylist() {
     setSearchResults([])
     setHasSearched(false)
     try {
-      const results = await importApi.searchTrack(job.destination_account, query, controller.signal)
+      const results = await importApi.searchTrack(job.destination_account, query, controller.signal,
+        youtubeSearch ? searchMode : undefined)
       if (controller.signal.aborted) return
       setSearchResults(results)
       setHasSearched(true)
@@ -1523,6 +1537,21 @@ export default function CreatePlaylist() {
         widthClassName="max-w-xl"
       >
         <div className="flex flex-col gap-3">
+          {youtubeSearch && (
+            <fieldset disabled={searching || assigning}>
+              <Segmented
+                ariaLabel={t('Search for Track')}
+                options={[{ value: 'text', label: t('Text') }, { value: 'link', label: t('Paste a link') }]}
+                value={searchMode}
+                onChange={(value) => {
+                  setSearchModeOverride(value === 'link' ? 'link' : 'text')
+                  setSearchResults([])
+                  setSearchError('')
+                  setHasSearched(false)
+                }}
+              />
+            </fieldset>
+          )}
           <TextField
             label={t('Search')}
             value={searchQuery}
@@ -1533,8 +1562,8 @@ export default function CreatePlaylist() {
               setSearchError('')
               setHasSearched(false)
             }}
-            placeholder={t('Search by artist and title...')}
-            help={destinationAccountRecord?.provider === 'spotify'
+            placeholder={youtubeSearch && searchMode === 'link' ? t('Paste a link') : t('Search by artist and title...')}
+            help={searchProvider === 'spotify'
               ? t('You can also paste a Spotify track link or ID.')
               : undefined}
             onKeyDown={(e) => {
@@ -1549,6 +1578,16 @@ export default function CreatePlaylist() {
               {t('Search')}
             </Button>
           </div>
+          {!searchProvider && (loadingAccounts || accountsError) && (
+            <div role="status" className="flex items-center gap-2 text-sm text-text-3">
+              {loadingAccounts ? t('Loading accounts…') : (
+                <>
+                  {t('Could not load accounts: {{accountsError}}', { accountsError })}
+                  <Button variant="secondary" onClick={() => void refreshAccounts()}>{t('Retry')}</Button>
+                </>
+              )}
+            </div>
+          )}
 
           {searchError && (
             <div role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">{searchError}</div>

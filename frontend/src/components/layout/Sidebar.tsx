@@ -4,7 +4,6 @@ import { Link, NavLink } from 'react-router-dom'
 import {
   LuArrowLeftRight,
   LuGithub,
-  LuHeart,
   LuHistory,
   LuLayoutDashboard,
   LuLink2,
@@ -18,7 +17,6 @@ import {
   LuSettings2,
   LuX,
 } from 'react-icons/lu'
-import { SiGithubsponsors, SiKofi } from 'react-icons/si'
 import type { IconType } from 'react-icons'
 
 import songmirrorMark from '@/assets/brand/songmirror-mark.png'
@@ -27,8 +25,6 @@ import { cn } from '@/lib/cn'
 import { ThemeToggle } from './ThemeToggle'
 
 const REPO_URL = 'https://github.com/ahnafnafee/songmirror'
-const GITHUB_SPONSORS_URL = 'https://github.com/sponsors/ahnafnafee'
-const KOFI_URL = 'https://ko-fi.com/ahnafnafee'
 
 const NAV_ITEMS: Array<{ to: string; label: string; end: boolean; icon: IconType }> = [
   { to: '/', get label() { return t("Dashboard") }, end: true, icon: LuLayoutDashboard },
@@ -41,9 +37,7 @@ const NAV_ITEMS: Array<{ to: string; label: string; end: boolean; icon: IconType
   { to: '/settings', get label() { return t("Settings") }, end: false, icon: LuSettings2 },
 ]
 
-const PROJECT_LINKS: Array<{ href: string; label: string; short: string; icon: IconType; accent?: boolean }> = [
-  { href: KOFI_URL, get label() { return t("Support on Ko-fi") }, get short() { return t("Ko-fi") }, icon: SiKofi, accent: true },
-  { href: GITHUB_SPONSORS_URL, get label() { return t("Sponsor on GitHub") }, get short() { return t("Sponsor") }, icon: SiGithubsponsors },
+const PROJECT_LINKS: Array<{ href: string; label: string; short: string; icon: IconType }> = [
   { href: REPO_URL, get label() { return t("SongMirror on GitHub") }, get short() { return t("GitHub") }, icon: LuGithub },
 ]
 
@@ -185,17 +179,9 @@ export function Sidebar({ profile }: { profile?: ProfileControls }) {
           <Logo />
           <span className="truncate text-[14.5px] font-extrabold tracking-tight text-text">SongMirror</span>
         </Link>
-        <a
-          href={KOFI_URL}
-          target="_blank"
-          rel="noreferrer"
-          title={t("Support on Ko-fi")}
-          className="ms-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-control bg-accent-soft px-2.5 text-xs font-semibold text-accent hover:bg-surface-2"
-        >
-          <LuHeart className="size-4 shrink-0" aria-hidden="true" />
-          {t("Donate")}
-        </a>
-        <ThemeToggle variant="header" />
+        <div className="ms-auto">
+          <ThemeToggle variant="header" />
+        </div>
         <button
           type="button"
           className="inline-flex size-11 shrink-0 items-center justify-center rounded-control border border-border bg-surface-2 text-text"
@@ -261,13 +247,11 @@ function SignOutButton({ signOut, signingOut, iconOnly = false }: ProfileControl
   )
 }
 
-/** Support and source links: one row of three equal compact buttons, or an
- * icon-only stack in the collapsed rail. Ko-fi is the only tinted one, and it
- * stays soft so it never competes with a page's primary action. */
+/** Show the source link in the sidebar and mobile menu. */
 function ProjectLinks({ stacked = false }: { stacked?: boolean }) {
   useTranslation()
   return (
-    <div role="group" aria-label={t("Project links")} className={cn('grid gap-1', !stacked && 'grid-cols-3')}>
+    <div role="group" aria-label={t("Project links")} className="grid">
       {PROJECT_LINKS.map((item) => <ProjectLink key={item.href} item={item} iconOnly={stacked} />)}
     </div>
   )
@@ -291,10 +275,9 @@ function ProjectLink({ item, iconOnly }: { item: (typeof PROJECT_LINKS)[number];
       title={item.label}
       aria-label={item.label}
       className={cn(
-        // Icon over label keeps three equal tiles legible in the narrow rail.
         'flex min-w-0 flex-col items-center justify-center gap-1 rounded-[9px] px-1 text-xs font-medium transition-colors duration-fast',
         iconOnly ? 'h-10' : 'h-12',
-        item.accent ? 'bg-accent-soft text-accent hover:text-accent-hover' : 'text-text-2 hover:bg-surface-2 hover:text-text',
+        'text-text-2 hover:bg-surface-2 hover:text-text',
       )}
     >
       <item.icon className="size-4 shrink-0" aria-hidden="true" />

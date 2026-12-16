@@ -949,18 +949,40 @@ class YTMusicTarget(MirrorTarget):
     def search_candidates(self, query, *, limit=5):
         return self._catalog_candidates(self._ytm, query, limit, retry=True)
 
+    def search_import_catalog(self, query, *, limit, mode="auto"):
+        query, mode = self.prepare_import_query(query, mode)
+        return self._catalog_candidates(self._ytm, query, limit, retry=True, mode=mode)
+
     @classmethod
-    def search_public_catalog(cls, query, *, limit):
+    def search_public_catalog(cls, query, *, limit, mode="auto"):
         """Interactive lookup uses a separate anonymous client and surfaces throttling immediately."""
         from ytmusicapi import YTMusic
 
-        return cls._catalog_candidates(YTMusic(), query, limit, retry=False)
+        query, mode = cls.prepare_import_query(query, mode)
+        return cls._catalog_candidates(YTMusic(), query, limit, retry=False, mode=mode)
 
     @classmethod
-    def _catalog_candidates(cls, client, query, limit, *, retry):
+    def prepare_import_query(cls, query, mode):
+        """Resolve an explicit link to a video ID without setting up a catalog client."""
+        query = str(query or "").strip()
+        if mode == "auto":
+            looks_like_link = query.lower().startswith(("http://", "https://")) or re.fullmatch(
+                r"(?:[\w-]+\.)+[\w-]+/\S+", query
+            )
+            mode = "link" if looks_like_link else "text"
+        if mode == "link":
+            if any(char.isspace() for char in query):
+                raise ValueError("Paste a YouTube Music track link without spaces.")
+            query = cls.normalize_manual_track_id(query)
+        return query, mode
+
+    @classmethod
+    def _catalog_candidates(cls, client, query, limit, *, retry, mode="text"):
         query = str(query or "").strip()
         if not query:
             return []
+        if mode == "link":
+            return cls._lookup_video(client, query, retry=retry)
         out = []
         seen = set()
         for filt in ("songs", "videos"):
@@ -987,6 +1009,25 @@ class YTMusicTarget(MirrorTarget):
             if out:
                 return out
         return out
+
+    @classmethod
+    def _lookup_video(cls, client, video_id, *, retry):
+        def fetch():
+            return client.get_song(video_id)
+
+        song = _with_backoff(fetch, "get_song") if retry else fetch()
+        details = song.get("videoDetails") or {}
+        if (song.get("playabilityStatus") or {}).get("status") != "OK":
+            return []
+        if details.get("videoId") != video_id or not details.get("title"):
+            return []
+        return [cls._normalize_search_result({
+            "videoId": video_id,
+            "title": details["title"],
+            "author": _artist_from_channel(details.get("author")),
+            "duration_seconds": _parse_count(details.get("lengthSeconds")),
+            "thumbnails": (details.get("thumbnail") or {}).get("thumbnails"),
+        })]
 
     def _search(self, track, primary):
         """Resolve via ytmusicapi's public search (no Data API quota). Prefer a
