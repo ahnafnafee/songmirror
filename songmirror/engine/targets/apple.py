@@ -74,6 +74,18 @@ def _is_library_id(target_id):
     return str(target_id or "").startswith("i.")
 
 
+def _apple_error_document(response):
+    try:
+        payload = response.json()
+    except (TypeError, ValueError):
+        return {}
+    errors = payload.get("errors") if isinstance(payload, dict) else None
+    if not isinstance(errors, list) or not errors:
+        return {}
+    row = errors[0]
+    return row if isinstance(row, dict) else {}
+
+
 def _normalized_playlist_track(track):
     attrs = track.get("attributes", {})
     play_params = attrs.get("playParams") or {}
@@ -137,7 +149,7 @@ class AppleMusicTarget(MirrorTarget):
         self._session = requests.Session()
         self._session.headers.update(headers)
 
-    def _request(self, method, url, *, params=None, json_body=None, ok404=False):
+    def _request(self, method, url, *, params=None, json_body=None, ok404=False, handled_statuses=()):
         """One amp-api call over the pooled session. GETs retry with exponential
         backoff on network resets / 5xx; 429s back off on every method (a
         rate-limited call never executed); other mutation failures are
@@ -166,6 +178,9 @@ class AppleMusicTarget(MirrorTarget):
                     "Apple Music library access requires an active Apple Music subscription. "
                     "This account can still transfer public Apple Music playlist links out."
                 )
+            # Some callers need the provider's error body to classify a refusal.
+            if r.status_code in handled_statuses:
+                return r
             if r.status_code == 404 and ok404:
                 return None
             if r.status_code == 429:
@@ -372,26 +387,51 @@ class AppleMusicTarget(MirrorTarget):
         return self.playlist_tracks(self._favorite_playlist())
 
     def add_favorite_tracks(self, target_ids):
+        written = []
         for target_id in target_ids:
-            self._favorites_write("POST", target_id)
+            if self._favorites_write("POST", target_id):
+                written.append(str(target_id))
             polite_sleep(0.4)
+        return written
 
     def remove_favorite_track(self, track):
         target_id = self.track_id(track)
         if not target_id:
-            return
-        self._favorites_write("DELETE", target_id)
+            return False
+        removed = self._favorites_write("DELETE", target_id)
         polite_sleep(0.4)
+        return removed
 
     def _favorites_write(self, method, target_id):
+        """Return False for an individual song refusal so sync can retain its baseline."""
         response = self._request(
             method,
             _FAVORITES_URL,
             params={"ids[songs]": str(target_id)},
-            ok404=True,
+            handled_statuses=(400, 404) if method == "DELETE" else (404,),
         )
-        if response is None:
-            raise TargetWriteUnavailableError(_FAVORITES_WRITE_UNAVAILABLE)
+        if response.status_code == 404:
+            row = _apple_error_document(response)
+            code = str(row.get("code") or "").strip()
+            title = str(row.get("title") or "").strip().casefold()
+            if code == "40401" or title == "path not found":
+                raise TargetWriteUnavailableError(_FAVORITES_WRITE_UNAVAILABLE)
+            detail = row.get("detail") or row.get("title") or "resource not found"
+            log_warn(
+                f"Apple Music could not {method.lower()} favorite for catalog song {target_id}: {detail}",
+                tag=self.tag,
+            )
+            if method == "POST":
+                self._evict_catalog_id(target_id)
+            return False
+        if response.status_code == 400 and method == "DELETE":
+            log_warn(
+                f"Apple Music rejected removing favorite {target_id} "
+                f"({response.status_code}); third-party unfavorite may be unavailable",
+                tag=self.tag,
+            )
+            return False
+        return True
 
     def track_id(self, track):
         return track.get("catalog_id")
