@@ -5,10 +5,13 @@ the provider transport.  The shared runner can therefore treat these seven
 otherwise-different collections as one logical resource.
 """
 
+from unittest.mock import Mock
+
 import pytest
+import requests
 
 from songmirror.engine.config import SPOTIFY_SCOPE
-from songmirror.engine.targets.base import TargetAuthError, TargetWriteUnavailableError
+from songmirror.engine.targets.base import TargetAuthError, TargetTransientError, TargetWriteUnavailableError
 from songmirror.engine.targets.amazon_music import AmazonMusicTarget
 from songmirror.engine.targets.apple import AppleMusicTarget
 from songmirror.engine.targets.deezer import DeezerTarget
@@ -354,8 +357,6 @@ def test_apple_music_favorite_songs_contract_uses_tagged_system_playlist(monkeyp
     from songmirror.engine.targets import apple
 
     target = AppleMusicTarget.__new__(AppleMusicTarget)
-    calls = []
-
     favorite_playlist = {
         "id": "p.favorites",
         "attributes": {"name": "Favorite Songs", "tags": ["favorited"]},
@@ -371,8 +372,9 @@ def test_apple_music_favorite_songs_contract_uses_tagged_system_playlist(monkeyp
         },
     }
 
-    def request(method, url, *, params=None, json_body=None, ok404=False):
-        calls.append((method, url, params, json_body, ok404))
+    favorite_calls = []
+
+    def session_request(method, url, *, params=None, json=None, timeout=None):
         if url.endswith("/me/library/playlists"):
             playlist = {
                 **favorite_playlist,
@@ -380,18 +382,12 @@ def test_apple_music_favorite_songs_contract_uses_tagged_system_playlist(monkeyp
             }
             if (params or {}).get("extend") != "tags":
                 playlist["attributes"].pop("tags")
-            return _Response({"data": [playlist]})
+            return _HttpResponse(200, {"data": [playlist]})
         if url.endswith("/p.favorites/tracks"):
-            return _Response({"data": [track]})
-        return _Response()
-
-    favorite_calls = []
-
-    def session_request(method, url, *, params=None, json=None, timeout=None):
+            return _HttpResponse(200, {"data": [track]})
         favorite_calls.append((method, url, params))
         return _HttpResponse(202)
 
-    target._request = request
     target._session = type("S", (), {})()
     target._session.request = session_request
     monkeypatch.setattr(apple, "polite_sleep", lambda _seconds: None)
@@ -471,6 +467,55 @@ def test_apple_music_favorites_write_skips_per_song_resource_404(monkeypatch):
     assert written == ["apple-ok", "apple-ok-2"]
     assert evicted == ["apple-bad"]
     assert calls == ["apple-ok", "apple-bad", "apple-ok-2"]
+
+
+@pytest.fixture
+def apple_favorites(monkeypatch):
+    from songmirror.engine.targets import apple
+
+    target = AppleMusicTarget.__new__(AppleMusicTarget)
+    target.tag = "apple"
+    target._session = Mock()
+    monkeypatch.setattr(apple, "polite_sleep", lambda _seconds: None)
+    return target
+
+
+@pytest.mark.parametrize("status", [400, 404])
+def test_apple_rejected_unfavorite_reports_skipped(apple_favorites, status):
+    target = apple_favorites
+    target._session.request.return_value = _HttpResponse(status, {"errors": [{"title": "Resource Not Found"}]})
+    assert target.resource_remove(target.favorite_tracks_resource(), {"catalog_id": "apple-1"}) is False
+    target._session.request.assert_called_once()
+
+
+def test_apple_unfavorite_without_catalog_id_reports_skipped(apple_favorites):
+    target = apple_favorites
+    assert target.resource_remove(target.favorite_tracks_resource(), {}) is False
+    target._session.request.assert_not_called()
+
+
+def test_apple_favorites_retry_rate_limit_once(apple_favorites, monkeypatch):
+    from songmirror.engine.targets import apple
+
+    target = apple_favorites
+    waits = []
+    monkeypatch.setattr(apple.time, "sleep", waits.append)
+    limited = _HttpResponse(429, headers={"Retry-After": "7"})
+    target._session.request.side_effect = [limited, _HttpResponse(202), limited, limited]
+    assert target.add_favorite_tracks(["apple-1"]) == ["apple-1"]
+    with pytest.raises(TargetTransientError) as error:
+        target.remove_favorite_track({"catalog_id": "apple-2"})
+    assert error.value.retry_after == 7
+    assert len(waits) == 2 and all(wait >= 7 for wait in waits)
+    assert target._session.request.call_count == 4
+
+
+def test_apple_favorites_transport_failure_is_transient_without_replay(apple_favorites):
+    target = apple_favorites
+    target._session.request.side_effect = requests.ConnectionError("reset")
+    with pytest.raises(TargetTransientError, match="transport failure"):
+        target.add_favorite_tracks(["apple-1"])
+    target._session.request.assert_called_once()
 
 
 def test_youtube_music_liked_music_contract_uses_rating_api(monkeypatch):

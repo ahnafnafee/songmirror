@@ -2,7 +2,6 @@
 Apple Developer account). Writes go to the same endpoints music.apple.com uses.
 """
 
-import json
 import random
 import time
 
@@ -78,30 +77,13 @@ def _is_library_id(target_id):
 def _apple_error_document(response):
     try:
         payload = response.json()
-    except (json.JSONDecodeError, TypeError, ValueError):
+    except (TypeError, ValueError):
         return {}
-    errors = payload.get("errors")
+    errors = payload.get("errors") if isinstance(payload, dict) else None
     if not isinstance(errors, list) or not errors:
         return {}
     row = errors[0]
     return row if isinstance(row, dict) else {}
-
-
-def _favorites_write_is_endpoint_unavailable(response):
-    """True when /me/favorites itself is missing, not when one catalog song refused."""
-    if response.status_code != 404:
-        return False
-    row = _apple_error_document(response)
-    code = str(row.get("code") or "").strip()
-    title = str(row.get("title") or "").strip().casefold()
-    if code == "40401" or title == "path not found":
-        return True
-    # A per-catalog-song refusal still carries ids[songs] on the request line.
-    detail = str(row.get("detail") or "").casefold()
-    if title == "resource not found" or "does not exist" in detail:
-        return False
-    # Unknown 404 on a targeted song write: treat as a single-item failure.
-    return False
 
 
 def _normalized_playlist_track(track):
@@ -167,7 +149,7 @@ class AppleMusicTarget(MirrorTarget):
         self._session = requests.Session()
         self._session.headers.update(headers)
 
-    def _request(self, method, url, *, params=None, json_body=None, ok404=False):
+    def _request(self, method, url, *, params=None, json_body=None, ok404=False, handled_statuses=()):
         """One amp-api call over the pooled session. GETs retry with exponential
         backoff on network resets / 5xx; 429s back off on every method (a
         rate-limited call never executed); other mutation failures are
@@ -196,6 +178,9 @@ class AppleMusicTarget(MirrorTarget):
                     "Apple Music library access requires an active Apple Music subscription. "
                     "This account can still transfer public Apple Music playlist links out."
                 )
+            # Some callers need the provider's error body to classify a refusal.
+            if r.status_code in handled_statuses:
+                return r
             if r.status_code == 404 and ok404:
                 return None
             if r.status_code == 429:
@@ -412,32 +397,25 @@ class AppleMusicTarget(MirrorTarget):
     def remove_favorite_track(self, track):
         target_id = self.track_id(track)
         if not target_id:
-            return
-        self._favorites_write("DELETE", target_id)
+            return False
+        removed = self._favorites_write("DELETE", target_id)
         polite_sleep(0.4)
+        return removed
 
     def _favorites_write(self, method, target_id):
-        """Return True when the write succeeded or can be skipped as a no-op."""
-        response = self._session.request(
+        """Return False for an individual song refusal so sync can retain its baseline."""
+        response = self._request(
             method,
             _FAVORITES_URL,
             params={"ids[songs]": str(target_id)},
-            timeout=REQUEST_TIMEOUT,
+            handled_statuses=(400, 404) if method == "DELETE" else (404,),
         )
-        if response.status_code in (401, 403):
-            raise TargetAuthError(
-                f"Apple rejected {method} {_FAVORITES_URL.split('/v1/')[-1]} ({response.status_code}). "
-                "Re-capture APPLE_BEARER_TOKEN / APPLE_USER_TOKEN from music.apple.com DevTools."
-            )
-        if is_cloud_library_denial(response):
-            raise TargetCapabilityError(
-                "Apple Music library access requires an active Apple Music subscription. "
-                "This account can still transfer public Apple Music playlist links out."
-            )
         if response.status_code == 404:
-            if _favorites_write_is_endpoint_unavailable(response):
-                raise TargetWriteUnavailableError(_FAVORITES_WRITE_UNAVAILABLE)
             row = _apple_error_document(response)
+            code = str(row.get("code") or "").strip()
+            title = str(row.get("title") or "").strip().casefold()
+            if code == "40401" or title == "path not found":
+                raise TargetWriteUnavailableError(_FAVORITES_WRITE_UNAVAILABLE)
             detail = row.get("detail") or row.get("title") or "resource not found"
             log_warn(
                 f"Apple Music could not {method.lower()} favorite for catalog song {target_id}: {detail}",
@@ -453,22 +431,6 @@ class AppleMusicTarget(MirrorTarget):
                 tag=self.tag,
             )
             return False
-        if response.status_code == 429:
-            path = _FAVORITES_URL.split("/v1/")[-1]
-            retry_after = float(response.headers.get("Retry-After") or 10)
-            raise TargetTransientError(
-                f"Apple kept returning HTTP 429 for {path}",
-                retry_after=retry_after,
-            )
-        try:
-            response.raise_for_status()
-        except requests.HTTPError as exc:
-            if response.status_code >= 500:
-                path = _FAVORITES_URL.split("/v1/")[-1]
-                raise TargetTransientError(
-                    f"Apple Music kept returning HTTP {response.status_code} for {method} {path}"
-                ) from exc
-            raise
         return True
 
     def track_id(self, track):
