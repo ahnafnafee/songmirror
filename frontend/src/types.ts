@@ -827,6 +827,7 @@ export interface ImportJob {
   source_name?: string
   source_description?: string
   destination_account: string
+  destination_provider?: string | null
   destination_playlist_id?: string
   destination_name: string
   destination_description: string

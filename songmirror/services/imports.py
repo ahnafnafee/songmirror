@@ -39,6 +39,7 @@ from .import_models import (
     ImportJob,
     ImportJobResponse,
     ImportListResponse,
+    ImportSearchMode,
     ImportSourceKind,
     ImportStatus,
     ImportTrack,
@@ -202,6 +203,7 @@ class ImportService:
             source_name=row.get("source_name"),
             source_description=row.get("source_description"),
             destination_account=row["destination_account"],
+            destination_provider=self._provider_of(row["destination_account"]),
             destination_playlist_id=row.get("destination_playlist_id"),
             destination_name=row["destination_name"],
             destination_description=row.get("destination_description") or "",
@@ -750,11 +752,13 @@ class ImportService:
 
         return await asyncio.to_thread(self._with_conn, write)
 
-    async def search_track(self, account: str, query: str, *, limit: int = 10) -> list[dict]:
+    async def search_track(
+        self, account: str, query: str, *, limit: int = 10, mode: ImportSearchMode | None = None
+    ) -> list[dict]:
         """Search a destination account's catalog for manual track assignment."""
-        return await asyncio.to_thread(self._search_track, account, query, limit)
+        return await asyncio.to_thread(self._search_track, account, query, limit, mode)
 
-    def _search_track(self, account: str, query: str, limit: int) -> list[dict]:
+    def _search_track(self, account: str, query: str, limit: int, mode: ImportSearchMode | None) -> list[dict]:
         account_id = self._account(account)
         provider = self._provider_of(account_id)
         if not is_peer(provider) or not supports_playlist_writes(provider):
@@ -765,6 +769,10 @@ class ImportService:
         if not query:
             raise ImportServiceError("query is required")
         limit = max(1, min(int(limit or 10), 25))
+        if mode is None:
+            mode = "text" if provider == "ytmusic" else "auto"
+        elif mode != "auto" and provider != "ytmusic":
+            raise ImportServiceError("explicit search modes are only supported for YouTube Music")
 
         if provider == "ytmusic" and self._profiles is not None:
             profile = self._profiles.resolve(account_id)
@@ -774,6 +782,11 @@ class ImportService:
                 raise ImportServiceError("destination account is not connected")
             search = ytmusic.YTMusicTarget.search_public_catalog
         else:
+            if provider == "ytmusic":
+                try:
+                    query, mode = ytmusic.YTMusicTarget.prepare_import_query(query, mode)
+                except ValueError as exc:
+                    raise ImportServiceError(str(exc)) from exc
             self._require_settings().apply_to_env()
             opts = parse_args([])
             opts.account_profiles = self._profiles
@@ -787,7 +800,8 @@ class ImportService:
                 raise ImportServiceError("destination provider does not support catalog search")
 
         try:
-            raw = search(query, limit=limit)
+            options = {"mode": mode} if mode != "auto" else {}
+            raw = search(query, limit=limit, **options)
         except Exception as exc:
             raise ImportServiceError(f"catalog search failed: {exc}") from exc
 
