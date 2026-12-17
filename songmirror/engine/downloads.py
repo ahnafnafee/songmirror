@@ -343,7 +343,8 @@ def _embed_cover(path, data):
 
 
 def build_m3u(tracks, file_by_isrc, file_by_key, all_rels, newest_first=True, *, resolved=None):
-    """Render the same associations used for download state."""
+    """Render the same associations used for download state. A native export
+    (newest_first=None) lists only current source entries."""
     if resolved is None:
         resolved = [file_by_isrc.get(t.get("isrc")) or next(
             (file_by_key[key] for key in t["keys"] if key in file_by_key), None) for t in tracks]
@@ -357,7 +358,7 @@ def build_m3u(tracks, file_by_isrc, file_by_key, all_rels, newest_first=True, *,
         used.add(rel)
         lines.append(f"#EXTINF:{int((track['duration_ms'] or 0) / 1000)},{track['artist']} - {track['name']}")
         lines.append(rel)
-    for rel in all_rels:
+    for rel in all_rels if newest_first is not None else ():
         if rel not in used:
             used.add(rel)
             lines.append(rel)
@@ -365,6 +366,8 @@ def build_m3u(tracks, file_by_isrc, file_by_key, all_rels, newest_first=True, *,
 
 
 def _recording_paths(folder, tracks, audio_files):
+    """Files for each track, files whose match is uncertain, and, by track
+    position, files that only their measured length ruled out."""
     by_isrc, by_key, by_stem, tags, identities = {}, {}, {}, {}, {}
     for rel, audio in audio_files.items():
         isrcs = {str(i).strip().upper() for i in audio.get("isrc") or ()}
@@ -374,18 +377,26 @@ def _recording_paths(folder, tracks, audio_files):
         info = (folder / rel).stat()
         identities[rel] = (info.st_dev, info.st_ino)
         for isrc in isrcs:
-            by_isrc.setdefault(isrc, rel)
+            by_isrc.setdefault(isrc, []).append(rel)
         for key in _tag_keys(title, artists)[:1]:
             by_key.setdefault(key, []).append(rel)
         by_stem.setdefault(_norm(Path(rel).stem), []).append(rel)
 
-    claims, resolved, uncertain = {}, [], set()
-    for track in tracks:
+    claims, resolved, uncertain, mismatched = {}, [], set(), {}
+    for position, track in enumerate(tracks):
+        wrong = set()
+
+        def right_length(candidate):
+            if not local_library.wrong_length(audio_files[candidate], track.get("duration_ms")):
+                return True
+            wrong.add(candidate)
+            return False
+
         isrc = track.get("isrc")
         title = _norm(track["name"])
         full = _norm(track["artist"])
         primary = _norm(track["artist"].split(",")[0])
-        rel = by_isrc.get(isrc)
+        rel = next(filter(right_length, by_isrc.get(isrc, ())), None)
         if not rel and title and full:
             # A full-credit filename can disambiguate a shortened artist tag.
             # A conflicting ISRC, title or complete credit remains disqualifying.
@@ -395,7 +406,7 @@ def _recording_paths(folder, tracks, audio_files):
                 for candidate in paths:
                     codes, tagged_title, tagged_artist = tags[candidate]
                     if ((not isrc or not codes or isrc in codes) and tagged_title in ("", title)
-                            and tagged_artist in ("", full, primary)):
+                            and tagged_artist in ("", full, primary) and right_length(candidate)):
                         eligible.append(candidate)
                 uncertain.update(paths)
                 if eligible:
@@ -403,6 +414,9 @@ def _recording_paths(folder, tracks, audio_files):
                     break
             if full != primary:
                 uncertain.update(by_key.get(f"{primary}|{title}", ()))
+        uncertain |= wrong
+        if wrong and not rel:
+            mismatched[position] = wrong
         if rel:
             claims.setdefault(identities[rel], []).append((isrc, title, full, track.get("duration_ms")))
         resolved.append(rel)
@@ -416,7 +430,7 @@ def _recording_paths(folder, tracks, audio_files):
         if len(ids) > 1 or duration_conflict or (not same_isrc and len({row[1:3] for row in recordings}) > 1):
             conflicts.add(identity)
     rejected = {rel for rel, identity in identities.items() if identity in conflicts}
-    return [None if rel in rejected else rel for rel in resolved], uncertain | rejected
+    return [None if rel in rejected else rel for rel in resolved], uncertain | rejected, mismatched
 
 
 def _write_export(path, lines):
@@ -470,7 +484,7 @@ def finalize_folder(folder, tracks, newest_first=True, *, omit_unmatched=(), ren
         if (_existing_audio(folder, rel) and (audio := _read_audio(path)) is not None
                 and (verify_audio is None or verify_audio(path, rel))):
             audio_files[rel] = audio
-    resolved, uncertain = _recording_paths(folder, tracks, audio_files)
+    resolved, uncertain, _ = _recording_paths(folder, tracks, audio_files)
     selected = {rel: track for track, rel in zip(tracks, resolved) if rel}
     stamped = 0
     if update:
@@ -717,14 +731,17 @@ def _download_queries(batch, folder, owner, deadline, *, split, facts, owned):
         else:
             if code or skipped or added + misses != len(batch):
                 return 0, set(), True
+            tracks = [track for track, _ in batch]
+            discarded, retryable = _discard_wrong_lengths(stage, tracks)
+            added -= discarded
             unavailable = set()
             if misses:
-                _, _, _, matched, missing = finalize_folder(
-                    stage, [track for track, _ in batch], render=False, update=False)
+                _, _, _, matched, missing = finalize_folder(stage, tracks, render=False, update=False)
+                missing = set(missing) - retryable
                 if len(missing) != misses or len(set(matched.values())) != added:
                     return 0, set(), True
                 unavailable.update(missing)
-            if not _place_batch(stage, folder, owner, added, remaining, facts, owned, [track for track, _ in batch]):
+            if not _place_batch(stage, folder, owner, added, remaining, facts, owned, tracks):
                 return 0, set(), True
             return added, unavailable, False
     # spotDL resolves the whole query list before starting any download.
@@ -885,7 +902,7 @@ def _promote_audio(staged, target):
         os.link(staged, target, follow_symlinks=False)
 
 
-def _place_audio(stage, folder, relative, timeout, *, stamp=None, owner=None):
+def _place_audio(stage, folder, relative, timeout, *, stamp=None, owner=None, duration_ms=None):
     source = stage / relative
 
     def usable_target(path):
@@ -900,7 +917,8 @@ def _place_audio(stage, folder, relative, timeout, *, stamp=None, owner=None):
             raise ValueError("Acquisition conflicts with an existing path")
         if filecmp.cmp(source, path, shallow=False):
             return True
-        if _decode_audio(path, timeout):
+        # Keep a readable recording of the wrong length, but publish beside it.
+        if _decode_audio(path, timeout) and not local_library.wrong_length(_read_audio(path), duration_ms):
             raise ValueError("Acquisition conflicts with an existing recording")
         return False
 
@@ -973,6 +991,21 @@ def _place_audio(stage, folder, relative, timeout, *, stamp=None, owner=None):
     raise PermissionError("Published audio could not be verified")
 
 
+def _discard_wrong_lengths(stage, tracks):
+    """Drop acquisitions of the wrong length from private staging, so their
+    tracks stay retryable without holding back the rest of the batch."""
+    audio = {path.relative_to(stage).as_posix(): recording for path in sorted(_mirror_audio_paths(stage))
+             if (recording := _read_audio(path)) is not None}
+    resolved, _, mismatched = _recording_paths(stage, tracks, audio)
+    wrong = set().union(*mismatched.values()) - set(resolved)
+    for rel in wrong:
+        (stage / rel).unlink()
+    if wrong:
+        log_warn(f"Discarded {len(wrong)} download(s) whose length does not match the requested track. "
+                 "They will be retried.", tag="local")
+    return len(wrong), {tracks[position]["id"] for position, files in mismatched.items() if files & wrong}
+
+
 def _place_batch(stage, folder, owner, count, timeout, facts, owned, tracks):
     paths = sorted(path.relative_to(stage).as_posix() for path in _mirror_audio_paths(stage))
     if len(paths) != count:
@@ -984,7 +1017,7 @@ def _place_batch(stage, folder, owner, count, timeout, facts, owned, tracks):
         if path is None or path.stat().st_nlink != 1 or (recording := _read_audio(path)) is None:
             return False
         audio[rel] = recording
-    resolved, _ = _recording_paths(stage, tracks, audio)
+    resolved, _, _ = _recording_paths(stage, tracks, audio)
     selected = {rel: track for track, rel in zip(tracks, resolved) if rel}
     img_cache = {}
     backfill = os.getenv("LOCAL_MIRROR_TAG_BACKFILL", "1") != "0"
@@ -998,9 +1031,11 @@ def _place_batch(stage, folder, owner, count, timeout, facts, owned, tracks):
         if not all(_decode_audio(stage / rel, timeout) for rel in paths) or not _owned_by(folder, owner):
             return False
         for rel in paths:
-            when = selected.get(rel, {}).get("when")
+            track = selected.get(rel, {})
+            when = track.get("when")
             stamp = file_times.representable(int(when.timestamp() * 1_000_000_000)) if when else None
-            dst, placed_facts = _place_audio(stage, folder, rel, timeout, stamp=stamp, owner=owner)
+            dst, placed_facts = _place_audio(stage, folder, rel, timeout, stamp=stamp, owner=owner,
+                                             duration_ms=track.get("duration_ms"))
             relative = dst.relative_to(folder).as_posix()
             if placed_facts is not None:
                 facts[relative] = owned[relative] = placed_facts

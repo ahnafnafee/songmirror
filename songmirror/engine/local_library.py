@@ -30,6 +30,18 @@ TAG = "local"
 # *_cache.json files rather than making this smarter.
 _INDEX_CACHE = {}
 
+# spotDL accepts audio up to about 14 seconds from the catalog length. A tighter
+# limit would reject its valid results and download them again on every pass.
+MEASURED_DURATION_TOLERANCE_MS = 15_000
+
+
+def wrong_length(audio, duration_ms):
+    """Whether a file's measured length rules it out for the requested duration."""
+    length = getattr(getattr(audio, "info", None), "length", None)
+    if not all(isinstance(value, (int, float)) and value > 0 for value in (length, duration_ms)):
+        return False  # Either length is unknown.
+    return abs(length * 1000 - duration_ms) > MEASURED_DURATION_TOLERANCE_MS
+
 
 def _downloads():
     """Imported at call time: downloads imports this module, so a module-level
@@ -99,21 +111,25 @@ def index(root, refresh=False):
 
 def find(track, idx):
     """Path of a local file for this track, or None. ISRC first, then the fuzzy
-    name key, so a library rip carrying no ISRC still matches."""
+    name key, so a library rip carrying no ISRC still matches. A file of the
+    wrong length is passed over, leaving the track to be downloaded."""
     if not track:
         return None
     isrc = normalize_isrc(track.get("isrc"))
     if isrc:
         hit = idx["by_isrc"].get(isrc)
-        if hit:
+        if hit and not wrong_length(_tags(hit), track.get("duration_ms")):
             return hit
     name = track.get("name") or ""
     if not name:
         return None
     hit = idx["by_key"].get(track_key(name, track_artist(track)))
-    if hit and isrc and (existing := normalize_isrc(_first(_tags(hit), "isrc"))) and existing != isrc:
+    if not hit:
         return None
-    return hit
+    tags = _tags(hit)
+    if isrc and (existing := normalize_isrc(_first(tags, "isrc"))) and existing != isrc:
+        return None
+    return None if wrong_length(tags, track.get("duration_ms")) else hit
 
 
 def place(src, folder, track):

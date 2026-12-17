@@ -108,14 +108,54 @@ def test_partial_credits_never_replace_a_missing_duet(tmp_path):
     assert simulate(True, hardlinked=True) == ({}, ["duet", "solo", "duet"], [])
 
 
+def _recording(path, seconds, isrc=None):
+    path.write_bytes((bytes.fromhex("fffb9064") + bytes(413)) * round(seconds * 44100 / 1152))
+    tags = EasyID3()
+    tags["artist"], tags["title"] = ["Star"], ["Song"]
+    if isrc:
+        tags["isrc"] = [isrc]
+    tags.save(path)
+
+
+@pytest.mark.parametrize("order", [None, True])
+@pytest.mark.parametrize("isrc", [None, "USAAA2400001"])
+def test_one_source_row_rejects_audio_of_the_wrong_length(tmp_path, order, isrc):
+    wrong = tmp_path / "A - wrong copy.mp3"
+    _recording(wrong, 91, isrc)
+    original = wrong.read_bytes()
+    [row] = downloads._read_tracks_from_web_rows([
+        {"id": "long", "name": "Song", "artists": ["Star"], "added_at": "2025-01-01T00:00:00Z"}])
+    row["isrc"] = isrc
+
+    def finalize(duration_ms):
+        row["duration_ms"] = duration_ms
+        *_, files, missing = downloads.finalize_folder(tmp_path, [row], newest_first=order)
+        lines = (tmp_path / f"{tmp_path.name}.m3u8").read_text().splitlines()
+        return files, missing, [line for line in lines if not line.startswith("#")]
+
+    assert finalize(380_000) == ({}, ["long"], [])
+    assert wrong.read_bytes() == original
+    for usable in (None, 0, 91_000, 100_000):  # Unknown or comparable lengths still match.
+        assert finalize(usable) == ({"long": wrong.name}, [], [wrong.name])
+
+    right = tmp_path / "B - right copy.mp3"
+    _recording(right, 380, isrc)
+    assert finalize(380_000) == ({"long": right.name}, [], [right.name])
+
+
 def test_incompatible_durations_do_not_share_an_audio_file(tmp_path):
     path = tmp_path / "Star - Song.mp3"
-    path.write_bytes((bytes.fromhex("fffb9064") + bytes(413)) * 4)
+    _recording(path, 91)
     rows = downloads._read_tracks_from_web_rows([
         {"id": "single", "name": "Song", "artists": ["Star"], "added_at": "2025-01-01T00:00:00Z"},
         {"id": "long", "name": "Song", "artists": ["Star"], "added_at": "2025-01-01T00:00:00Z"},
     ])
     rows[0]["duration_ms"], rows[1]["duration_ms"] = 91000, 380000
+    *_, files, missing = downloads.finalize_folder(tmp_path, rows, newest_first=None)
+    assert files == {"single": path.name} and missing == ["long"]
+
+    # The file's length fits both rows, but they are not the same recording.
+    rows[1]["duration_ms"] = 100000
     *_, files, missing = downloads.finalize_folder(tmp_path, rows, newest_first=None)
     assert files == {} and missing == ["single", "long"]
 

@@ -480,14 +480,17 @@ def test_removed_files_cannot_escape_the_playlist_folder(tmp_path):
     assert audio.read_bytes() == b"synthetic audio"
 
 
-def _synthetic_mp3(path, title, artist="Example Artist"):
+def _synthetic_mp3(path, title, artist="Example Artist", *, seconds=0, isrc=None):
     from mutagen.easyid3 import EasyID3
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes((bytes.fromhex("fffb9064") + bytes(413)) * 4)
+    frames = max(4, round(seconds * 44100 / 1152))
+    path.write_bytes((bytes.fromhex("fffb9064") + bytes(413)) * frames)
     tags = EasyID3()
     tags["title"] = [title]
     tags["artist"] = [artist]
+    if isrc:
+        tags["isrc"] = [isrc]
     tags.save(path)
 
 
@@ -817,7 +820,154 @@ def test_review_native_occurrences_survive_in_source_order():
     lines = lm.build_m3u(tracks, {}, {"A": "A.mp3", "B": "B.mp3"},
                          ["A.mp3", "B.mp3", "Stray.mp3"], newest_first=None)
     assert lines == ["#EXTM3U", "#EXTINF:1,Artist - A", "A.mp3", "#EXTINF:1,Artist - B", "B.mp3",
-                     "#EXTINF:1,Artist - A", "A.mp3", "Stray.mp3"]
+                     "#EXTINF:1,Artist - A", "A.mp3"]
+
+
+@pytest.mark.parametrize("update", ["sync", "refresh"])
+def test_native_export_lists_only_current_entries_and_keeps_retained_audio(monkeypatch, tmp_path, update):
+    queries = _mock_audio_downloads(monkeypatch, tmp_path)
+    rows = {name: {"id": name, "name": name, "artist": "Artist"} for name in ("A", "B")}
+    target = _FakeTarget([rows["A"], rows["B"]])
+    source, playlist = lm.TargetSource(target), {"id": "p", "name": "Mix"}
+    base, state = tmp_path / "media", tmp_path / "state.json"
+    lm.run(source, [playlist], base)
+    [manifest] = base.rglob("*.m3u8")
+    audio = {path: path.read_bytes() for path in base.rglob("*.mp3")}
+    [entry] = lm._load_json(state).values()
+    assert len(audio) == 2
+
+    def exported():
+        return [line for line in manifest.read_text().splitlines() if not line.startswith("#")]
+
+    assert exported() == ["Artist - A.mp3", "Artist - B.mp3"]
+    for names in (["B"], [], ["B", "A", "B"]):
+        target._tracks = [rows[name] for name in names]
+        (lm.run if update == "sync" else lm.refresh)(source, [playlist], base)
+        assert exported() == [f"Artist - {name}.mp3" for name in names]
+        assert {path: path.read_bytes() for path in base.rglob("*.mp3")} == audio
+        # Leaving the playlist does not give up the retained files' saved records.
+        [saved] = lm._load_json(state).values()
+        assert (saved["files"], saved["owned_audio"]) == (entry["files"], entry["owned_audio"])
+    assert queries == ["Artist - A", "Artist - B"]
+
+
+def _length_mirror(monkeypatch, tmp_path, *names):
+    """A native playlist of 380-second tracks whose downloader yields the given lengths."""
+    queries = _mock_audio_downloads(monkeypatch, tmp_path)
+    lengths = {}
+
+    def download(cmd, stage, timeout):
+        batch = cmd[2:cmd.index("--output")]
+        queries.extend(batch)
+        added = 0
+        for query in batch:
+            artist, title = query.split(" - ", 1)
+            if lengths[title] is not None:
+                _synthetic_mp3(stage / f"{query}.mp3", title, artist, seconds=lengths[title])
+                added += 1
+        return added, 0, len(batch) - added, 0
+
+    monkeypatch.setattr(lm, "_stream_spotdl", download)
+    source = lm.TargetSource(_FakeTarget(
+        [{"id": name, "name": name, "artist": "Artist", "duration_ms": 380_000} for name in names]))
+    base = tmp_path / "media"
+
+    def run():
+        lm.run(source, [{"id": "p", "name": "Mix"}], base)
+        [manifest] = base.rglob("*.m3u8")
+        return [line for line in manifest.read_text().splitlines() if not line.startswith("#")]
+
+    return queries, lengths, base, run
+
+
+def test_wrong_length_recording_is_not_published_and_is_retried(monkeypatch, tmp_path):
+    queries, lengths, base, run = _length_mirror(monkeypatch, tmp_path, "Song")
+    lengths["Song"] = 91
+    for attempt in (1, 2):
+        assert run() == []
+        assert queries == ["Artist - Song"] * attempt
+        assert not list(base.rglob("*.mp3"))
+        assert not lm._load_json(tmp_path / "state.json")
+
+    lengths["Song"] = 380
+    assert run() == ["Artist - Song.mp3"]
+    [entry] = lm._load_json(tmp_path / "state.json").values()
+    assert entry["files"] == {"Song": "Artist - Song.mp3"} and entry["unavailable"] == []
+    assert run() == ["Artist - Song.mp3"]
+    assert len(queries) == 3
+
+
+def test_existing_wrong_length_recording_is_kept_beside_its_replacement(monkeypatch, tmp_path):
+    queries, lengths, base, run = _length_mirror(monkeypatch, tmp_path, "Song")
+    lengths["Song"] = None
+    run()
+    (tmp_path / "state.json").unlink()  # Forget the miss so the track is attempted again.
+    [manifest] = base.rglob("*.m3u8")
+    wrong = manifest.parent / "Artist - Song.mp3"
+    _synthetic_mp3(wrong, "Song", "Artist", seconds=91)
+    original = wrong.read_bytes()
+
+    lengths["Song"] = 91
+    assert run() == []
+    lengths["Song"] = 380
+    for _ in range(2):
+        assert run() == ["Recovered Audio/Artist - Song.mp3"]
+    assert wrong.read_bytes() == original
+    [entry] = lm._load_json(tmp_path / "state.json").values()
+    assert entry["files"] == {"Song": "Recovered Audio/Artist - Song.mp3"}
+    assert len(queries) == 3
+
+
+def test_existing_right_length_recording_still_blocks_a_different_acquisition(monkeypatch, tmp_path):
+    stage, folder = tmp_path / "stage", tmp_path / "Mix"
+    _synthetic_mp3(stage / "Artist - Song.mp3", "Song", "Artist", seconds=381)
+    _synthetic_mp3(folder / "Artist - Song.mp3", "Song", "Artist", seconds=380)
+    monkeypatch.setattr(lm, "_decode_audio", lambda path, _: lm._read_audio(path) is not None)
+    for duration in (380_000, None):
+        with pytest.raises(ValueError, match="existing recording"):
+            lm._place_audio(stage, folder, "Artist - Song.mp3", 5, duration_ms=duration)
+    assert len(list(folder.rglob("*.mp3"))) == 1
+
+
+def test_wrong_length_recording_does_not_hold_back_its_batch(monkeypatch, tmp_path):
+    queries, lengths, base, run = _length_mirror(monkeypatch, tmp_path, "Good", "Missing", "Wrong")
+    lengths.update(Good=380, Missing=None, Wrong=91)
+    assert run() == ["Artist - Good.mp3"]
+    assert [path.name for path in base.rglob("*.mp3")] == ["Artist - Good.mp3"]
+    lengths["Wrong"] = 380
+    queries.clear()
+    assert run() == ["Artist - Good.mp3", "Artist - Wrong.mp3"]
+    assert "Artist - Good" not in queries
+    [entry] = lm._load_json(tmp_path / "state.json").values()
+    assert set(entry["files"]) == {"Good", "Wrong"} and entry["unavailable"] == ["Missing"]
+
+
+def test_other_version_in_batch_does_not_turn_a_miss_into_a_retry(monkeypatch, tmp_path):
+    _mock_audio_downloads(monkeypatch, tmp_path)
+
+    def download(cmd, stage, timeout):
+        _synthetic_mp3(stage / "Artist - Song.mp3", "Song", "Artist", seconds=91)
+        return 1, 0, 1, 0  # Only the short version was found.
+
+    monkeypatch.setattr(lm, "_stream_spotdl", download)
+    source = lm.TargetSource(_FakeTarget(
+        [{"id": name, "name": "Song", "artist": "Artist", "duration_ms": length}
+         for name, length in (("short", 91_000), ("long", 380_000))]))
+    lm.run(source, [{"id": "p", "name": "Mix"}], tmp_path / "media")
+    [entry] = lm._load_json(tmp_path / "state.json").values()
+    assert entry["files"] == {"short": "Artist - Song.mp3"} and entry["unavailable"] == ["long"]
+
+
+def test_wrong_length_library_copy_falls_through_to_a_download(monkeypatch, tmp_path):
+    queries, lengths, base, run = _length_mirror(monkeypatch, tmp_path, "Song")
+    library = tmp_path / "library"
+    _synthetic_mp3(library / "short.mp3", "Song", "Artist", seconds=91)
+    monkeypatch.setenv("LOCAL_LIBRARY_DIR", str(library))
+    original = (library / "short.mp3").read_bytes()
+    lengths["Song"] = 380
+    assert run() == ["Artist - Song.mp3"]
+    assert queries == ["Artist - Song"]
+    assert (library / "short.mp3").read_bytes() == original
 
 
 def _case_sensitive(directory):
