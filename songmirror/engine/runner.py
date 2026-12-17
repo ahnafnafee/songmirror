@@ -1249,8 +1249,9 @@ def _mirror_source(source, sp):
     """
     from . import downloads
 
-    if target_provider(source) == "spotify":
-        return getattr(source, "_sp", sp)
+    if source is None or target_provider(source) == "spotify":
+        account_id = None if getattr(source, "is_default_account", False) else getattr(source, "account_id", None)
+        return downloads._SpotifySource(getattr(source, "_sp", sp), account_id)
     return downloads.TargetSource(source)
 
 
@@ -1267,23 +1268,26 @@ def _post_sync(opts, sp, selected, source_is_spotify=True, should_continue=None,
             log_note("download mirror skipped: the job did not supply a source target",
                      tag="local")
         return
+    covers = selected
     if opts.download_dir and opts.execute and target_provider(source) == "soundcloud":
         log_note("Download mirror skipped: SoundCloud supports playlist metadata sync only", tag="local")
     elif opts.download_dir and opts.execute:
         try:
             from . import downloads
 
-            mirror = sp if source_is_spotify else _mirror_source(source, sp)
-            downloads.run(mirror, selected, opts.download_dir,
-                          should_continue=should_continue)
+            mirror = _mirror_source(source, sp)
+            exported = downloads.run(mirror, selected, opts.download_dir,
+                                     should_continue=should_continue)
+            if exported is not None:
+                covers = exported
         except Exception as e:
-            log_warn(f"local download mirror failed (playlist sync unaffected): {e!r}", tag="local")
+            log_warn(f"local download mirror failed ({type(e).__name__})", tag="local")
 
     # Push real playlist covers to Jellyfin (opt-in; no-op without JELLYFIN_*).
-    if opts.execute:
+    if opts.execute and covers:
         from . import jellyfin
 
-        jellyfin.push_covers(selected)
+        jellyfin.push_covers(covers)
 
 
 def _run_nway(opts, sp, selected, songs, should_continue=None):

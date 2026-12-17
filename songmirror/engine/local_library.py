@@ -30,6 +30,18 @@ TAG = "local"
 # *_cache.json files rather than making this smarter.
 _INDEX_CACHE = {}
 
+# spotDL accepts audio up to about 14 seconds from the catalog length. A tighter
+# limit would reject its valid results and download them again on every pass.
+MEASURED_DURATION_TOLERANCE_MS = 15_000
+
+
+def wrong_length(audio, duration_ms):
+    """Whether a file's measured length rules it out for the requested duration."""
+    length = getattr(getattr(audio, "info", None), "length", None)
+    if not all(isinstance(value, (int, float)) and value > 0 for value in (length, duration_ms)):
+        return False  # Either length is unknown.
+    return abs(length * 1000 - duration_ms) > MEASURED_DURATION_TOLERANCE_MS
+
 
 def _downloads():
     """Imported at call time: downloads imports this module, so a module-level
@@ -89,7 +101,8 @@ def index(root, refresh=False):
             by_isrc.setdefault(isrc, str(path))
         title = _first(tags, "title")
         if title:
-            artist = _first(tags, "artist") or _first(tags, "albumartist")
+            credits = tags.get("artist") or tags.get("albumartist") or []
+            artist = credits.strip() if isinstance(credits, str) else ", ".join(credits)
             by_key.setdefault(track_key(title, artist), str(path))
     log_note(f"{scanned} local file(s) indexed from {root}", tag=TAG)
     _INDEX_CACHE[root] = {"by_isrc": by_isrc, "by_key": by_key}
@@ -98,18 +111,25 @@ def index(root, refresh=False):
 
 def find(track, idx):
     """Path of a local file for this track, or None. ISRC first, then the fuzzy
-    name key, so a library rip carrying no ISRC still matches."""
+    name key, so a library rip carrying no ISRC still matches. A file of the
+    wrong length is passed over, leaving the track to be downloaded."""
     if not track:
         return None
     isrc = normalize_isrc(track.get("isrc"))
     if isrc:
         hit = idx["by_isrc"].get(isrc)
-        if hit:
+        if hit and not wrong_length(_tags(hit), track.get("duration_ms")):
             return hit
     name = track.get("name") or ""
     if not name:
         return None
-    return idx["by_key"].get(track_key(name, track_artist(track)))
+    hit = idx["by_key"].get(track_key(name, track_artist(track)))
+    if not hit:
+        return None
+    tags = _tags(hit)
+    if isrc and (existing := normalize_isrc(_first(tags, "isrc"))) and existing != isrc:
+        return None
+    return None if wrong_length(tags, track.get("duration_ms")) else hit
 
 
 def place(src, folder, track):
@@ -126,20 +146,18 @@ def place(src, folder, track):
     album = _first(tags, "album") or track.get("album") or "Unknown Album"
     dest = (folder / sanitize(album_artist or "Unknown Artist") / sanitize(album)
             / (sanitize(f"{artist} - {title}") + src.suffix.lower()))
-    rel = None
     try:
-        rel = dest.relative_to(folder).as_posix()
-    except ValueError:
-        return None
-    if dest.exists():
-        return rel
-    try:
+        rel = dest.relative_to(folder)
+        if dest.resolve() != folder.resolve() / rel or dest.is_symlink():
+            return None
+        if dest.exists():
+            return rel.as_posix()
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
-    except OSError as exc:
-        log_warn(f"could not copy '{src.name}': {exc!r}", tag=TAG)
+    except (OSError, RuntimeError, ValueError) as exc:
+        log_warn(f"could not copy '{src.name}' ({type(exc).__name__})", tag=TAG)
         return None
-    return rel
+    return rel.as_posix()
 
 
 def configured(root=None):

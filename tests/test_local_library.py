@@ -189,3 +189,17 @@ def test_serve_ignores_ids_with_no_matching_track(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCAL_LIBRARY_DIR", str(root))
 
     assert ll.serve(tmp_path / "pl", [], ["ghost"]) == ["ghost"]
+
+
+def test_place_does_not_follow_a_symlinked_album_artist(tmp_path, monkeypatch):
+    root = _library(tmp_path, monkeypatch, {
+        "src.flac": _Tags(title="Song", artist="Artist", album="Album"),
+    })
+    folder = tmp_path / "playlist"
+    folder.mkdir()
+    external = tmp_path / "external"
+    external.mkdir()
+    (folder / "Artist").symlink_to(external, target_is_directory=True)
+
+    assert ll.place(root / "src.flac", folder, {"name": "Song", "artist": "Artist"}) is None
+    assert list(external.iterdir()) == []
