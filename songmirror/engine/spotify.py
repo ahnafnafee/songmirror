@@ -263,10 +263,28 @@ def playlist_item_track(item):
     return track
 
 
-def _playlist_item_tracks(items):
+def _playlist_item_tracks(items, *, strict=False):
     tracks = []
     for item in items:
+        if strict:
+            if not isinstance(item, dict) or not ("track" in item or "item" in item):
+                raise RuntimeError("Spotify playlist read returned an invalid entry")
+            raw = item.get("track") if isinstance(item.get("track"), dict) else item.get("item", item.get("track"))
+            if raw is None:
+                continue  # explicit ghost entry still counted by the pager
+            if not isinstance(raw, dict):
+                raise RuntimeError("Spotify playlist read returned an invalid track object")
         track = playlist_item_track(item)
+        unavailable = strict and track is not None and track.get("is_playable") is False
+        if unavailable:
+            if track.get("id"):
+                external = track.get("external_ids")
+                tracks.append({"id": track["id"], "unavailable": True, "name": track.get("name"),
+                               "isrc": external.get("isrc") if isinstance(external, dict) else None,
+                               "duration_ms": track.get("duration_ms"), "added_at": item.get("added_at") or ""})
+            continue
+        if strict and track is not None and not track.get("id"):
+            raise RuntimeError("Spotify playlist read returned an unidentified entry")
         if not track:
             continue
         artists = [a.get("name", "") for a in track.get("artists", []) if a.get("name")]
@@ -290,16 +308,31 @@ def _playlist_item_tracks(items):
     return tracks
 
 
-def _playlist_tracks_api(sp, playlist_id):
-    tracks = []
-    results = _retry(
+def _playlist_tracks_api(sp, playlist_id, *, strict=False):
+    page = _retry(
         lambda: sp.playlist_items(playlist_id, market="from_token", additional_types=("track",), limit=100),
         "playlist_items",
     )
-    while results:
-        tracks.extend(_playlist_item_tracks(results.get("items", [])))
-        page = results
-        results = _retry(lambda: sp.next(page), "tracks page") if results.get("next") else None
+    total = page.get("total") if isinstance(page, dict) else None
+    if strict and (type(total) is not int or total < 0):
+        raise RuntimeError("Spotify playlist read did not include a valid total")
+    tracks, offset = [], 0
+    while page:
+        items = page.get("items") if strict else page.get("items", [])
+        if strict:
+            if (not isinstance(items, list) or page.get("total") != total or page.get("offset") != offset
+                    or (not items and offset < total)):
+                raise RuntimeError("Spotify playlist read changed or was incomplete")
+        tracks.extend(_playlist_item_tracks(items, strict=strict))
+        offset += len(items)
+        if not page.get("next"):
+            break
+        if strict and offset >= total:
+            raise RuntimeError("Spotify advertised more entries than the playlist total")
+        previous = page
+        page = _retry(lambda: sp.next(previous), "tracks page")
+    if strict and offset != total:
+        raise RuntimeError(f"Spotify playlist read incomplete: {offset} of {total} entries")
     return tracks
 
 
@@ -377,19 +410,20 @@ def playlist_tracks_page(sp, playlist_id, cursor=None):
     return _playlist_item_tracks(items), next_cursor
 
 
-def playlist_tracks(sp, playlist_id):
+def playlist_tracks(sp, playlist_id, *, strict=False):
     """Playlist tracks via the official API, falling back to the web-player read
     on a 403 — which is what the official API returns for the tracks of a followed
     (non-owned) playlist under a Development-Mode app. The fallback (SpotifyScraper)
     is opt-outable via SPOTIFY_WEB_FALLBACK; on any fallback failure the original
     403 is re-raised so the caller's safety guards still apply."""
     try:
-        return _playlist_tracks_api(sp, playlist_id)
+        return _playlist_tracks_api(sp, playlist_id, strict=strict)
     except spotipy.SpotifyException as e:
         if e.http_status == 403 and spotify_web.enabled():
             log_note(f"{playlist_id}: official read forbidden (403); trying web-player fallback", tag="spotify")
             try:
-                tracks = spotify_web.playlist_tracks(playlist_id)
+                tracks = (spotify_web.playlist_tracks(playlist_id, strict=True) if strict
+                          else spotify_web.playlist_tracks(playlist_id))
                 log_note(f"{playlist_id}: web-player fallback read {len(tracks)} tracks", tag="spotify")
                 return tracks
             except Exception as we:
