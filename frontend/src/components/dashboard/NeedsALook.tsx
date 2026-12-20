@@ -288,11 +288,9 @@ function buildItems(accounts: Account[] | null, status: SyncStatus | null): Need
     items.push({
       key: 'deferred-additions',
       icon: LuTriangleAlert,
-      title: t("{{count, number}} addition deferred by the cap", { count: deferredTotal, defaultValue_one: "{{count, number}} addition deferred by the cap", defaultValue_other: "{{count, number}} additions deferred by the cap" }),
-      description:
-        t("These tracks weren't skipped. SongMirror will continue adding them in later passes, up to each playlist's configured limit per pass."),
+      title: t("Deferred additions: {{total}}", { total: formatCount(deferredTotal) }),
+      description: t("Check the sync log for playlist limits, conflicting matches, or provider delays."),
       details,
-      action: { label: t("Review caps"), to: '/sync' },
     })
   }
 

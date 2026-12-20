@@ -1468,6 +1468,87 @@ def test_catalog_release_variants_do_not_duplicate_across_providers(tmp_path):
 
     assert stats["added"] == 0
     assert sp.added == [] and tidal.added == []
+    assert stats["deferred"] == 0 and stats["clean"]
+    conn.close()
+
+
+@pytest.mark.parametrize("kind", ["playlist", "liked_tracks"])
+def test_split_isrc_peers_share_one_occurrence_across_passes(kind):
+    conn = archive.connect(":memory:")
+
+    def unexpected(norm):
+        pytest.fail("An existing recording should not require resolution")
+
+    peers = []
+    for source in ("spotify", "tidal", "apple", "ytmusic"):
+        alternate = source in ("tidal", "apple")
+        tracks = [
+            dict(name="Hysteria", artists=["Def Leppard"], duration_ms=355000,
+                 isrc="ITG271300496" if source == "ytmusic" else "GBF088700612"),
+            dict(name="Fuck You", artists=["Bad Religion"], duration_ms=134000,
+                 isrc="USEP41237021" if alternate else "USEP41237005"),
+            dict(name="Stairway to Heaven (Remaster)" if alternate else "Stairway to Heaven - 1990 Remaster",
+                 artists=["Led Zeppelin"], duration_ms=482000, isrc="MASTER2" if alternate else "MASTER1"),
+            dict(name="Natasha (Ao Vivo)" if alternate else "Natasha - Ao Vivo",
+                 artists=["Capital Inicial"], duration_ms=200000, isrc="LIVE2" if alternate else "LIVE1"),
+        ]
+        peers.append(_ManyPeer(source, [dict(track, id=f"{source}-{i}") for i, track in enumerate(tracks)],
+                               unexpected))
+    for _ in range(3):
+        stats = reconcile(peers, "Mix", {p.source: {"id": p.source, "_kind": kind} for p in peers},
+                          _caches(*(p.source for p in peers)), conn,
+                          execute=True, max_removals=25, max_adds=200)
+        assert stats["clean"] and stats["deferred"] == stats["added"] == stats["removed"] == 0
+        for peer in peers:
+            assert archive.get_playlist_state(conn, "mix", peer.source) == {
+                "i:" + track["isrc"] for track in peer._tracks
+            }
+    conn.close()
+
+
+def test_resolved_localized_release_uses_its_desired_isrc_representative():
+    conn = archive.connect(":memory:")
+    track = dict(name="Song", artists=["Band"], duration_ms=180000)
+    spotify = _ManyPeer("spotify", [dict(track, id="sp", isrc="A")], lambda norm: None)
+    apple = _ManyPeer("apple", [dict(track, id="ap", isrc="B")], lambda norm: None)
+    tidal = _ManyPeer("tidal", [dict(track, id="td", isrc="B", name="Chanson")], lambda norm: "td")
+    peers = [spotify, apple, tidal]
+    stats = reconcile(peers, "Mix", {p.source: {"id": p.source} for p in peers},
+                      _caches(*(p.source for p in peers)), conn, execute=True,
+                      max_removals=25, max_adds=200)
+    assert stats["clean"] and stats["deferred"] == stats["added"] == stats["removed"] == 0
+    assert archive.get_links(conn, "tidal", ["sp"]) == {}
+    conn.close()
+
+
+@pytest.mark.parametrize("copies, expected", [(1, 1), (2, 0)])
+def test_shared_occurrence_checks_all_durations_and_respects_repeats(copies, expected):
+    conn = archive.connect(":memory:")
+    track = dict(name="Song", artists=["Band"])
+    spotify = _ManyPeer("spotify", [dict(track, id="short", isrc="A", duration_ms=170000),
+                                    dict(track, id="long", isrc="B", duration_ms=190000)], lambda norm: None)
+    apple = _ManyPeer("apple", [dict(track, id="unknown", isrc="C")] * copies, lambda norm: None)
+    peers = [spotify, apple]
+    stats = reconcile(peers, "Mix", {p.source: {"id": p.source} for p in peers},
+                      _caches(*(p.source for p in peers)), conn, execute=True,
+                      authority_sources={"spotify", "apple"}, max_removals=25, max_adds=200)
+    assert stats["deferred"] == expected
+    assert stats["added"] == stats["removed"] == 0
+    conn.close()
+
+
+def test_queued_release_variant_never_claims_a_current_position():
+    conn = archive.connect(":memory:")
+    track = dict(artists=["Band"], duration_ms=180000)
+    spotify = _ManyPeer("spotify", [dict(track, id="a", name="Song", isrc="A"),
+                                    dict(track, id="b", name="Song (Remastered 2024)", isrc="B")],
+                        lambda norm: None)
+    apple = _ManyPeer("apple", [], lambda norm: "ap")
+    peers = [spotify, apple]
+    stats = reconcile(peers, "Mix", {p.source: {"id": p.source} for p in peers},
+                      _caches(*(p.source for p in peers)), conn, execute=True,
+                      max_removals=25, max_adds=200)
+    assert stats["deferred"] == 0 and apple.added == ["ap"]
     conn.close()
 
 

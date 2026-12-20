@@ -2535,6 +2535,7 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
         present_by_str = {str(present_tid): present_tid for present_tid in originally_present}
         queued_by_tid, queued_by_key = {}, {}   # queued_by_tid: tid -> (cid, norm, method)
         current_candidates_by_cid = {}
+        resolved_aliases = {}
         chronology_collision = False
         protected_remove_ids = set()   # current entries that explicitly satisfy a desired add
         add_blockers = set()
@@ -2612,6 +2613,8 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                        if same_catalog_recording(norm, candidate)]
             if matches:
                 protected_remove_ids |= {current_cid for current_cid, _ in matches if current_cid}
+                if any(current_cid is None for current_cid, _ in matches):
+                    continue  # queued catalog variant, not a physical occurrence to replay
                 current_candidates_by_cid[cid] = [
                     (
                         p.track_id(candidate["_raw"]),
@@ -2687,13 +2690,20 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                             if p.track_id(current_norm["_raw"]) == tid
                         ]
                     continue
-                equivalent_entries = [
-                    current_norm for current_cid, current_norm in per_entry[p.source]
-                    if p.track_id(current_norm["_raw"]) == tid
-                    and recording_metadata_compatible(norm, current_norm)
-                    and (alias.get(current_cid, current_cid) == cid
-                         or same_catalog_recording(norm, current_norm))
-                ]
+                # A provider may localize a title. Its own ISRC can still
+                # identify a desired release with a matching representative.
+                equivalent_entries = []
+                for current_cid, current_norm in per_entry[p.source]:
+                    if (p.track_id(current_norm["_raw"]) != tid
+                            or not recording_metadata_compatible(norm, current_norm)):
+                        continue
+                    if alias.get(current_cid, current_cid) == cid or same_catalog_recording(norm, current_norm):
+                        equivalent_entries.append(current_norm)
+                    elif (current_cid in desired and current_cid not in conflicting_cids
+                          and current_cid == "i:" + (current_norm.get("isrc") or "")
+                          and same_catalog_recording(norm, repr_.get(current_cid, {}))):
+                        resolved_aliases.setdefault(cid, set()).add(current_norm["_playlist_position"])
+                        equivalent_entries.append(current_norm)
                 equivalent = bool(equivalent_entries)
                 if not equivalent:
                     add_blockers.add("a resolved addition collided with a different current track")
@@ -2715,7 +2725,8 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                         )
                         for current_norm in equivalent_entries
                     ]
-                    if norm["_source"] == "spotify" and norm["_raw"].get("id"):
+                    # Shared membership is not proof of a permanent identity link.
+                    if cid not in resolved_aliases and norm["_source"] == "spotify" and norm["_raw"].get("id"):
                         new_links[p.source][norm["_raw"]["id"]] = tid
                 continue  # resolved to a track already present (belt-and-suspenders with the key guard)
             if tid in queued_by_tid:
@@ -2770,34 +2781,52 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                 p.track_id(current_norm["_raw"]),
                 (current_norm.get("_playlist_position", 0), current_norm["_raw"]),
             )
-        claimed_positions = {
-            original[0]
-            for _target_id, original in current_by_cid.values()
+        # A physical occurrence may cover several release IDs for membership,
+        # but must appear only once in chronology and in the saved baseline.
+        # Compare every claimant, since duration tolerance is not transitive.
+        by_position = {norm["_playlist_position"]: norm for _, norm in per_entry[p.source]}
+        claims = {
+            original[0]: [repr_.get(cid, {})]
+            for cid, (_target_id, original) in current_by_cid.items()
         }
         for cid, candidates in current_candidates_by_cid.items():
             if cid in current_by_cid:
                 continue
             candidate = next(
-                (item for item in candidates if item[1][0] not in claimed_positions),
+                (item for item in candidates if item[1][0] not in claims),
                 None,
             )
             if candidate is not None:
                 current_by_cid[cid] = candidate
-                claimed_positions.add(candidate[1][0])
-            else:
-                chronology_collision = True
-                deferred += 1
-                add_blockers.add("one current occurrence matched multiple desired tracks")
+                claims[candidate[1][0]] = [repr_[cid]]
+                continue
+            shared = next((
+                claims[position] for _, (position, _) in candidates
+                if (position in resolved_aliases.get(cid, ())
+                    or same_catalog_recording(repr_[cid], by_position[position]))
+                and all(same_catalog_recording(repr_[cid], other) for other in claims[position])
+            ), None)
+            if shared is not None:
+                shared.append(repr_[cid])
+                continue
+            chronology_collision = True
+            deferred += 1
+            add_blockers.add("one current occurrence matched multiple desired tracks")
+            log_warn(
+                f"{p.name}/{name}: deferring {repr_[cid]['name']} - {repr_[cid]['artist']}: "
+                "one current occurrence matched multiple distinct recordings",
+                tag=p.tag,
+            )
         # Original-song claims take only entries no normal match claimed; an
         # upload whose original is already claimed is served by that entry.
         for cid, candidates in original_candidates_by_cid.items():
             candidate = None if cid in current_by_cid else next(
-                (item for item in candidates if item[1][0] not in claimed_positions),
+                (item for item in candidates if item[1][0] not in claims),
                 None,
             )
             if candidate is not None:
                 current_by_cid[cid] = candidate
-                claimed_positions.add(candidate[1][0])
+                claims[candidate[1][0]] = []
             else:
                 originals_covered += 1
         favorite_check = getattr(p, "is_favorite_tracks_resource", None)
