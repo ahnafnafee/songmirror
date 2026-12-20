@@ -13,12 +13,13 @@ _LABELS = {
     "spotify": "Spotify", "apple": "Apple Music", "ytmusic": "YouTube Music",
     "tidal": "Tidal", "qobuz": "Qobuz", "deezer": "Deezer",
     "amazon": "Amazon Music", "lastfm": "Last.fm", "listenbrainz": "ListenBrainz",
-    "soundcloud": "SoundCloud",
+    "soundcloud": "SoundCloud", "beatport": "Beatport",
 }
 _PATTERNS = {
     "spotify": r"[A-Za-z0-9]{22}", "ytmusic": r"[A-Za-z0-9_-]{11}",
     "apple": r"[1-9][0-9]*", "tidal": r"[1-9][0-9]*",
     "qobuz": r"[1-9][0-9]*", "deezer": r"[1-9][0-9]*",
+    "beatport": r"[1-9][0-9]*",
     "amazon": r"[A-Za-z0-9]{10}",
 }
 _AMAZON_HOSTS = {
@@ -101,6 +102,9 @@ def normalize_track_reference(provider, value):
     candidate = ""
     if provider == "spotify" and host in {"open.spotify.com", "play.spotify.com"}:
         match = re.fullmatch(r"/(?:intl-[A-Za-z-]+/)?(?:embed/)?track/([A-Za-z0-9]{22})", path)
+        candidate = match[1] if match else ""
+    elif provider == "beatport" and host in {"www.beatport.com", "beatport.com"}:
+        match = re.fullmatch(r"/track/[^/]+/([0-9]+)", path)
         candidate = match[1] if match else ""
     elif provider == "ytmusic":
         if host in {"youtube.com", "www.youtube.com", "music.youtube.com", "m.youtube.com"}:

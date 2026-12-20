@@ -60,6 +60,7 @@ const SERVICE_STYLES: Record<string, ServiceStyle> = {
   jellyfin: { label: 'Jellyfin', dot: 'bg-svc-jellyfin', soft: 'bg-svc-jellyfin-soft', text: 'text-svc-jellyfin' },
   emby: { label: 'Emby', dot: 'bg-svc-emby', soft: 'bg-svc-emby-soft', text: 'text-svc-emby' },
   plex: { label: 'Plex', dot: 'bg-svc-plex', soft: 'bg-svc-plex-soft', text: 'text-svc-plex' },
+  beatport: { label: 'Beatport', dot: 'bg-emerald-600', soft: 'bg-emerald-600/10', text: 'text-emerald-700 dark:text-emerald-300' },
   mopidy: { label: 'Mopidy', dot: 'bg-svc-mopidy', soft: 'bg-svc-mopidy-soft', text: 'text-svc-mopidy' },
   lyrion: { label: 'Lyrion Music Server', dot: 'bg-svc-lyrion', soft: 'bg-svc-lyrion-soft', text: 'text-svc-lyrion' },
   anghami: { label: 'Anghami', dot: 'bg-svc-anghami', soft: 'bg-svc-anghami-soft', text: 'text-svc-anghami' },
@@ -120,6 +121,7 @@ export function serviceLogoId(idOrTag: string): ServiceId | null {
   if (idOrTag === 'listenbrainz') return 'listenbrainz'
   if (idOrTag === 'subsonic') return 'subsonic'
   if (idOrTag === 'jellyfin') return 'jellyfin'
+  if (idOrTag === 'beatport') return 'beatport'
   if (idOrTag === 'emby' || idOrTag === 'plex' || idOrTag === 'qqmusic'
     || idOrTag === 'mopidy' || idOrTag === 'lyrion' || idOrTag === 'anghami'
     || idOrTag === 'audiomack' || idOrTag === 'gaana' || idOrTag === 'jiosaavn'
@@ -154,6 +156,7 @@ const SERVICE_HOME_URLS: Record<string, string> = {
   amazon: 'https://music.amazon.com/',
   apple: 'https://music.apple.com/',
   ytmusic: 'https://music.youtube.com/',
+  beatport: 'https://www.beatport.com/',
   soundcloud: 'https://soundcloud.com/',
   lastfm: 'https://www.last.fm/',
   listenbrainz: 'https://listenbrainz.org/',

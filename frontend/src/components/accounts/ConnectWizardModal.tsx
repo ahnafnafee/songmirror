@@ -276,6 +276,13 @@ function connectGuides(): Record<string, ConnectGuideContent> { return {
       <Trans key="step-2" i18nKey={"Copy the value of <code1/> from the XML page’s address into Access token."} components={{ code1: <Code>X-Plex-Token</Code> }} />,
     ],
   },
+  beatport: {
+    intro: t("Connect with a Beatport API access token."),
+    steps: [
+      t("Use a token with playlist read and write access. Paste the token without the Bearer prefix."),
+      t("When the token expires, reconnect with a new token."),
+    ],
+  },
   mopidy: {
     intro: t("Connect to your server’s web API. You do not need to register a developer app."),
     steps: [

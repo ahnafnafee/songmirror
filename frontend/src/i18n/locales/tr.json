@@ -1,4 +1,7 @@
 {
+  "Connect with a Beatport API access token.": "Beatport API erişim belirteciyle bağlanın.",
+  "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "Çalma listelerini okuyup düzenleyebilen bir belirteç kullanın. Belirteci Bearer ön eki olmadan yapıştırın.",
+  "When the token expires, reconnect with a new token.": "Belirtecin süresi dolduğunda yeni bir belirteçle tekrar bağlanın.",
   "Anghami session token": "Anghami oturum belirteci",
   "Sync playlists through the signed-in Anghami web player.": "Oturum açtığınız Anghami web oynatıcısı üzerinden çalma listelerini eşitleyin.",
   "Sign in to <player>Anghami</player> and open Your Library.": "<player>Anghami</player> hesabınızda oturum açın ve kitaplığınızı açın.",

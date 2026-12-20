@@ -1,4 +1,7 @@
 {
+  "Connect with a Beatport API access token.": "Connettiti con un token di accesso all’API Beatport.",
+  "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "Usa un token con accesso in lettura e scrittura alle playlist. Incollalo senza il prefisso Bearer.",
+  "When the token expires, reconnect with a new token.": "Alla scadenza del token, riconnettiti con un nuovo token.",
   "Anghami session token": "Token di sessione Anghami",
   "Sync playlists through the signed-in Anghami web player.": "Sincronizza le playlist tramite il lettore web di Anghami dopo aver effettuato l’accesso.",
   "Sign in to <player>Anghami</player> and open Your Library.": "Accedi a <player>Anghami</player> e apri la tua libreria.",

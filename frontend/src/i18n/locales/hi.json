@@ -1,4 +1,7 @@
 {
+  "Connect with a Beatport API access token.": "Beatport API एक्सेस टोकन से कनेक्ट करें।",
+  "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "प्लेलिस्ट पढ़ने और संपादित करने की अनुमति वाला टोकन इस्तेमाल करें। टोकन को Bearer उपसर्ग के बिना पेस्ट करें।",
+  "When the token expires, reconnect with a new token.": "टोकन की अवधि समाप्त होने पर नए टोकन से फिर कनेक्ट करें।",
   "Anghami session token": "Anghami सत्र टोकन",
   "Sync playlists through the signed-in Anghami web player.": "साइन इन किए गए Anghami वेब प्लेयर से प्लेलिस्ट सिंक करें।",
   "Sign in to <player>Anghami</player> and open Your Library.": "<player>Anghami</player> में साइन इन करें और अपनी लाइब्रेरी खोलें।",

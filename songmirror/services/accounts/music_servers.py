@@ -1,6 +1,7 @@
 """Connect to music servers using the existing Accounts form."""
 
 from ...engine.targets.base import TargetAuthError
+from ...engine.targets.beatport import BeatportTarget
 from ...engine.targets.emby import EmbyTarget
 from ...engine.targets.lyrion import LyrionTarget
 from ...engine.targets.mopidy import MopidyTarget
@@ -53,6 +54,14 @@ class MusicServerConnector(Connector):
         if status.state == "connected":
             self._store.save(cleaned)
         return status
+
+
+class BeatportConnector(MusicServerConnector):
+    id = "beatport"
+    name = "Beatport"
+    auth_kind = "token_paste"
+    target_class = BeatportTarget
+    config_fields = [Field("BEATPORT_ACCESS_TOKEN", "Access token", secret=True)]
 
 
 class EmbyConnector(MusicServerConnector):

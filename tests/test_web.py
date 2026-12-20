@@ -177,7 +177,7 @@ def test_accounts_list_all_unconfigured(tmp_path, monkeypatch):
         assert {a["provider"] for a in accounts} == {
             "spotify", "tidal", "qobuz", "deezer", "amazon", "apple", "ytmusic",
             "lastfm", "jellyfin", "listenbrainz", "soundcloud", "subsonic",
-            "emby", "plex", "mopidy", "lyrion", "anghami", "qqmusic",
+            "beatport", "emby", "plex", "mopidy", "lyrion", "anghami", "qqmusic",
             "audiomack", "gaana", "jiosaavn", "linemusic", "netease", "pandora", "vibe",
         }
         assert all(a["id"].startswith("profile_default_") for a in accounts)
