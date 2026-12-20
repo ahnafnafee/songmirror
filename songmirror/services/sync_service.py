@@ -83,6 +83,7 @@ class SyncService:
         opts.removal_strategy = job.removal_strategy
         opts.sync_job_id = job.id
         opts.max_adds = job.max_adds
+        opts.release_days = job.release_days
         opts.max_removals = job.max_removals
         opts.apply_large_removals = job.apply_large_removals
         opts.match_originals = job.match_originals

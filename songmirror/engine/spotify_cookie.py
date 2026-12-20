@@ -735,6 +735,9 @@ def _normalized_content_tracks(items):
         )["url"] if sources else ""
         name = t.get("name", "") or ""
         unavailable = not str(name).strip() or t.get("is_metadata_hidden") is True
+        album_date = album.get("date") or {}
+        if isinstance(album_date, dict):
+            album_date = album_date.get("isoString") if album_date.get("precision", "DAY") == "DAY" else None
         row = {
             "id": uri.rsplit(":", 1)[-1],
             "isrc": None,
@@ -742,6 +745,7 @@ def _normalized_content_tracks(items):
             "artists": [a for a in artists if a] or [""],
             "album": album.get("name"),
             "album_position": t.get("trackNumber"),
+            **({"release_date": album_date} if album_date else {}),
             "duration_ms": (t.get("trackDuration") or {}).get("totalMilliseconds"),
             "added_at": (it.get("addedAt") or {}).get("isoString") or "",
             "image": image,

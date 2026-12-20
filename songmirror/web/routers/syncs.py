@@ -16,7 +16,7 @@ router = APIRouter()
 
 _FIELDS = {"name", "enabled", "mode", "source", "authorities", "providers", "playlists", "sync_playlists",
            "liked_tracks", "liked_routes", "saved_albums",
-           "interval", "max_adds", "max_removals", "apply_large_removals", "match_originals", "download",
+           "interval", "release_days", "max_adds", "max_removals", "apply_large_removals", "match_originals", "download",
            "sources", "destination", "removal_strategy", "id"}
 
 

@@ -278,6 +278,12 @@ La misma jerarquía que utilizan las herramientas de servicios cruzados ([TuneLi
 
 El ancla de duración desbloquea la coincidencia de título más flexible, por lo que no se acepta una versión diferente (`Runaway - Piano Version`) o una portada de artista equivocado cuando su duración no coincide. Las pistas que no coinciden con seguridad se informan y se omiten.
 
+### Periodo de lanzamiento (días)
+
+Déjalo vacío para incluir todas las pistas. Solo se añaden lanzamientos recientes con fecha completa. Las pistas se conservan al pasar el plazo.
+
+CLI `--release-days 14` — SongMirror incluye hoy y los 13 días anteriores. Registra y omite las fechas incompletas o futuras. Las eliminaciones y descargas locales no cambian.
+
 <a id="multi-source-merge-sync"></a>
 
 ### Sincronización de fusión de múltiples fuentes

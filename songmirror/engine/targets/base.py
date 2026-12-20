@@ -978,10 +978,37 @@ def _forget_original(target, track, cache, today):
         remember_original(cache, key, None, today)
 
 
+def _release_window(items, days, today, tag):
+    """Select additions by calendar date without changing membership or removal evidence."""
+    kept = []
+    outside = unknown = 0
+    for key, track in items:
+        value = str(track.get("release_date") or "").strip()
+        try:
+            # A partial year/month is not evidence of a specific release day.
+            if len(value) == 10:
+                released = datetime.date.fromisoformat(value)
+            elif value[10:11] in ("T", " "):
+                released = datetime.datetime.fromisoformat(value).date()
+            else:
+                raise ValueError
+        except ValueError:
+            unknown += 1
+            continue
+        if 0 <= (today - released).days < days:
+            kept.append(key)
+        else:
+            outside += 1
+    if outside or unknown:
+        log_note(f"Release filter: skipped {outside} outside the last {days} day(s) "
+                 f"and {unknown} with missing or incomplete release dates", tag=tag)
+    return kept
+
+
 def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, execute, max_removals,
                 max_adds, drain_removals=False, match_originals=False, should_continue=None,
                 source_key="spotify", source_provider=None, source_name="Spotify", name=None,
-                allow_empty_source=False, catalog_peers=None, check_key=None, today=None):
+                allow_empty_source=False, catalog_peers=None, check_key=None, today=None, release_days=None):
     """Reconcile one source→target playlist pair. Returns a stats dict; `clean`
     is True when everything applied with no guard tripped.
 
@@ -1056,6 +1083,12 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     to_add, to_remove = compute_diff(
         sp_tracks, tgt_tracks, expected_by_source, member_id, trusted=trusted
     )
+    filtered_out = []
+    if release_days:
+        eligible = _release_window(((track, track) for track in to_add), release_days, pass_date, tag)
+        eligible_ids = {id(track) for track in eligible}
+        filtered_out = [track for track in to_add if id(track) not in eligible_ids]
+        to_add = eligible
     if to_add:
         log_note(f"resolving {len(to_add)} new track(s) on {target.name}...", tag=tag)
 
@@ -1257,7 +1290,7 @@ def mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs, *, e
     for _tid, _label, method, _track in additions:
         methods[method] = methods.get(method, 0) + 1
 
-    removals, uncertain_matches = match_unresolved_removals(to_remove, not_found)
+    removals, uncertain_matches = match_unresolved_removals(to_remove, not_found + filtered_out)
     disputed_ids = {id(entry) for entry, _track in disputed}
     uncertain_matches += [pair for pair in disputed if any(pair[0] is track for track in removals)]
     removals = [track for track in removals if id(track) not in disputed_ids]
@@ -1498,6 +1531,7 @@ def _normalize(track, source):
         "duration_ms": track.get("duration_ms"),
         "isrc": normalize_isrc(track.get("isrc")) or None,
         "added_at": track.get("added_at") or "",
+        **({"release_date": track["release_date"]} if track.get("release_date") else {}),
         "_raw": track,
         "_source": source,
     }
@@ -1952,7 +1986,7 @@ def _partition_reconcile_rows(songs, peer, provider_rows):
 
 def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, max_adds,
               drain_removals=False, match_originals=False, should_continue=None, link_key=None,
-              authority_sources=None, today=None):
+              authority_sources=None, today=None, release_days=None):
     """Reconcile one logical playlist across provider peers.
 
     playlists: {source: playlist dict}; caches: {source: resolution cache}.
@@ -2528,6 +2562,14 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
         if p.source in collapsed:
             continue  # untrusted read: don't write to it this pass (guards adds too, not just removes)
         add_ids, remove_ids = plan[p.source]
+        filtered_out = []
+        if release_days:
+            # Keep unrepresented IDs for the usual incomplete-read guard.
+            represented = add_ids & repr_.keys()
+            eligible = _release_window(
+                ((cid, repr_[cid]) for cid in represented), release_days, pass_date, p.tag)
+            filtered_out = [repr_[cid] for cid in represented.difference(eligible)]
+            add_ids = (add_ids - represented) | set(eligible)
         cache = caches[p.source]
         is_mirror = authorities is not None and p.source not in authorities
         membership_only = getattr(p, "is_membership_only_id", None) or (lambda _target_id: False)
@@ -2921,7 +2963,7 @@ def reconcile(peers, name, playlists, caches, songs, *, execute, max_removals, m
                    for other, candidate in equivalents):
                 continue
             remove_pairs.append((cid, norm))
-        safe, held = protect_removals([n for _, n in remove_pairs], not_found)
+        safe, held = protect_removals([n for _, n in remove_pairs], not_found + filtered_out)
         if authority_bootstrap:
             held = [norm for _, norm in remove_pairs]
             safe = []

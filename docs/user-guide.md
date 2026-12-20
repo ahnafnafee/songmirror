@@ -282,6 +282,24 @@ Same hierarchy the cross-service tools use ([TuneLink](https://tommcfarlin.com/c
 
 The **duration anchor** unlocks the looser title match, so a different version (`Runaway - Piano Version`) or a wrong-artist cover isn't accepted when its length disagrees. Tracks with no confident match are reported and skipped.
 
+### Filter additions by release date
+
+In a track sync's safety settings, enter **Release window (days)** or pass
+`--release-days 14` on the CLI. A value of 14 includes today and the previous
+13 calendar days on the machine running SongMirror. Leave the field blank or
+omit the flag to include every release.
+
+The filter applies to new playlist and liked-track additions before the additions
+cap. It uses the source's track or album release date, never the date you added
+the track. Future releases, incomplete dates (including year-only dates) and
+unknown dates are skipped and counted in the log. Some providers or sign-in
+methods return no full dates, so check a preview before enabling a schedule.
+There are no external metadata requests.
+
+Tracks that age out stay on the destination. Removal mirroring still checks
+the full source membership. Saved albums and the separate local download
+mirror are unaffected.
+
 <a id="multi-source-merge-sync"></a>
 
 ### Multi-source merge sync

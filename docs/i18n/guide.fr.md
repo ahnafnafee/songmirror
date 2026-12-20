@@ -278,6 +278,12 @@ Même hiérarchie que celle utilisée par les outils multiservices ([TuneLink](h
 
 L'ancre de durée déverrouille la correspondance de titre la plus lâche, donc une version différente (`Runaway - Piano Version`) ou une reprise du mauvais artiste n'est pas acceptée lorsque sa longueur n'est pas d'accord. Les pistes sans correspondance fiable sont signalées et ignorées.
 
+### Période de sortie (jours)
+
+Laisser vide pour tous les titres. Ajouter uniquement les sorties récentes avec une date complète. Les titres restent après ce délai.
+
+CLI `--release-days 14` — SongMirror inclut aujourd’hui et les 13 jours précédents. Les dates incomplètes ou futures sont consignées et ignorées. Les suppressions et téléchargements locaux restent inchangés.
+
 <a id="multi-source-merge-sync"></a>
 
 ### Synchronisation de fusion multi-sources

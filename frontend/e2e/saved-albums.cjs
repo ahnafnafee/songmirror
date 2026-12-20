@@ -54,6 +54,37 @@ async function main() {
     await page.goto(`http://127.0.0.1:${server.address().port}/sync`)
     await page.getByRole('button', { name: 'New sync', exact: true }).first().click()
     const dialog = page.getByRole('dialog')
+    // A track job uses the same wizard. Round-trip through the mock store and
+    // reload between edits so stale form state cannot satisfy these checks.
+    const releaseDays = dialog.getByRole('spinbutton', { name: /Release window/ })
+    const limits = dialog.getByRole('radio', { name: 'Limits & downloads', exact: true })
+    const create = dialog.getByRole('button', { name: 'Create sync', exact: true })
+    await dialog.getByLabel('Name', { exact: false }).fill('Fresh tracks')
+    await limits.click()
+    assert.equal(await releaseDays.inputValue(), '')
+    for (const invalid of ['0', '-2', '1.5']) {
+      await releaseDays.fill(invalid)
+      assert.ok(await create.isDisabled())
+    }
+    await releaseDays.fill('14')
+    await create.click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal(saved.release_days, 14)
+    for (const [prior, next] of [['14', '7'], ['7', ''], ['', null]]) {
+      await page.reload()
+      await page.getByRole('button', { name: 'Edit', exact: true }).click()
+      await limits.click()
+      assert.equal(await releaseDays.inputValue(), prior)
+      if (next === null) break
+      await releaseDays.fill(next)
+      await dialog.getByRole('button', { name: 'Save changes', exact: true }).click()
+      await dialog.waitFor({ state: 'hidden' })
+      assert.equal(saved.release_days, next ? Number(next) : null)
+    }
+    saved = null
+    await page.reload()
+    console.log('PASS: track release window validation, create, edit, and clear')
+    await page.getByRole('button', { name: 'New sync', exact: true }).first().click()
     await dialog.getByLabel('Name', { exact: false }).fill('Saved album import')
     await dialog.getByRole('radio', { name: 'Services', exact: true }).click()
     const lastfm = dialog.getByRole('button', { name: /^Last.fm/ })
@@ -71,6 +102,7 @@ async function main() {
     await dialog.getByRole('button', { name: 'Next', exact: true }).click()
     assert.equal(await dialog.getByRole('switch', { name: /Mirror removals|Download this sync/ }).count(), 0)
     await dialog.getByText('All saved albums', { exact: true }).waitFor()
+    assert.equal(await releaseDays.count(), 0)
     // Verify the album wizard also fits a narrow screen.
     await page.setViewportSize({ width: 390, height: 844 })
     assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1))

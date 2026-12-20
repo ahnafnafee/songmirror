@@ -1713,5 +1713,7 @@
   "Tritanopia friendly": "مناسب لعمى الأزرق",
   "Tritanopia: red and blue instead of blue and yellow": "عمى الأزرق: الأحمر والأزرق بدل الأزرق والأصفر",
   "Use the high-contrast form of your theme when your device asks for more contrast.": "استخدم صيغة التباين العالي من سمتك عندما يطلب جهازك تباينًا أكبر.",
-  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "يطلب جهازك تباينًا أكبر، لذلك تُعرض صيغة التباين العالي من هذه السمة."
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "يطلب جهازك تباينًا أكبر، لذلك تُعرض صيغة التباين العالي من هذه السمة.",
+  "Release window (days)": "فترة الإصدار (بالأيام)",
+  "Leave blank for all tracks. Only add recent releases with a full date. Keep tracks as they age.": "اتركه فارغًا لكل المقاطع. أضف الإصدارات الحديثة ذات التاريخ الكامل فقط واحتفظ بها بعد انقضاء الفترة."
 }

@@ -1,5 +1,6 @@
 """Sync against Spotify's real playlist target with provider requests stubbed."""
 
+from datetime import date, timedelta
 import json
 import os
 from types import SimpleNamespace
@@ -17,6 +18,9 @@ from songmirror.engine.targets.tidal import TidalTarget
 from songmirror.services.account_profiles import AccountProfileStore
 from songmirror.services.resolve_cache import ResolveCacheStore
 from songmirror.services.settings import SettingsStore
+from songmirror.services.sync_service import SyncService
+from songmirror.services.syncs import SyncStore
+from songmirror.web.routers.syncs import _job_from
 
 
 @pytest.fixture
@@ -53,10 +57,12 @@ def spotify_tidal_sync(tmp_path, monkeypatch):
         spotify_members.extend(key for key, row in recordings.items() if row[2] in track_ids)
 
     tidal_isrcs = {}
+    tidal_release_dates = {}
 
     def tidal_track(key):
         return {"type": "tracks", "id": key,
-                "attributes": {"title": recordings[key][0], "isrc": tidal_isrcs.get(key, recordings[key][1]), "duration": "PT3M"},
+                "attributes": {"releaseDate": tidal_release_dates.get(key),
+                               "title": recordings[key][0], "isrc": tidal_isrcs.get(key, recordings[key][1]), "duration": "PT3M"},
                 "relationships": {"artists": {"data": [{"type": "artists", "id": "artist"}]}}}
 
     def tidal_pages(path, params, **_kwargs):
@@ -112,9 +118,40 @@ def spotify_tidal_sync(tmp_path, monkeypatch):
 
     return SimpleNamespace(
         opts=opts, recordings=recordings, tidal_isrcs=tidal_isrcs,
+        tidal_release_dates=tidal_release_dates,
         spotify_members=spotify_members, tidal_members=tidal_members,
         spotify_writes=spotify_writes, tidal_writes=tidal_writes,
     )
+
+
+def test_saved_release_window_filters_native_tidal_tracks_on_the_way_to_spotify(
+    tmp_path, spotify_tidal_sync,
+):
+    sync = spotify_tidal_sync
+    sync.tidal_members.extend(["2", "3"])
+    sync.tidal_release_dates.update({
+        "2": (date.today() - timedelta(days=30)).isoformat(),
+        "3": date.today().isoformat(),
+    })
+    settings = SimpleNamespace(data_dir=tmp_path, apply_to_env=lambda: None)
+    store = SyncStore(tmp_path)
+    service = SyncService(settings, None, store)
+    job = store.upsert(_job_from({
+        "mode": "nway", "providers": "spotify,tidal", "playlists": "Mix", "release_days": 14,
+    }))
+
+    def run_saved_job():
+        opts = service._opts_for(SyncStore(tmp_path).get(job.id), execute=True)
+        opts.song_cache_file = sync.opts.song_cache_file
+        return runner.run_pass(opts)["per_target"][0]
+
+    assert run_saved_job()["added"] == 1
+    assert sync.spotify_writes == [sync.recordings["3"][2]]
+    assert run_saved_job()["added"] == 0
+    job.release_days = None
+    store.upsert(job)
+    assert run_saved_job()["added"] == 1
+    assert sync.spotify_writes == [sync.recordings["3"][2], sync.recordings["2"][2]]
 
 
 def test_tidal_and_spotify_adapters_sync_same_name_playlist_in_both_directions(spotify_tidal_sync):

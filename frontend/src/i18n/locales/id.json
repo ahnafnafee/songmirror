@@ -1573,5 +1573,7 @@
   "Tritanopia friendly": "Ramah tritanopia",
   "Tritanopia: red and blue instead of blue and yellow": "Tritanopia: merah dan biru sebagai ganti biru dan kuning",
   "Use the high-contrast form of your theme when your device asks for more contrast.": "Gunakan bentuk kontras tinggi dari tema Anda saat perangkat meminta kontras lebih tinggi.",
-  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "Perangkat Anda meminta kontras lebih tinggi, jadi bentuk kontras tinggi dari tema ini ditampilkan."
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "Perangkat Anda meminta kontras lebih tinggi, jadi bentuk kontras tinggi dari tema ini ditampilkan.",
+  "Release window (days)": "Periode rilis (hari)",
+  "Leave blank for all tracks. Only add recent releases with a full date. Keep tracks as they age.": "Kosongkan untuk semua lagu. Hanya tambahkan rilisan terbaru dengan tanggal lengkap. Lagu tetap ada setelah periode berakhir."
 }

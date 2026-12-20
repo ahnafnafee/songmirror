@@ -1573,5 +1573,7 @@
   "Tritanopia friendly": "Tritanopia friendly",
   "Tritanopia: red and blue instead of blue and yellow": "Tritanopia: red and blue instead of blue and yellow",
   "Use the high-contrast form of your theme when your device asks for more contrast.": "Use the high-contrast form of your theme when your device asks for more contrast.",
-  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "Your device asks for more contrast, so the high-contrast form of this theme is showing."
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "Your device asks for more contrast, so the high-contrast form of this theme is showing.",
+  "Release window (days)": "Release window (days)",
+  "Leave blank for all tracks. Only add recent releases with a full date. Keep tracks as they age.": "Leave blank for all tracks. Only add recent releases with a full date. Keep tracks as they age."
 }

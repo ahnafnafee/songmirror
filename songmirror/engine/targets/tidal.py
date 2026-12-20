@@ -200,10 +200,12 @@ class TidalTarget(MirrorTarget):
             artists = [a for a in artists if a]
             album_ids = [str(a.get("id")) for a in ((relationships.get("albums") or {}).get("data") or [])]
             album = ""
+            album_attrs = {}
             image = ""
             if album_ids:
                 album_resource = resources.get(("albums", album_ids[0]), {})
-                album = (album_resource.get("attributes") or {}).get("title", "")
+                album_attrs = album_resource.get("attributes") or {}
+                album = album_attrs.get("title", "")
                 cover_ids = [
                     str(item.get("id"))
                     for item in (((album_resource.get("relationships") or {}).get("coverArt") or {}).get("data") or [])
@@ -230,6 +232,7 @@ class TidalTarget(MirrorTarget):
                     "artists": artists or [""],
                     "album": album or None,
                     "album_position": attrs.get("trackNumber"),
+                    **({"release_date": date} if (date := attrs.get("releaseDate") or album_attrs.get("releaseDate")) else {}),
                     "image": image,
                     "duration_ms": iso_duration_ms(attrs.get("duration")),
                     "isrc": attrs.get("isrc"),

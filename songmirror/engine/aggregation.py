@@ -134,6 +134,8 @@ def aggregate_source_tracks(
                 if isrc and not normalize_isrc(representative.get("isrc")):
                     representative["isrc"] = isrc
                     representative["id"] = f"isrc:{isrc}"
+                if not representative.get("release_date") and normalized.get("release_date"):
+                    representative["release_date"] = normalized["release_date"]
                 if representative.get("duration_ms") is None and normalized.get("duration_ms") is not None:
                     representative["duration_ms"] = normalized["duration_ms"]
 

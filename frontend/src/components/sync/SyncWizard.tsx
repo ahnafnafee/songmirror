@@ -64,6 +64,7 @@ interface JobFormState {
   saved_albums: boolean
   liked_routes: LikedTrackRoutes
   interval: string
+  release_days: string
   max_adds: string
   /** UI-only switch; persisted as max_removals (0 = off, the safe default). */
   mirror_removals: boolean
@@ -89,6 +90,7 @@ const NEW_JOB_DEFAULTS: JobFormState = {
   saved_albums: false,
   liked_routes: {},
   interval: '15m',
+  release_days: '',
   max_adds: '200',
   mirror_removals: false,
   max_removals: '25',
@@ -115,6 +117,7 @@ function formFromJob(job: SyncJob | null): JobFormState {
     saved_albums: job.saved_albums ?? false,
     liked_routes: { ...(job.liked_routes ?? {}) },
     interval: job.interval,
+    release_days: String(job.release_days ?? ''),
     max_adds: String(job.max_adds),
     mirror_removals: job.mode === 'merge' ? job.removal_strategy === 'mirror' : job.max_removals > 0,
     // Keep a sane cap staged so switching mirroring on doesn't start from 0.
@@ -708,6 +711,9 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
 
   const nameValid = form.name.trim().length > 0
   const intervalValid = isValidIntervalText(form.interval) && (intervalSeconds(form.interval) ?? 0) > 0
+  const releaseDays = form.saved_albums || !form.release_days ? null : Number(form.release_days)
+  const releaseDaysValid = releaseDays === null ||
+    (isValidPositiveInt(form.release_days) && Number.isSafeInteger(releaseDays))
   const maxAddsValid = isValidPositiveInt(form.max_adds)
   const maxRemovalsValid = !form.mirror_removals || isValidPositiveInt(form.max_removals)
   const groupValid =
@@ -738,7 +744,7 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
           source.provider === form.destination?.provider && source.playlist_id === form.destination?.playlist_id,
       ))
   const formValid =
-    nameValid && intervalValid && maxAddsValid && maxRemovalsValid && groupValid &&
+    nameValid && intervalValid && releaseDaysValid && maxAddsValid && maxRemovalsValid && groupValid &&
     likedRoutesValid && resourceSelectionValid && mergeDestinationValid && mergeSourcesValid
 
   // Only Direction's name (always valid) aside, Schedule (interval) and
@@ -748,7 +754,7 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
     mergeDestinationValid,
     form.mode === 'merge' ? mergeSourcesValid : likedRoutesValid && resourceSelectionValid,
     intervalValid,
-    maxAddsValid && maxRemovalsValid,
+    releaseDaysValid && maxAddsValid && maxRemovalsValid,
   ]
   const isLastStep = step === STEPS.length - 1
 
@@ -766,6 +772,7 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
     saved_albums: form.saved_albums,
     liked_routes: form.liked_routes,
     interval: form.interval,
+    release_days: releaseDays,
     max_adds: Number(form.max_adds) || 0,
     max_removals: form.mirror_removals ? Number(form.max_removals) || 0 : 0,
     apply_large_removals: form.mirror_removals && form.apply_large_removals,
@@ -802,6 +809,7 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
         saved_albums: form.saved_albums,
         liked_routes: form.mode === 'merge' ? {} : form.liked_routes,
         interval: form.interval,
+        release_days: releaseDays,
         max_adds: Number(form.max_adds),
         max_removals: form.mirror_removals ? Number(form.max_removals) : 0,
         apply_large_removals: form.mirror_removals && form.apply_large_removals,
@@ -1228,6 +1236,17 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
           {step === 4 && (
             <>
               <div className="flex flex-col gap-3.5">
+                {!form.saved_albums && (
+                  <TextField
+                    label={t("Release window (days)")}
+                    help={t("Leave blank for all tracks. Only add recent releases with a full date. Keep tracks as they age.")}
+                    type="number"
+                    min={1}
+                    value={form.release_days}
+                    onChange={(e) => setField('release_days', e.target.value)}
+                    error={!releaseDaysValid ? t("Enter a whole number of 1 or more.") : undefined}
+                  />
+                )}
                 <span className="text-[12.5px] font-semibold text-text-2">{t("Safety caps")}</span>
                 <div className="grid grid-cols-2 gap-3">
                   <TextField

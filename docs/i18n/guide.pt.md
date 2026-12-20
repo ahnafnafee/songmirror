@@ -278,6 +278,12 @@ Mesma hierarquia que as ferramentas de serviço cruzado usam ([TuneLink](https:/
 
 A âncora de duração desbloqueia a correspondência do título mais flexível, portanto, uma versão diferente (`Runaway - Piano Version`) ou uma capa do artista errado não é aceita quando sua duração discorda. Faixas sem correspondência confiável são relatadas e ignoradas.
 
+### Período de lançamento (dias)
+
+Deixe em branco para todas as faixas. Adicione apenas lançamentos recentes com data completa. As faixas permanecem após o prazo.
+
+CLI `--release-days 14` — SongMirror inclui hoje e os 13 dias anteriores. Datas incompletas ou futuras são registradas e ignoradas. Remoções e downloads locais não mudam.
+
 <a id="multi-source-merge-sync"></a>
 
 ### Sincronização de mesclagem de várias fontes

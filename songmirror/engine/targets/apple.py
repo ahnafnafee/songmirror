@@ -100,6 +100,7 @@ def _normalized_playlist_track(track):
         "album": attrs.get("albumName"),
         "album_position": attrs.get("trackNumber"),
         "duration_ms": attrs.get("durationInMillis"),
+        **({"release_date": date} if (date := attrs.get("releaseDate")) else {}),
         "isrc": attrs.get("isrc"),
         "added_at": attrs.get("dateAdded") or "",
         "image": image,

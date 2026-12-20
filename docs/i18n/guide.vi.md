@@ -278,6 +278,12 @@ Cùng một hệ thống phân cấp mà các công cụ dịch vụ chéo sử 
 
 Cố định thời lượng sẽ mở khóa trận đấu tiêu đề lỏng lẻo hơn, do đó, một phiên bản khác (`Runaway - Piano Version`) hoặc bản cover không đúng nghệ sĩ sẽ không được chấp nhận khi độ dài của nó không đồng ý. Các bản nhạc không có kết quả trùng khớp chắc chắn sẽ được báo cáo và bỏ qua.
 
+### Khoảng phát hành (ngày)
+
+Để trống để chọn mọi bài hát. Chỉ thêm các bài mới có đủ ngày phát hành. Vẫn giữ bài khi hết hạn.
+
+CLI `--release-days 14` — SongMirror tính hôm nay và 13 ngày trước đó. Ngày không đầy đủ hoặc trong tương lai sẽ được ghi nhật ký và bỏ qua. Việc xóa và tải về máy không đổi.
+
 <a id="multi-source-merge-sync"></a>
 
 ### Đồng bộ hóa hợp nhất nhiều nguồn

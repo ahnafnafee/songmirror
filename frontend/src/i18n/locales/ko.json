@@ -1573,5 +1573,7 @@
   "Tritanopia friendly": "청색맹 친화",
   "Tritanopia: red and blue instead of blue and yellow": "청색맹: 파랑과 노랑 대신 빨강과 파랑",
   "Use the high-contrast form of your theme when your device asks for more contrast.": "기기가 더 높은 대비를 요청하면 테마의 고대비 형태를 사용합니다.",
-  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "기기가 더 높은 대비를 요청하고 있어 이 테마의 고대비 형태를 표시하고 있습니다."
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "기기가 더 높은 대비를 요청하고 있어 이 테마의 고대비 형태를 표시하고 있습니다.",
+  "Release window (days)": "발매 기간(일)",
+  "Leave blank for all tracks. Only add recent releases with a full date. Keep tracks as they age.": "모든 곡을 포함하려면 비워 두세요. 발매일이 정확한 최신 곡만 추가하며 기간이 지나도 유지합니다."
 }

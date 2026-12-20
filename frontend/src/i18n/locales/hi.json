@@ -1573,5 +1573,7 @@
   "Tritanopia friendly": "ट्रिटानोपिया के अनुकूल",
   "Tritanopia: red and blue instead of blue and yellow": "ट्रिटानोपिया: नीले और पीले की जगह लाल और नीला",
   "Use the high-contrast form of your theme when your device asks for more contrast.": "जब आपका डिवाइस अधिक कंट्रास्ट माँगे, तब अपनी थीम का उच्च-कंट्रास्ट रूप उपयोग करें।",
-  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "आपका डिवाइस अधिक कंट्रास्ट माँग रहा है, इसलिए इस थीम का उच्च-कंट्रास्ट रूप दिखाया जा रहा है।"
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "आपका डिवाइस अधिक कंट्रास्ट माँग रहा है, इसलिए इस थीम का उच्च-कंट्रास्ट रूप दिखाया जा रहा है।",
+  "Release window (days)": "रिलीज़ अवधि (दिन)",
+  "Leave blank for all tracks. Only add recent releases with a full date. Keep tracks as they age.": "सभी गानों के लिए खाली छोड़ें। केवल पूरी तारीख वाले हाल के गाने जुड़ेंगे। अवधि बीतने पर भी गाने रहेंगे।"
 }

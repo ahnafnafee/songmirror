@@ -51,7 +51,7 @@ export function canUseSyncAccount(
 }
 
 export interface SyncSummaryRow {
-  id: 'schedule' | 'direction' | 'sources' | 'limits' | 'matching' | 'downloads' | 'playlists' | 'liked-tracks' | 'saved-albums'
+  id: 'release' | 'schedule' | 'direction' | 'sources' | 'limits' | 'matching' | 'downloads' | 'playlists' | 'liked-tracks' | 'saved-albums'
   label: string
   value: string
 }
@@ -67,6 +67,10 @@ export function buildSyncSummaryRows(job: SyncJob, peers: Account[], downloadDir
   const rows: SyncSummaryRow[] = []
 
   rows.push({ id: 'schedule', label: t("Schedule"), value: job.enabled ? t("Every {{describeInterval}}", { describeInterval: describeInterval(job.interval || '?') }) : t("Manual") })
+
+  if (job.release_days) {
+    rows.push({ id: 'release', label: t("Release window (days)"), value: String(job.release_days) })
+  }
 
   if (job.mode === 'merge') {
     const providerName = (id: string) => peers.find((peer) => peer.id === id)?.name ?? id
