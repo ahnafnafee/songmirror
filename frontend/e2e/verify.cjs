@@ -1765,32 +1765,25 @@ async function main() {
         ['SongMirror on GitHub', 'https://github.com/ahnafnafee/songmirror'],
       ]
 
-      async function checkProjectLinks(scope, state, { centered = false } = {}) {
+      async function checkProjectLinks(scope, state) {
         const group = scope.getByRole('group', { name: 'Project links', exact: true })
         let linksOk = await group.isVisible() && await group.getByRole('link').count() === projectLinks.length
-        const linkBoxes = []
+        const navIcon = await scope.locator('a[href="/settings"] svg').first().boundingBox()
         for (const [label, expectedHref] of projectLinks) {
           const link = group.getByRole('link', { name: label, exact: true })
           linksOk = linksOk && await link.isVisible() && await link.getAttribute('href') === expectedHref
-          linkBoxes.push(await link.boundingBox())
+          const icon = await link.locator('svg').first().boundingBox()
+          const row = await link.boundingBox()
+          const aligned = navIcon && icon && row &&
+            Math.abs(icon.x - navIcon.x) <= 1 && icon.width === navIcon.width &&
+            Math.abs(icon.y + icon.height / 2 - row.y - row.height / 2) <= 1
+          if (!aligned) results.push({ label: `${state} project icon alignment`, overflow: true })
         }
         console.log(`${linksOk ? 'ok        ' : 'FAIL      '} ${state} exposes the expected project links`)
         if (!linksOk) results.push({ label: `${state} project links`, overflow: true })
-
-        if (centered) {
-          const scopeBox = await scope.boundingBox()
-          const boxes = linkBoxes.filter(Boolean)
-          const left = Math.min(...boxes.map((box) => box.x))
-          const right = Math.max(...boxes.map((box) => box.x + box.width))
-          const dockCenter = (left + right) / 2
-          const scopeCenter = scopeBox ? scopeBox.x + scopeBox.width / 2 : NaN
-          const centeredOk = Number.isFinite(dockCenter) && Math.abs(dockCenter - scopeCenter) <= 1
-          console.log(`${centeredOk ? 'ok        ' : 'FAIL      '} ${state} centers the project-link dock`)
-          if (!centeredOk) results.push({ label: `${state} project links centered`, overflow: true })
-        }
       }
 
-      await checkProjectLinks(page.locator('aside'), 'expanded sidebar', { centered: true })
+      await checkProjectLinks(page.locator('aside'), 'expanded sidebar')
       await checkOverflow(page, 'Sidebar expanded (default) @ 1280', results)
       await shot(page, 'sidebar-expanded-1280')
 

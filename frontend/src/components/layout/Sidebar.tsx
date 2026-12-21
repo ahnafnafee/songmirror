@@ -1,8 +1,9 @@
 import { t, useTranslation } from '@/i18n'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import {
   LuArrowLeftRight,
+  LuArrowUpRight,
   LuGithub,
   LuHistory,
   LuLayoutDashboard,
@@ -35,10 +36,6 @@ const NAV_ITEMS: Array<{ to: string; label: string; end: boolean; icon: IconType
   { to: '/activity', get label() { return t("Activity") }, end: false, icon: LuHistory },
   { to: '/mappings', get label() { return t("Mappings") }, end: false, icon: LuMilestone },
   { to: '/settings', get label() { return t("Settings") }, end: false, icon: LuSettings2 },
-]
-
-const PROJECT_LINKS: Array<{ href: string; label: string; short: string; icon: IconType }> = [
-  { href: REPO_URL, get label() { return t("SongMirror on GitHub") }, get short() { return t("GitHub") }, icon: LuGithub },
 ]
 
 export interface ProfileControls {
@@ -161,9 +158,8 @@ export function Sidebar({ profile }: { profile?: ProfileControls }) {
         {/* The nav above takes flex-1, so this sits on the rail's bottom edge. */}
         <div className="flex shrink-0 flex-col gap-1 border-t border-border p-3">
           <ThemeToggle iconOnly={collapsed} />
+          <ProjectLinks iconOnly={collapsed} />
           {profile && <SignOutButton {...profile} iconOnly={collapsed} />}
-          <div className="my-2 h-px bg-border" aria-hidden="true" />
-          <ProjectLinks stacked={collapsed} />
         </div>
         </div>
       </aside>
@@ -198,7 +194,7 @@ export function Sidebar({ profile }: { profile?: ProfileControls }) {
         <nav
           id="mobile-nav"
           aria-label={t("Primary")}
-          className="sticky top-14 z-40 flex flex-col gap-0.5 border-b border-border-strong bg-surface px-3 pb-4 pt-2.5 lg:hidden"
+          className="sticky top-14 z-40 flex max-h-[calc(100dvh-3.5rem)] flex-col gap-0.5 overflow-y-auto border-b border-border-strong bg-surface px-3 pb-4 pt-2.5 lg:hidden"
         >
           {NAV_ITEMS.map((item) => (
             <NavLink
@@ -208,7 +204,7 @@ export function Sidebar({ profile }: { profile?: ProfileControls }) {
               onClick={() => setMenuOpen(false)}
               className={({ isActive }) =>
                 cn(
-                  'flex h-12 items-center gap-3 rounded-[9px] ps-3.5 text-[15px] font-medium transition-colors duration-fast',
+                  'flex h-12 shrink-0 items-center gap-3 rounded-[9px] ps-3.5 text-[15px] font-medium transition-colors duration-fast',
                   isActive ? 'bg-accent-soft font-semibold text-accent' : 'text-text-2 hover:bg-surface-2',
                 )
               }
@@ -217,10 +213,9 @@ export function Sidebar({ profile }: { profile?: ProfileControls }) {
               {item.label}
             </NavLink>
           ))}
-          <div className="mt-2 flex flex-col gap-1 border-t border-border pt-3">
-            {profile && <SignOutButton {...profile} />}
-            {profile && <div className="my-2 h-px bg-border" aria-hidden="true" />}
+          <div className="mt-2 flex shrink-0 flex-col gap-0.5 border-t border-border pt-2">
             <ProjectLinks />
+            {profile && <SignOutButton {...profile} />}
           </div>
         </nav>
       )}
@@ -237,8 +232,7 @@ function SignOutButton({ signOut, signingOut, iconOnly = false }: ProfileControl
       disabled={signingOut}
       onClick={signOut}
       className={cn(
-        'flex h-10 w-full items-center gap-2.5 rounded-[9px] text-sm font-medium text-text-2 transition-colors duration-fast hover:bg-surface-2 hover:text-text disabled:opacity-50',
-        iconOnly ? 'justify-center' : 'px-3',
+        footerRow(iconOnly), 'disabled:opacity-50',
       )}
     >
       <LuLogOut className="size-[18px] shrink-0" aria-hidden="true" />
@@ -247,42 +241,34 @@ function SignOutButton({ signOut, signingOut, iconOnly = false }: ProfileControl
   )
 }
 
-/** Show the source link in the sidebar and mobile menu. */
-function ProjectLinks({ stacked = false }: { stacked?: boolean }) {
-  useTranslation()
-  return (
-    <div role="group" aria-label={t("Project links")} className="grid">
-      {PROJECT_LINKS.map((item) => <ProjectLink key={item.href} item={item} iconOnly={stacked} />)}
-    </div>
+function footerRow(iconOnly: boolean) {
+  return cn(
+    'flex h-12 w-full items-center rounded-[9px] text-[15px] font-medium text-text-2 transition-colors duration-fast hover:bg-surface-2 hover:text-text lg:h-10 lg:text-sm',
+    iconOnly ? 'justify-center' : 'gap-3 px-3.5 lg:gap-2.5 lg:px-3',
   )
 }
 
-function ProjectLink({ item, iconOnly }: { item: (typeof PROJECT_LINKS)[number]; iconOnly: boolean }) {
-  const labelRef = useRef<HTMLSpanElement>(null)
-  // A translated short label that cannot fit falls back to the icon alone;
-  // the full name stays in title and aria-label either way.
-  const [overflowing, setOverflowing] = useState<string | null>(null)
-  const showLabel = !iconOnly && overflowing !== item.short
-  useLayoutEffect(() => {
-    const label = labelRef.current
-    if (label && label.scrollWidth > label.clientWidth) setOverflowing(item.short)
-  }, [item.short, iconOnly])
+function ProjectLinks({ iconOnly = false }: { iconOnly?: boolean }) {
+  const label = t("SongMirror on GitHub")
   return (
-    <a
-      href={item.href}
-      target="_blank"
-      rel="noreferrer"
-      title={item.label}
-      aria-label={item.label}
-      className={cn(
-        'flex min-w-0 flex-col items-center justify-center gap-1 rounded-[9px] px-1 text-xs font-medium transition-colors duration-fast',
-        iconOnly ? 'h-10' : 'h-12',
-        'text-text-2 hover:bg-surface-2 hover:text-text',
-      )}
-    >
-      <item.icon className="size-4 shrink-0" aria-hidden="true" />
-      {showLabel && <span ref={labelRef} className="max-w-full overflow-hidden whitespace-nowrap leading-none">{item.short}</span>}
-    </a>
+    <div role="group" aria-label={t("Project links")}>
+      <a
+        href={REPO_URL}
+        target="_blank"
+        rel="noreferrer"
+        title={label}
+        aria-label={label}
+        className={footerRow(iconOnly)}
+      >
+        <LuGithub className="size-[18px] shrink-0" aria-hidden="true" />
+        {!iconOnly && (
+          <>
+            <span className="truncate">{t("GitHub")}</span>
+            <LuArrowUpRight className="ms-auto size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
+          </>
+        )}
+      </a>
+    </div>
   )
 }
 
