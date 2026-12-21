@@ -2048,11 +2048,11 @@ async function main() {
       const anomalyExplained = needsLookText.includes('2 provider read signals rejected as unsafe')
         && needsLookText.includes('changes ignored') && needsLookText.includes('their membership is held')
       const confirmedExplained = needsLookText.includes('1 confirmed removal candidate kept') && needsLookText.includes('two consecutive complete reads')
-      const deferredExplained = needsLookText.includes('3 additions deferred by the cap') && needsLookText.includes('YouTube Music: 3 waiting')
+      const deferredExplained = needsLookText.includes('Deferred additions: 3') && needsLookText.includes('conflicting matches') && needsLookText.includes('YouTube Music: 3 waiting')
       const identityNotWarning = !needsLookText.includes('identity migrations need attention')
       const causesSeparated = heldExplained && firstReadExplained && anomalyExplained && confirmedExplained
         && deferredExplained && identityNotWarning && !needsLookText.includes('changes held from the last pass')
-      console.log(`${causesSeparated ? 'ok        ' : 'FAIL      '} identity drift, first-read absences, confirmed candidates, read anomalies, and caps have distinct labels`)
+      console.log(`${causesSeparated ? 'ok        ' : 'FAIL      '} identity drift, first-read absences, confirmed candidates, read anomalies, and deferred additions have distinct labels`)
       if (!causesSeparated) results.push({ label: 'needs a look held/deferred details', overflow: true })
       await checkOverflow(page, 'Needs a look, dismissable @ 1280', results)
       await shot(page, 'dashboard-needs-a-look-dismissable')
