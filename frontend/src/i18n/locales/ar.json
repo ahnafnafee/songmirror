@@ -1,4 +1,7 @@
 {
+  "Connect with a Beatport API access token.": "اتصل باستخدام رمز وصول واجهة Beatport API.",
+  "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "استخدم رمزًا يتيح قراءة قوائم التشغيل وتعديلها. الصق الرمز بدون البادئة Bearer.",
+  "When the token expires, reconnect with a new token.": "عند انتهاء صلاحية الرمز، أعد الاتصال برمز جديد.",
   "Anghami session token": "رمز جلسة Anghami",
   "Sync playlists through the signed-in Anghami web player.": "زامن قوائم التشغيل عبر مشغّل Anghami على الويب بعد تسجيل الدخول.",
   "Sign in to <player>Anghami</player> and open Your Library.": "سجّل الدخول إلى <player>Anghami</player> وافتح مكتبتك.",

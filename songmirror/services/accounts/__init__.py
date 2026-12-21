@@ -12,7 +12,7 @@ from .deezer import DeezerConnector
 from .jellyfin import JellyfinConnector
 from .lastfm import LastfmConnector
 from .listenbrainz import ListenBrainzConnector
-from .music_servers import EmbyConnector, LyrionConnector, MopidyConnector, PlexConnector
+from .music_servers import BeatportConnector, EmbyConnector, LyrionConnector, MopidyConnector, PlexConnector
 from .public_playlists import PUBLIC_PLAYLIST_CONNECTORS
 from .subsonic import SubsonicConnector
 from .qobuz import QobuzConnector
@@ -33,6 +33,7 @@ CONNECTORS = {
     "apple": AppleConnector,
     "ytmusic": YTMusicConnector,
     "soundcloud": SoundCloudConnector,
+    "beatport": BeatportConnector,
     "lastfm": LastfmConnector,
     "listenbrainz": ListenBrainzConnector,
     "subsonic": SubsonicConnector,

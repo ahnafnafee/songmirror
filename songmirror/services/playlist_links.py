@@ -223,7 +223,7 @@ _LABELS = {
     "subsonic": "Navidrome / Subsonic",
     "lastfm": "Last.fm",
     "soundcloud": "SoundCloud",
-    "emby": "Emby", "plex": "Plex", "mopidy": "Mopidy", "lyrion": "Lyrion Music Server",
+    "beatport": "Beatport", "emby": "Emby", "plex": "Plex", "mopidy": "Mopidy", "lyrion": "Lyrion Music Server",
     "anghami": "Anghami", "qqmusic": "QQ Music",
     **{source: cls.name for source, cls in PUBLIC_PLAYLIST_TARGETS.items()},
 }
@@ -250,6 +250,7 @@ def external_url(provider_id, kind, item_id):
         "qobuz": f"https://open.qobuz.com/{kind}/{item_id}",
         "deezer": f"https://www.deezer.com/{kind}/{item_id}",
         "amazon": f"https://music.amazon.com/{kind}s/{item_id}",
+        "beatport": f"https://www.beatport.com/library/playlists/{item_id}" if kind == "playlist" else "",
         "anghami": f"https://play.anghami.com/{'song' if kind == 'track' else 'playlist'}/{item_id}",
         "qqmusic": f"https://i2.y.qq.com/a/{'song' if kind == 'track' else 'playlist'}/{item_id}",
         "apple": (

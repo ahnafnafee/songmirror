@@ -24,6 +24,7 @@ from .base import (
     mirror_pair,
     reconcile,
 )
+from .beatport import BeatportTarget
 from .deezer import DeezerTarget
 from .emby import EmbyTarget
 from .jellyfin import JellyfinTarget
@@ -119,6 +120,7 @@ _REGISTRY = {
     "ytmusic": lambda opts, sp, sync_peer=False, songs=None: ytmusic.build(),
     "soundcloud": lambda opts, sp, sync_peer=False, songs=None: _rest_provider(
         SoundCloudTarget.account_target_class(), "SoundCloud"),
+    "beatport": lambda opts, sp, sync_peer=False, songs=None: _rest_provider(BeatportTarget, "Beatport"),
     "lastfm": lambda opts, sp, sync_peer=False, songs=None: _rest_provider(
         LastfmTarget, "Last.fm"),
     "listenbrainz": lambda opts, sp, sync_peer=False, songs=None: _rest_provider(
@@ -140,7 +142,7 @@ _REGISTRY = {
 # History sources come last because their reads may carry no ISRC, so their
 # metadata matching must not pre-empt a provider with catalog identity.
 _SOURCE_ORDER = ["spotify", "tidal", "qobuz", "deezer", "amazon", "apple", "ytmusic",
-                 "soundcloud", "anghami", "qqmusic", "subsonic", "jellyfin", "emby", "plex",
+                 "soundcloud", "beatport", "anghami", "qqmusic", "subsonic", "jellyfin", "emby", "plex",
                  "mopidy", "lyrion", *PUBLIC_PLAYLIST_TARGETS, "lastfm", "listenbrainz"]
 
 # The same providers as _REGISTRY, by class rather than by builder, for the
@@ -157,6 +159,7 @@ _CLASSES = {
     "apple": AppleMusicTarget,
     "ytmusic": ytmusic.YTMusicTarget,
     "soundcloud": SoundCloudTarget,
+    "beatport": BeatportTarget,
     "lastfm": LastfmTarget,
     "listenbrainz": ListenBrainzTarget,
     "subsonic": SubsonicTarget,

@@ -9,6 +9,7 @@ export function playlistExternalUrl(providerId: string, kind: 'playlist' | 'trac
     qobuz: `https://open.qobuz.com/${kind}/${encoded}`,
     deezer: `https://www.deezer.com/${kind}/${encoded}`,
     amazon: `https://music.amazon.com/${kind}s/${encoded}`,
+    beatport: kind === 'playlist' ? `https://www.beatport.com/library/playlists/${encoded}` : '',
     anghami: `https://play.anghami.com/${kind === 'track' ? 'song' : 'playlist'}/${encoded}`,
     qqmusic: `https://i2.y.qq.com/a/${kind === 'track' ? 'song' : 'playlist'}/${encoded}`,
     audiomack: kind === 'playlist' ? `https://audiomack.com/${path}` : '',

@@ -911,3 +911,86 @@ def test_read_only_providers_are_available_for_transfers_but_excluded_as_targets
     with pytest.raises(ValueError, match="destination must support playlist writes"):
         validate_sync_job(SyncJob(mode="merge", sources=[{"url": "https://i2.y.qq.com/a/playlist/13"}],
                                  destination={"provider": "anghami", "name": "new"}))
+
+def test_soundcloud_to_beatport_one_way_sync(monkeypatch, tmp_path):
+    from songmirror.engine import archive
+    from songmirror.engine.resolve_cache import load_cache
+    from songmirror.engine.targets import mirror_pair
+
+    track = {"id": 7, "name": "Pulse", "mix_name": "Original Mix", "artists": [{"name": "DJ"}],
+             "length_ms": 200000, "isrc": "USABC2200001"}
+    wire = Wire(
+        {"count": 0, "results": []}, {"id": 42},
+        {"count": 0, "results": []}, {"tracks": [track]}, (201, {}, {}),
+        {"count": 1, "results": [{"id": 81, "track": track}]},
+    )
+    monkeypatch.setenv("BEATPORT_ACCESS_TOKEN", "fixture")
+    monkeypatch.setattr("requests.request", wire.request)
+    target, = build_targets(SimpleNamespace(providers="soundcloud,beatport", sync_source="soundcloud"))
+    assert target.list_playlists() == {}
+    source = {"title": "Friday", "id": "source"}
+    playlist = target.create(source)
+    assert playlist["name"] == "Friday"
+    assert wire.calls[1][2]["json"] == {"name": "Friday"}
+    songs = archive.connect(str(tmp_path / "archive.db"))
+    cache = load_cache(tmp_path / "cache.json")
+    try:
+        for _ in range(2):
+            stats = mirror_pair(
+                target, [{"name": "Pulse", "id": "soundcloud:tracks:5", "artist": "DJ",
+                          "artists": ["DJ"], "duration_ms": 200000}],
+                source, playlist, cache, songs, source_key="soundcloud", source_name="SoundCloud",
+                execute=True, max_removals=5, max_adds=5,
+            )
+            assert stats["clean"]
+    finally:
+        songs.close()
+    assert wire.calls[3][2]["params"]["type"] == "tracks"
+    assert wire.calls[4][:2] == ("POST", "/v4/my/playlists/42/tracks/")
+    assert wire.calls[4][2]["json"] == {"track_id": 7}
+    assert all(call[2]["headers"]["Authorization"] == "Bearer fixture" for call in wire.calls)
+    assert not wire.replies
+
+
+def test_beatport_removes_only_selected_occurrence():
+    from songmirror.engine.targets.beatport import BeatportTarget
+
+    song = {"id": 7, "name": "Pulse", "mix_name": "Dub", "artists": [{"name": "DJ"}],
+            "length": "3:20", "publish_date": "2026-12-12"}
+    wire = Wire(
+        {"page": "1/2", "count": 2, "results": [{"id": 78, "track": song}]},
+        {"page": "2/2", "count": 2, "results": [{"id": 79, "track": song}]},
+        (204, None, {}),
+    )
+    target = BeatportTarget({"BEATPORT_ACCESS_TOKEN": "fixture"}, session=wire)
+    playlist = {"id": "42"}
+    tracks = target.playlist_tracks(playlist)
+    assert tracks[1]["name"] == "Pulse (Dub)"
+    assert tracks[1]["duration_ms"] == 200000
+    assert tracks[1]["release_date"] == "2026-12-12"
+    assert wire.calls[1][2]["params"]["page"] == 2
+    target.remove(playlist, tracks[1])
+    assert wire.calls[-1][:2] == ("DELETE", "/v4/my/playlists/42/tracks/79/")
+    with pytest.raises(ValueError):
+        target.remove(playlist, {"id": "7"})
+    assert target.normalize_manual_track_id("https://www.beatport.com/track/pulse/7") == "7"
+
+
+def test_beatport_does_not_store_rejected_token(monkeypatch, tmp_path):
+    from songmirror.services.accounts import CONNECTORS
+
+    wire = Wire((401, {}, {}), {"results": []})
+    monkeypatch.setattr("requests.request", wire.request)
+    connector = CONNECTORS["beatport"](SettingsStore(dir=tmp_path))
+    assert connector.submit({"BEATPORT_ACCESS_TOKEN": "bad"}).state == "expired"
+    assert connector.status().state == "unconfigured"
+    assert connector.submit({"BEATPORT_ACCESS_TOKEN": "good"}).capabilities == {"library_read", "library_write"}
+
+
+def test_beatport_rejects_repeated_pages_before_sync():
+    from songmirror.engine.targets.beatport import BeatportTarget
+
+    repeated = {"count": 2, "results": [{"id": 7, "name": "Pulse"}]}
+    target = BeatportTarget({"BEATPORT_ACCESS_TOKEN": "fixture"}, session=Wire(repeated, repeated))
+    with pytest.raises(RuntimeError, match="repeated entries"):
+        target.list_playlists()

@@ -194,12 +194,12 @@ async function main() {
     await picker.click()
     let menu = page.getByRole('listbox', { name: 'Add account', exact: true })
     await menu.waitFor()
-    assert.equal(await menu.getByRole('option').count(), 25)
+    assert.equal(await menu.getByRole('option').count(), 26)
     assert.equal(await menu.getByRole('option', { name: 'SoundCloud', exact: true }).count(), 1)
     const providersWithMarks = [
       'Spotify', 'TIDAL', 'Qobuz', 'Deezer', 'Amazon Music', 'Apple Music', 'YouTube Music', 'SoundCloud',
       'Last.fm', 'ListenBrainz', 'Navidrome / Subsonic', 'Jellyfin', 'Emby', 'Plex', 'Mopidy', 'Lyrion Music Server',
-      'Anghami', 'QQ Music', 'Audiomack', 'Gaana', 'JioSaavn', 'LINE MUSIC', 'NetEase Cloud Music', 'Pandora', 'Naver Vibe',
+      'Beatport', 'Anghami', 'QQ Music', 'Audiomack', 'Gaana', 'JioSaavn', 'LINE MUSIC', 'NetEase Cloud Music', 'Pandora', 'Naver Vibe',
     ]
     async function verifyServiceMarks(listbox, theme) {
       const marks = await Promise.all(providersWithMarks.map(async name => {
@@ -597,11 +597,54 @@ async function main() {
     assert.equal(saved.at(-1).liked_tracks, true)
     assert.deepEqual(saved.at(-1).liked_routes.loves, { kind: 'native' })
     console.log('PASS: TIDAL favorites route to ListenBrainz loves, with a named playlist also offered')
+
+    // Keep a third connected account so the job must explicitly serialize its destinations.
+    const cloud = accounts.find(row => row.id === 'cloud')
+    const local = accounts.find(row => row.id === 'local')
+    accounts.splice(0, accounts.length, { ...cloud, state: 'connected' }, { ...local, state: 'connected' }, {
+      id: 'decks', provider: 'beatport', name: 'Beatport', provider_name: 'Beatport', label: 'Beatport',
+      auth_kind: 'token_paste', transferable: true, source_capable: true, supports_playlists: true,
+      supports_favorites: false, state: 'unconfigured', show_in_accounts: true, is_default: true,
+      fields: [{ key: 'BEATPORT_ACCESS_TOKEN', label: 'Access token', required: true, secret: true, configured: false }],
+      capabilities: { library_read: true, library_write: true, favorites_write: false, public_playlist_read: false },
+    })
+    saved.length = 0
+    await page.setViewportSize({ width: 1280, height: 1000 })
+    await page.goto(base + '/accounts')
+    const beatportCard = page.locator('[data-tour="account-card"]').filter({ has: page.getByRole('heading', { name: 'Beatport', exact: true }) })
+    await beatportCard.getByRole('button', { name: 'Connect', exact: true }).click()
+    await dialog.getByText(/without the Bearer prefix/).waitFor()
+    const beatportToken = dialog.getByLabel('Access token', { exact: false })
+    assert.equal(await beatportToken.getAttribute('type'), 'password')
+    await beatportToken.fill('fixture-token')
+    await dialog.getByRole('button', { name: 'Connect', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.deepEqual(connections.at(-1), { provider: 'beatport', values: { BEATPORT_ACCESS_TOKEN: 'fixture-token' } })
+
+    await page.goto(base + '/sync')
+    await page.getByRole('button', { name: 'New sync', exact: true }).first().click()
+    await dialog.getByLabel('Name', { exact: false }).fill('SoundCloud to Beatport')
+    await dialog.getByRole('radio', { name: 'SoundCloud', exact: true }).click()
+    await dialog.getByRole('radio', { name: 'Services', exact: true }).click()
+    assert.equal(await dialog.getByRole('button', { name: 'Beatport', exact: true }).getAttribute('aria-pressed'), 'true')
+    await dialog.getByRole('button', { name: 'Navidrome / Subsonic', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Create sync', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal(saved.length, 1)
+    assert.equal(saved[0].mode, 'oneway')
+    assert.equal(saved[0].source, 'cloud')
+    assert.deepEqual(saved[0].providers.split(',').sort(), ['cloud', 'decks'])
+    assert.equal(saved[0].sync_playlists, true)
+    assert.equal(saved[0].liked_tracks, false)
+    console.log('PASS: connect Beatport and save a one-way SoundCloud playlist sync to that account')
     assert.deepEqual(errors, [])
   } finally {
     await page.close()
     await browser.close()
-    await new Promise(resolve => server.close(resolve))
+    await new Promise(resolve => {
+      server.close(resolve)
+      server.closeAllConnections()
+    })
   }
 }
 

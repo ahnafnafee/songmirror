@@ -1,4 +1,7 @@
 {
+  "Connect with a Beatport API access token.": "Beatport API 액세스 토큰으로 연결하세요.",
+  "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "재생목록을 읽고 쓸 수 있는 토큰을 사용하세요. Bearer 접두사 없이 토큰을 붙여넣으세요.",
+  "When the token expires, reconnect with a new token.": "토큰이 만료되면 새 토큰으로 다시 연결하세요.",
   "Anghami session token": "Anghami 세션 토큰",
   "Sync playlists through the signed-in Anghami web player.": "로그인한 Anghami 웹 플레이어에서 재생목록을 동기화합니다.",
   "Sign in to <player>Anghami</player> and open Your Library.": "<player>Anghami</player>에 로그인하고 내 라이브러리를 여세요.",

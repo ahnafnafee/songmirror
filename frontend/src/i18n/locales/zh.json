@@ -1,4 +1,7 @@
 {
+  "Connect with a Beatport API access token.": "使用 Beatport API 访问令牌连接。",
+  "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "请使用具有播放列表读写权限的令牌。粘贴时请去掉 Bearer 前缀。",
+  "When the token expires, reconnect with a new token.": "令牌过期后，请使用新令牌重新连接。",
   "Anghami session token": "Anghami 会话令牌",
   "Sync playlists through the signed-in Anghami web player.": "通过已登录的 Anghami 网页播放器同步歌单。",
   "Sign in to <player>Anghami</player> and open Your Library.": "登录 <player>Anghami</player> 并打开资料库。",

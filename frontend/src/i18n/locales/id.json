@@ -1,4 +1,7 @@
 {
+  "Connect with a Beatport API access token.": "Hubungkan dengan token akses API Beatport.",
+  "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "Gunakan token dengan akses baca dan tulis daftar putar. Tempel token tanpa awalan Bearer.",
+  "When the token expires, reconnect with a new token.": "Saat token kedaluwarsa, hubungkan kembali dengan token baru.",
   "Anghami session token": "Token sesi Anghami",
   "Sync playlists through the signed-in Anghami web player.": "Sinkronkan playlist melalui pemutar web Anghami setelah masuk.",
   "Sign in to <player>Anghami</player> and open Your Library.": "Masuk ke <player>Anghami</player> dan buka Pustaka Anda.",

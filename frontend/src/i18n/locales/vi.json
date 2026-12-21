@@ -1,4 +1,7 @@
 {
+  "Connect with a Beatport API access token.": "Kết nối bằng mã truy cập API Beatport.",
+  "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "Dùng mã có quyền đọc và ghi danh sách phát. Dán mã mà không có tiền tố Bearer.",
+  "When the token expires, reconnect with a new token.": "Khi mã hết hạn, hãy kết nối lại bằng mã mới.",
   "Anghami session token": "Mã phiên Anghami",
   "Sync playlists through the signed-in Anghami web player.": "Đồng bộ danh sách phát qua trình phát web Anghami đã đăng nhập.",
   "Sign in to <player>Anghami</player> and open Your Library.": "Đăng nhập vào <player>Anghami</player> và mở thư viện của bạn.",

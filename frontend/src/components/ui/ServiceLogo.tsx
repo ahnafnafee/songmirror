@@ -1,3 +1,5 @@
+import beatportLogo from '@/assets/providers/beatport.svg'
+
 import amazonLogo from '@/assets/providers/amazon.svg'
 import anghamiLogo from '@/assets/providers/anghami.svg'
 import appleLogo from '@/assets/providers/apple.svg'
@@ -28,6 +30,7 @@ const logos = {
   amazon: amazonLogo,
   anghami: anghamiLogo,
   apple: appleLogo,
+  beatport: beatportLogo,
   audiomack: audiomackLogo,
   deezer: deezerLogo,
   emby: embyLogo,

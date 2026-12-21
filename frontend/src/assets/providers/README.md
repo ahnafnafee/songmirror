@@ -7,7 +7,7 @@ The provider marks identify the services SongMirror connects to. Their names and
 
 - `amazon.svg` traces the smile from the [Amazon Music site icon](https://m.media-amazon.com/images/G/01/music/logo/1.0/smile_256x256.png).
 - `anghami.svg` traces the four colored bands from the [Anghami app icon](https://apps.apple.com/us/app/anghami/id545395155).
-- `apple.svg`, `emby.svg`, `lastfm.svg`, and `netease.svg` use [Simple Icons vectors](https://github.com/simple-icons/simple-icons/tree/develop/icons), with the Apple Music tile and NetEase badge removed. Emby's fill and play triangle match the [Emby site icon](https://emby.media/android-chrome-192x192.png).
+- `apple.svg`, `beatport.svg`, `emby.svg`, `lastfm.svg`, and `netease.svg` use [Simple Icons vectors](https://github.com/simple-icons/simple-icons/tree/develop/icons), with the Apple Music tile and NetEase badge removed. Emby's fill and play triangle match the [Emby site icon](https://emby.media/android-chrome-192x192.png).
 - `audiomack.svg` keeps the waveform from the [Audiomack site logo](https://audiomack.com/icons/logo.svg).
 - `deezer.svg` keeps the purple heart from the [Deezer site logo](https://cdn-files.dzcdn.net/cache/images/common/logos/logo-horizontal-white-text.c409af08ede4db772948.svg).
 - `gaana.svg` uses the first glyph from the [Gaana site logo](https://a10.gaanacdn.com/images/section/gaanaLogo_1736164356.svg), as shown in the [Gaana app icon](https://a10.gaanacdn.com/images/gaanawebsite/Gaana_logo_192.png).
