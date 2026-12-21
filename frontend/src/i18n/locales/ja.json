@@ -1573,5 +1573,7 @@
   "Tritanopia friendly": "3 型色覚に配慮",
   "Tritanopia: red and blue instead of blue and yellow": "3 型色覚：青と黄の代わりに赤と青",
   "Use the high-contrast form of your theme when your device asks for more contrast.": "デバイスがより高いコントラストを求めるときは、テーマのハイコントラスト版を使います。",
-  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "デバイスがより高いコントラストを求めているため、このテーマのハイコントラスト版を表示しています。"
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "デバイスがより高いコントラストを求めているため、このテーマのハイコントラスト版を表示しています。",
+  "Release window (days)": "リリース期間（日数）",
+  "Leave blank for all tracks. Only add recent releases with a full date. Keep tracks as they age.": "空欄ですべての曲が対象になります。発売年月日が揃った新曲のみを追加し、期間を過ぎても削除しません。"
 }

@@ -278,6 +278,12 @@ Dieselbe Hierarchie, die die dienstübergreifenden Tools verwenden ([TuneLink](h
 
 Der Daueranker schaltet die lockerere Titelübereinstimmung frei, sodass eine andere Version (`Runaway - Piano Version`) oder ein Cover mit falschem Interpreten nicht akzeptiert wird, wenn die Länge nicht übereinstimmt. Titel ohne sichere Übereinstimmung werden gemeldet und übersprungen.
 
+### Veröffentlichungszeitraum (Tage)
+
+Für alle Titel leer lassen. Nur neue Titel mit vollständigem Datum hinzufügen. Ältere Titel bleiben erhalten.
+
+CLI `--release-days 14` — SongMirror berücksichtigt heute und die letzten 13 Tage. Unvollständige und zukünftige Daten werden protokolliert und übersprungen. Löschungen und lokale Downloads bleiben unverändert.
+
 <a id="multi-source-merge-sync"></a>
 
 ### Synchronisierung der Zusammenführung mehrerer Quellen

@@ -1608,5 +1608,7 @@
   "Tritanopia friendly": "Adatto alla tritanopia",
   "Tritanopia: red and blue instead of blue and yellow": "Tritanopia: rosso e blu al posto di blu e giallo",
   "Use the high-contrast form of your theme when your device asks for more contrast.": "Usa la versione ad alto contrasto del tema quando il dispositivo chiede più contrasto.",
-  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "Il dispositivo chiede più contrasto, quindi viene mostrata la versione ad alto contrasto di questo tema."
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "Il dispositivo chiede più contrasto, quindi viene mostrata la versione ad alto contrasto di questo tema.",
+  "Release window (days)": "Periodo di pubblicazione (giorni)",
+  "Leave blank for all tracks. Only add recent releases with a full date. Keep tracks as they age.": "Lascia vuoto per tutti i brani. Aggiungi solo uscite recenti con data completa. I brani restano dopo la scadenza."
 }

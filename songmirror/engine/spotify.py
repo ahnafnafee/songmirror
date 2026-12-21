@@ -283,6 +283,7 @@ def _playlist_item_tracks(items):
             "artists": artists or [""],
             "album": album.get("name"),
             "album_position": track.get("track_number"),
+            **({"release_date": date} if (date := album.get("release_date")) else {}),
             "duration_ms": track.get("duration_ms"),
             "added_at": item.get("added_at") or "",
             "image": image,

@@ -1573,5 +1573,7 @@
   "Tritanopia friendly": "蓝色盲友好",
   "Tritanopia: red and blue instead of blue and yellow": "蓝色盲：用红色和蓝色代替蓝色和黄色",
   "Use the high-contrast form of your theme when your device asks for more contrast.": "当设备要求更高对比度时，使用主题的高对比度形式。",
-  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "你的设备要求更高对比度，因此正在显示此主题的高对比度形式。"
+  "Your device asks for more contrast, so the high-contrast form of this theme is showing.": "你的设备要求更高对比度，因此正在显示此主题的高对比度形式。",
+  "Release window (days)": "发行时间范围（天）",
+  "Leave blank for all tracks. Only add recent releases with a full date. Keep tracks as they age.": "留空表示包含所有曲目。仅添加发行日期完整的新歌，超出时间范围后仍保留。"
 }

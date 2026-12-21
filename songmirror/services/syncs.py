@@ -77,6 +77,7 @@ class SyncJob:
     liked_routes: dict = field(default_factory=dict)  # provider -> {kind: native|playlist, name?: str}
     interval: str = DEFAULT_INTERVAL          # this job's own auto-sync cadence
     max_adds: int = DEFAULT_MAX_ADDS
+    release_days: int | None = None
     max_removals: int = DEFAULT_MAX_REMOVALS
     apply_large_removals: bool = False        # drain removals over max_removals across passes (default: hold back)
     match_originals: bool = False             # fall back to plain original song when exact version is missing
@@ -211,6 +212,11 @@ def validate_sync_job(job, profiles=None):
     job.removal_strategy = str(job.removal_strategy or "append_only").strip()
     if job.mode not in VALID_SYNC_MODES:
         raise ValueError(f"mode must be one of: {', '.join(sorted(VALID_SYNC_MODES))}")
+    if job.release_days is not None:
+        if type(job.release_days) is not int or job.release_days < 1:
+            raise ValueError("release_days must be a positive integer")
+        if job.saved_albums:
+            raise ValueError("release_days applies to tracks only")
     if job.max_adds < 1:
         raise ValueError("max_adds must be at least 1")
     if job.max_removals < 0:

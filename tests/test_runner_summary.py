@@ -1009,7 +1009,8 @@ def test_run_target_honors_explicit_pairing_and_collects_diagnostics(
     def fake_mirror_pair(target, sp_tracks, sp_playlist, tgt_playlist, cache, songs_, *,
                          execute, max_removals, max_adds, drain_removals=False, should_continue=None,
                          source_key="spotify", source_name="Spotify", name=None,
-                         catalog_peers=None, check_key=None):
+                         catalog_peers=None, check_key=None, release_days=None):
+        captured["release_days"] = release_days
         captured["tgt_id"] = tgt_playlist["id"]
         return {"clean": True, "added": 1, "removed": 0, "missing": 0, "held": 1,
                 "deferred": 2, "removals_skipped": 0, "target_count": 1,
@@ -1035,6 +1036,14 @@ def test_run_target_honors_explicit_pairing_and_collects_diagnostics(
             assert agg["uncertain_matches"] == 1
             assert agg["change_diagnostics"] == [diagnostic]
             assert archive.get_state(songs, "LINK1", "apple") is not None
+            # The same snapshot must be revisited both when enabling the
+            # date filter and when restoring the unfiltered job.
+            for days in (14, 14, None):
+                captured.clear()
+                runner.run_target(FakeTarget(str(tmp_path / "c.json")), selected, lambda pl: [],
+                                  songs, _opts(execute=True, release_days=days),
+                                  links=[link], source=_FakeSource())
+                assert captured["release_days"] == days
         else:
             assert captured == {}
             assert agg["added"] == 0

@@ -163,6 +163,11 @@ def _merge_failure(agg, source, message):
         })
 
 
+def _release_options(opts):
+    days = getattr(opts, "release_days", None)
+    return {"release_days": days} if days else {}
+
+
 def _run_merge(opts, sp, should_continue=None):
     """Read every explicit source and reconcile their union once.
 
@@ -433,6 +438,7 @@ def _run_merge(opts, sp, should_continue=None):
             allow_empty_source=not incomplete,
             catalog_peers=catalog_peers,
             check_key=archive.MIRROR_CHECK_PREFIX + merge_key,
+            **_release_options(opts),
             **({"match_originals": True} if getattr(opts, "match_originals", False) else {}),
         )
     except Exception as exc:
@@ -630,7 +636,8 @@ def run_target(target, selected, get_source_tracks, songs, opts, links=None, sou
                     continue
 
             snapshot = sp_playlist.get("snapshot_id")
-            if opts.execute and snapshot:
+            # An unchanged playlist can cross a date boundary between passes.
+            if opts.execute and snapshot and not getattr(opts, "release_days", None):
                 state = archive.get_state(songs, state_key, target.source)
                 current = target.playlist_count(tgt)
                 if state and state[0] == snapshot and (state[1] is None or current is None or current == state[1]):
@@ -652,6 +659,7 @@ def run_target(target, selected, get_source_tracks, songs, opts, links=None, sou
 
             try:
                 pair_options = {
+                    **_release_options(opts),
                     "execute": opts.execute,
                     "max_removals": opts.max_removals,
                     "max_adds": opts.max_adds,
@@ -682,7 +690,9 @@ def run_target(target, selected, get_source_tracks, songs, opts, links=None, sou
                     agg["change_diagnostics"], res.get("change_diagnostics", [])
                 )
                 if res["clean"] and snapshot:
-                    archive.set_state(songs, state_key, target.source, snapshot, res["target_count"])
+                    # A filtered pass must not mark the unfiltered snapshot complete.
+                    completed = "filtered:" + snapshot if getattr(opts, "release_days", None) else snapshot
+                    archive.set_state(songs, state_key, target.source, completed, res["target_count"])
             except TargetAuthError:
                 raise
             except Exception as e:
@@ -747,6 +757,7 @@ def run_target(target, selected, get_source_tracks, songs, opts, links=None, sou
                         raise _SourceAuthError(str(exc)) from exc
                     try:
                         liked_options = {
+                            **_release_options(opts),
                             "execute": opts.execute,
                             "max_removals": opts.max_removals,
                             "max_adds": opts.max_adds,
@@ -1109,7 +1120,9 @@ def run_pass(opts, should_continue=None):
                 return sp_memo[playlist_id]
             snap = sp_snap.get(playlist_id)
             entry = tracks_cache.get(playlist_id)
-            if entry and snap and entry.get("snapshot") == snap:
+            # Older cache entries predate release metadata. Refresh once on opt-in.
+            if (entry and snap and entry.get("snapshot") == snap
+                    and (not getattr(opts, "release_days", None) or entry.get("release_metadata"))):
                 if enrich := getattr(source, "enrich_isrcs", None):
                     enrich(entry["tracks"], should_continue=ctrl)
                     tracks_state["dirty"] = True
@@ -1120,7 +1133,7 @@ def run_pass(opts, should_continue=None):
                 enrich(tracks, should_continue=ctrl)
             sp_memo[playlist_id] = tracks
             if snap:
-                tracks_cache[playlist_id] = {"snapshot": snap, "tracks": tracks}
+                tracks_cache[playlist_id] = {"snapshot": snap, "tracks": tracks, "release_metadata": True}
                 tracks_state["dirty"] = True
             return tracks
 
@@ -1554,6 +1567,7 @@ def _run_peer_reconcile(opts, sp, selected, songs, should_continue=None, *,
             execute=opts.execute, max_removals=opts.max_removals, max_adds=opts.max_adds,
             drain_removals=opts.apply_large_removals, should_continue=should_continue,
             link_key=link_key, authority_sources=authority_sources,
+            **_release_options(opts),
             **({"match_originals": True} if getattr(opts, "match_originals", False) else {}),
         )
         for key in total:

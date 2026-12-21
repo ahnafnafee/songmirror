@@ -46,6 +46,7 @@ def _normalized_track(track):
         "artist": artist,
         "artists": [artist] if artist else [""],
         "album": album.get("title"),
+        **({"release_date": date} if (date := track.get("release_date_original") or album.get("release_date_original")) else {}),
         "album_position": track.get("track_number"),
         "duration_ms": int(duration * 1000) if isinstance(duration, (int, float)) else None,
         "isrc": track.get("isrc"),

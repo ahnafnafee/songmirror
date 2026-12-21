@@ -135,7 +135,7 @@ def _cat_track(tid: str, name: str, artist: str, *, duration_ms: int = 200_000) 
     }
 
 
-def _run_pair(tmp_path, target, sp_tracks, cache, *, match_originals=False, max_removals=5, today=None):
+def _run_pair(tmp_path, target, sp_tracks, cache, *, match_originals=False, max_removals=5, today=None, release_days=None):
     songs = archive.connect(str(tmp_path / "songs.db"))
     try:
         return mirror_pair(
@@ -148,6 +148,7 @@ def _run_pair(tmp_path, target, sp_tracks, cache, *, match_originals=False, max_
             execute=True,
             max_removals=max_removals,
             max_adds=50,
+            release_days=release_days,
             match_originals=match_originals,
             source_key="ytmusic",
             source_name="YouTube Music",
@@ -155,6 +156,30 @@ def _run_pair(tmp_path, target, sp_tracks, cache, *, match_originals=False, max_
         )
     finally:
         songs.close()
+
+
+def test_release_window_filters_before_resolution_and_retains_aged_tracks(tmp_path):
+    source = [
+        {**_src_track(str(index), title, "Artist"), "release_date": date}
+        for index, (title, date) in enumerate([
+            ("Boundary", "2026-11-22"), ("Today", "2026-12-05"), ("Older", "2026-11-21"),
+            ("Future", "2026-12-06"), ("Unknown", None), ("Partial", "2026"),
+        ])
+    ]
+    target = FakeOriginalTarget(catalog={
+        track["id"]: _cat_track(track["id"], track["name"], "Artist", duration_ms=260_000)
+        for track in source
+    })
+    cache = load_cache(tmp_path / "cache.json")
+    stats = _run_pair(tmp_path, target, source, cache, release_days=14)
+    assert stats["added"] == 2
+    assert stats["deferred"] == stats["missing"] == 0
+    assert set(target.resolve_calls) == {"Boundary", "Today"}
+    # All tracks have aged out but remain in the source. No removal is authorized.
+    stats = _run_pair(tmp_path, target, source, cache, release_days=14,
+                      today=datetime.date(2027, 1, 1))
+    assert stats["added"] == stats["removed"] == 0
+    assert not target.removed_ids
 
 
 def test_off_by_default_leaves_upload_missing(tmp_path):
@@ -399,7 +424,7 @@ class FakeReconcilePeer(FakeOriginalTarget):
         return {}
 
 
-def _reconcile_pass(tmp_path, peers, caches, *, authority_sources, match_originals=True, today=None):
+def _reconcile_pass(tmp_path, peers, caches, *, authority_sources, match_originals=True, today=None, release_days=None):
     songs = archive.connect(str(tmp_path / "reconcile.db"))
     try:
         playlists = {p.source: {"id": f"pl-{p.source}", "name": "Favorites"} for p in peers}
@@ -414,10 +439,36 @@ def _reconcile_pass(tmp_path, peers, caches, *, authority_sources, match_origina
             max_adds=50,
             match_originals=match_originals,
             authority_sources=authority_sources,
+            release_days=release_days,
             today=today or datetime.date(2026, 12, 5),
         )
     finally:
         songs.close()
+
+
+@pytest.mark.parametrize("authorities", [None, {"spotify", "ytmusic"}])
+def test_release_window_in_peer_addition_plan(tmp_path, authorities):
+    tracks = [
+        {**_src_track("1", "Old", "Artist"), "release_date": "2025-12-04"},
+        {**_src_track("2", "New", "Artist"), "release_date": "2026-12-04"},
+        _src_track("3", "Unknown", "Artist"),
+    ]
+    destination = FakeReconcilePeer("apple", catalog={
+        t["id"]: _cat_track(t["id"], t["name"], "Artist", duration_ms=260_000)
+        for t in tracks
+    })
+    peers = [FakeReconcilePeer(name, initial_tracks=tracks) for name in ("spotify", "ytmusic")]
+    peers.append(destination)
+    caches = {p.source: load_cache(tmp_path / f"{p.source}.json") for p in peers}
+    stats = _reconcile_pass(tmp_path, peers, caches, authority_sources=authorities,
+                            match_originals=False, release_days=14)
+    assert stats["added"] == 1
+    assert stats["deferred"] == 0
+    assert destination.resolve_calls == ["New"]
+    assert destination.added_ids == ["2"]
+    stats = _reconcile_pass(tmp_path, peers, caches, authority_sources=authorities,
+                            match_originals=False, release_days=14, today=datetime.date(2027, 1, 1))
+    assert stats["added"] == stats["removed"] == 0
 
 
 def test_mirror_peer_gets_original_and_is_stable_over_two_passes(tmp_path):

@@ -278,6 +278,12 @@ Hierarki yang sama yang digunakan alat lintas layanan ([TuneLink](https://tommcf
 
 Jangkar durasi membuka kecocokan judul yang lebih longgar, sehingga versi yang berbeda (`Runaway - Piano Version`) atau sampul artis yang salah tidak diterima jika panjangnya tidak sesuai. Trek yang tidak memiliki kecocokan yang meyakinkan dilaporkan dan dilewati.
 
+### Periode rilis (hari)
+
+Kosongkan untuk semua lagu. Hanya tambahkan rilisan terbaru dengan tanggal lengkap. Lagu tetap ada setelah periode berakhir.
+
+CLI `--release-days 14` — SongMirror menghitung hari ini dan 13 hari sebelumnya. Tanggal tidak lengkap atau mendatang dicatat dan dilewati. Penghapusan dan unduhan lokal tidak berubah.
+
 <a id="multi-source-merge-sync"></a>
 
 ### Sinkronisasi penggabungan multi-sumber

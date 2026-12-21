@@ -356,6 +356,7 @@ export interface SyncJob {
   /** Destination provider -> built-in liked collection or a named playlist. */
   liked_routes: LikedTrackRoutes
   interval: string
+  release_days?: number | null
   max_adds: number
   max_removals: number
   /** When true, removals over max_removals drain in capped batches across passes

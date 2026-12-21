@@ -278,6 +278,12 @@ Varsayılan doğruluk kaynağı Spotify'dir, ancak **tek yönlü mod sağlayıc�
 
 Süre çapası daha gevşek başlık eşleşmesinin kilidini açar, bu nedenle uzunluğu farklı olduğunda farklı bir versiyon (`Runaway - Piano Version`) veya yanlış sanatçının cover'ı kabul edilmez. Kesin eşleşmesi olmayan parçalar raporlanır ve atlanır.
 
+### Yayın aralığı (gün)
+
+Tüm parçalar için boş bırakın. Yalnızca tarihi tam olan yeni parçaları ekleyin. Süre dolduğunda parçalar korunur.
+
+CLI `--release-days 14` — SongMirror bugünü ve önceki 13 günü kapsar. Eksik veya gelecekteki tarihler günlüğe kaydedilir ve atlanır. Silme ve yerel indirme işlemleri değişmez.
+
 <a id="multi-source-merge-sync"></a>
 
 ### Çok kaynaklı birleştirme senkronizasyonu

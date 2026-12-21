@@ -35,6 +35,7 @@ def _track(raw):
         "artist": artist,
         "artists": [artist] if artist else [],
         "duration_ms": raw.get("duration"),
+        **({"release_date": date} if (date := raw.get("release_date")) else {}),
         "isrc": normalize_isrc(raw.get("isrc") or publisher.get("isrc")),
         "external_url": raw.get("permalink_url") or "",
         "streamable": raw.get("access") != "blocked",

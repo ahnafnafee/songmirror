@@ -278,6 +278,12 @@ Stessa gerarchia utilizzata dagli strumenti cross-service ([TuneLink](https://to
 
 L'ancoraggio della durata sblocca la corrispondenza del titolo più libera, quindi una versione diversa (`Runaway - Piano Version`) o una copertina con un artista sbagliato non sono accettate quando la sua lunghezza non è d'accordo. Le tracce senza corrispondenza sicura vengono segnalate e saltate.
 
+### Periodo di pubblicazione (giorni)
+
+Lascia vuoto per tutti i brani. Aggiungi solo uscite recenti con data completa. I brani restano dopo la scadenza.
+
+CLI `--release-days 14` — SongMirror include oggi e i 13 giorni precedenti. Le date incomplete o future vengono registrate e ignorate. Rimozioni e download locali restano invariati.
+
 <a id="multi-source-merge-sync"></a>
 
 ### Sincronizzazione dell'unione multi-origine

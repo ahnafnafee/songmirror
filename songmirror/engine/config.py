@@ -115,6 +115,7 @@ class Options:
     spotify_cache_file: str = DEFAULT_SPOTIFY_CACHE_FILE
     apply_large_removals: bool = False
     match_originals: bool = False
+    release_days: int | None = None
     sync_playlists: bool = True
     liked_tracks: bool = False
     saved_albums: bool = False
@@ -144,6 +145,9 @@ def parse_args(argv=None):
     p.add_argument("--max-removals", type=int, default=int(os.getenv("MAX_REMOVALS", DEFAULT_MAX_REMOVALS)),
                    help="Per-playlist removal cap per pass; more than this skips removals. 0 never propagates "
                         f"removals — a track gone from one service is kept everywhere else (default: {DEFAULT_MAX_REMOVALS}).")
+    p.add_argument("--release-days", type=int,
+                   help="Only add tracks released within the last N calendar days including today. "
+                        "Skip unknown dates and retain existing tracks as they age.")
     p.add_argument("--max-adds", type=int, default=int(os.getenv("MAX_ADDS", DEFAULT_MAX_ADDS)),
                    help=f"Per-playlist additions cap per pass; the rest continue next pass (default: {DEFAULT_MAX_ADDS}).")
     p.add_argument("--apply-large-removals", action="store_true", default=os.getenv("APPLY_LARGE_REMOVALS") == "1",
@@ -186,6 +190,8 @@ def parse_args(argv=None):
 
     if a.max_removals < 0:
         p.error("--max-removals must be >= 0")
+    if a.release_days is not None and a.release_days < 1:
+        p.error("--release-days must be >= 1")
     if a.max_adds < 1:
         p.error("--max-adds must be >= 1")
     if a.sync_mode == "group":
@@ -205,5 +211,5 @@ def parse_args(argv=None):
         sync_source=a.sync_source, authorities=a.authorities,
         spotify_cache_file=a.spotify_cache_file,
         apply_large_removals=a.apply_large_removals,
-        match_originals=a.match_originals,
+        match_originals=a.match_originals, release_days=a.release_days,
     )

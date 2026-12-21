@@ -278,6 +278,12 @@ SongMirror 将会发布`https://music.example.com/oauth/spotify/callback`；在 
 
 持续时间锚点解锁了更宽松的标题匹配，因此当长度不一致时，不接受不同的版本（`Runaway - Piano Version`）或错误的艺术家封面。没有可靠匹配的曲目将被报告并跳过。
 
+### 发行时间范围（天）
+
+留空表示包含所有曲目。仅添加发行日期完整的新歌，超出时间范围后仍保留。
+
+CLI `--release-days 14` — SongMirror 包含今天和之前的 13 天。日期不完整或在未来的曲目会被记录并跳过。移除操作和本地下载不受影响。
+
 <a id="multi-source-merge-sync"></a>
 
 ### 多源合并同步
