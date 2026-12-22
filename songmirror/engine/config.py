@@ -159,8 +159,8 @@ def parse_args(argv=None):
     p.add_argument("--download-dir", default=os.getenv("DOWNLOAD_DIR", ""),
                    help="Also mirror the paired playlists to local audio files under this folder (requires --execute).")
     p.add_argument("--refresh-local", action="store_true",
-                   help="Only rebuild local playlist files (m3u, covers, mtimes) from already-downloaded "
-                        "audio — no spotDL download, no Apple/YT sync. Fast.")
+                   help="Rebuild local M3U8s and separate covers, and update verified file times where supported. "
+                        "Does not download audio or rewrite existing tags or embedded art.")
     p.add_argument("--storefront", default=os.getenv("APPLE_STOREFRONT") or DEFAULT_STOREFRONT,
                    help=f"Apple catalog storefront (default: {DEFAULT_STOREFRONT}).")
     p.add_argument("--cache-file",
