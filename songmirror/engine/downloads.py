@@ -34,6 +34,12 @@ from .matching import normalize_text as _norm
 
 AUDIO_EXTS = {".mp3", ".flac", ".ogg", ".opus", ".m4a", ".wav"}
 DEFAULT_TIMEOUT_S = 3600  # ponytail: blunt per-playlist cap; a killed run resumes next pass
+SHARED_FOLDER = "SongMirror Shared Library"
+SHARED_STATE = ".songmirror-shared.json"
+
+
+def shared_layout():
+    return os.getenv("LOCAL_MIRROR_LAYOUT", "").strip().lower() == "shared"
 
 
 def _load_json(path):
@@ -283,16 +289,24 @@ def build_m3u(tracks, file_by_isrc, file_by_key, all_rels, newest_first=True):
     """m3u8 lines ordered by Spotify date-added (newest first by default), each
     resolved to a downloaded file via ISRC then artist|title. Downloaded files
     that match no current track are kept at the end so nothing is dropped."""
+    def resolve(track):
+        return (track["isrc"] and file_by_isrc.get(track["isrc"])) \
+            or next((file_by_key[key] for key in track["keys"] if key in file_by_key), None)
+
+    ordered = sorted(tracks, key=lambda t: t["when"], reverse=newest_first)
+    return m3u_lines(((track, resolve(track)) for track in ordered), all_rels)
+
+
+def m3u_lines(resolved, trailing=()):
     lines, used = ["#EXTM3U"], set()
-    for t in sorted(tracks, key=lambda t: t["when"], reverse=newest_first):
-        rel = (t["isrc"] and file_by_isrc.get(t["isrc"])) \
-            or next((file_by_key[k] for k in t["keys"] if k in file_by_key), None)
+    for track, rel in resolved:
         if not rel or rel in used:
             continue
         used.add(rel)
-        lines.append(f"#EXTINF:{int((t['duration_ms'] or 0) / 1000)},{t['artist']} - {t['name']}")
+        label = f"{track['artist']} - {track['name']}"
+        lines.append(f"#EXTINF:{int((track.get('duration_ms') or 0) / 1000)},{label}")
         lines.append(rel)
-    for rel in all_rels:
+    for rel in trailing:
         if rel not in used:
             used.add(rel)
             lines.append(rel)
@@ -427,14 +441,14 @@ def _spotdl_cmd():
     return None
 
 
-def build_download_cmd(queries):
+def build_download_cmd(queries, *, output="{album-artist}/{album}/{artists} - {title}.{output-ext}"):
     """`spotdl download <queries>` — queries is a playlist URL (full download)
     or specific track URLs (incremental). No `sync`, so no whole-playlist
     re-processing when only a few tracks are new; removals are handled here
     instead, and the m3u is written by finalize_folder in date-added order."""
     cmd = [*(_spotdl_cmd() or [sys.executable, "-m", "spotdl"]), "download", *queries]
     cmd += [
-        "--output", "{album-artist}/{album}/{artists} - {title}.{output-ext}",
+        "--output", output,
         "--overwrite", "skip",  # never re-download a file that already exists (resume-friendly)
         "--simple-tui",
     ]
@@ -590,11 +604,20 @@ class _SpotifySource:
     Downloads address one track by its Spotify URL and a whole playlist by the
     playlist's own URL."""
 
-    def __init__(self, sp):
+    recording_namespace = "spotify"
+
+    def __init__(self, sp, namespace="spotify"):
         self._sp = sp
+        self.namespace = namespace
 
     def read(self, playlist):
         return read_tracks(self._sp, playlist.get("id", ""))
+
+    def read_shared(self, playlist):
+        pid = playlist["id"]
+        if self._sp is None:
+            return spotify_cookie.playlist_tracks(pid, strict=True)
+        return spotify.playlist_tracks(self._sp, pid, strict=True)
 
     def playlist_query(self, playlist):
         return ((playlist.get("external_urls") or {}).get("spotify")
@@ -614,6 +637,23 @@ class TargetSource:
 
     def read(self, playlist):
         return self._target.playlist_tracks(playlist)
+
+    @property
+    def namespace(self):
+        return self._target.source
+
+    @property
+    def recording_namespace(self):
+        if self._target.catalog_ids_global:
+            return getattr(self._target, "provider", None) or self.namespace
+        return self.namespace
+
+    def read_shared(self, playlist):
+        tracks = self.read(playlist)
+        count = self._target.playlist_count(playlist)
+        if isinstance(count, int) and not isinstance(count, bool) and len(tracks) != count:
+            raise RuntimeError(f"Playlist read incomplete: {len(tracks)} of {count} entries")
+        return tracks
 
     def playlist_query(self, playlist):
         return None
@@ -697,6 +737,8 @@ def _download_one(source, playlist, folder, timeout_s, tracks, new_ids, removed_
 def _folder_for(base, playlist, used):
     name = playlist.get("name") or playlist.get("id", "playlist")
     folder_name = sanitize_folder(name)
+    if (base / SHARED_FOLDER / SHARED_STATE).exists():
+        used.add(SHARED_FOLDER.casefold())
     if folder_name.casefold() in used:  # same-named playlists must not collide
         identity = str(playlist.get("id", ""))
         suffix = identity[:8]
@@ -724,6 +766,11 @@ def refresh(source, spotify_playlists, download_dir):
     `source` is a mirror source, or a bare Spotify client / None as before."""
     try:
         source = _as_source(source)
+        if shared_layout():
+            from . import shared_downloads
+
+            shared_downloads.run(source, spotify_playlists, download_dir, refresh=True)
+            return
         if importlib.util.find_spec("mutagen") is None:
             log_note("refresh skipped: mutagen not installed (uv sync --extra download)", tag="local")
             return
@@ -765,6 +812,12 @@ def run(source, spotify_playlists, download_dir, should_continue=None):
     (not merely because some already-known-unavailable tracks are 'missing')."""
     try:
         source = _as_source(source)
+        if shared_layout():
+            from . import shared_downloads
+
+            shared_downloads.run(source, spotify_playlists, download_dir,
+                                 should_continue=should_continue)
+            return
         if _spotdl_cmd() is None:
             log_note("local mirror skipped: spotdl not found "
                      "(install it: `uv tool install spotdl` or `pipx install spotdl`)", tag="local")
