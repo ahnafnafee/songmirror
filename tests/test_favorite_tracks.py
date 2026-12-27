@@ -181,7 +181,16 @@ def test_tidal_favorite_tracks_contract_uses_collection_relationship(monkeypatch
     assert target.favorite_tracks_name == "Favorite Tracks"
     assert tracks[0]["id"] == "tidal-1"
     assert tracks[0]["added_at"] == "2026-08-02T00:00:00Z"
-    assert calls[0][1] == "userCollectionTracks/me/relationships/items"
+    assert tracks[0]["artists"] == ["Artist"]
+    assert calls[0] == (
+        "GET",
+        "userCollectionTracks/me/relationships/items",
+        {
+            "sort": "-addedAt",
+            "include": ["items", "items.artists", "items.albums", "items.albums.coverArt"],
+        },
+        None,
+    )
     assert calls[1] == (
         "POST",
         "userCollectionTracks/me/relationships/items",

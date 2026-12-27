@@ -536,7 +536,6 @@ class TidalTarget(MirrorTarget):
     def favorite_tracks(self):
         tracks = []
         params = {
-            "countryCode": self.country,
             "sort": "-addedAt",
             "include": PLAYLIST_ITEM_INCLUDE,
         }
