@@ -59,6 +59,7 @@ interface JobFormState {
   authorities: string
   providers: string
   playlists: string
+  playlist_name_template: string
   sync_playlists: boolean
   liked_tracks: boolean
   saved_albums: boolean
@@ -85,6 +86,7 @@ const NEW_JOB_DEFAULTS: JobFormState = {
   authorities: '',
   providers: '',
   playlists: '',
+  playlist_name_template: '',
   sync_playlists: true,
   liked_tracks: false,
   saved_albums: false,
@@ -112,6 +114,7 @@ function formFromJob(job: SyncJob | null): JobFormState {
     authorities: job.authorities || '',
     providers: job.providers,
     playlists: job.playlists,
+    playlist_name_template: job.playlist_name_template ?? '',
     sync_playlists: job.sync_playlists ?? true,
     liked_tracks: job.liked_tracks ?? false,
     saved_albums: job.saved_albums ?? false,
@@ -710,6 +713,9 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
   }
 
   const nameValid = form.name.trim().length > 0
+  const supportsPlaylistNameTemplate = form.mode === 'oneway' && form.sync_playlists && !form.saved_albums
+  const playlistNameTemplate = supportsPlaylistNameTemplate ? form.playlist_name_template.trim() : ''
+  const playlistNameTemplateValid = !/[{}]/.test(playlistNameTemplate.replace(/\{(name|author)\}/g, ''))
   const intervalValid = isValidIntervalText(form.interval) && (intervalSeconds(form.interval) ?? 0) > 0
   const releaseDays = form.saved_albums || !form.release_days ? null : Number(form.release_days)
   const releaseDaysValid = releaseDays === null ||
@@ -745,14 +751,14 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
       ))
   const formValid =
     nameValid && intervalValid && releaseDaysValid && maxAddsValid && maxRemovalsValid && groupValid &&
-    likedRoutesValid && resourceSelectionValid && mergeDestinationValid && mergeSourcesValid
+    likedRoutesValid && resourceSelectionValid && mergeDestinationValid && mergeSourcesValid && playlistNameTemplateValid
 
   // Only Direction's name (always valid) aside, Schedule (interval) and
   // Limits (caps) are the only steps with a bad state to block Next on.
   const stepValid = [
     groupValid,
     mergeDestinationValid,
-    form.mode === 'merge' ? mergeSourcesValid : likedRoutesValid && resourceSelectionValid,
+    form.mode === 'merge' ? mergeSourcesValid : likedRoutesValid && resourceSelectionValid && playlistNameTemplateValid,
     intervalValid,
     releaseDaysValid && maxAddsValid && maxRemovalsValid,
   ]
@@ -804,6 +810,7 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
             ])].join(',')
           : form.providers,
         playlists: form.playlists,
+        playlist_name_template: playlistNameTemplate,
         sync_playlists: form.mode === 'merge' ? true : form.sync_playlists,
         liked_tracks: form.mode === 'merge' ? false : form.liked_tracks,
         saved_albums: form.saved_albums,
@@ -1115,6 +1122,17 @@ export function SyncWizard({ open, onClose, job, otherSyncs = [], accounts, acco
                 syncAllRegularPlaylists={form.sync_playlists}
                 onLikedTracksChange={setLikedTracks}
               />
+
+              {supportsPlaylistNameTemplate && (
+                <TextField
+                  label={t("Destination playlist name template")}
+                  help={t("Leave blank to keep the source name. Use {name} for the playlist name and {author} for its creator.")}
+                  placeholder={t("{author} - {name}")}
+                  value={form.playlist_name_template}
+                  onChange={(event) => setField('playlist_name_template', event.target.value)}
+                  error={playlistNameTemplateValid ? undefined : t("Only {name} and {author} are supported placeholders.")}
+                />
+              )}
 
               {form.liked_tracks && (
                 <section className="flex flex-col gap-3.5 border-t border-border pt-3.5">

@@ -73,6 +73,7 @@ class SyncService:
         opts.authorities = job.authorities
         opts.providers = job.providers
         opts.playlists = job.playlists
+        opts.playlist_name_template = job.playlist_name_template
         opts.sync_playlists = job.sync_playlists
         opts.liked_tracks = job.liked_tracks
         opts.saved_albums = job.saved_albums

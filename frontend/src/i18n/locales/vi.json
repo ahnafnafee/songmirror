@@ -1,5 +1,8 @@
 {
   "Connect with a Beatport API access token.": "Kết nối bằng mã truy cập API Beatport.",
+  "Destination playlist name template": "Mẫu tên danh sách phát đích",
+  "Leave blank to keep the source name. Use {name} for the playlist name and {author} for its creator.": "Để trống để giữ tên gốc. Dùng {name} cho tên danh sách phát và {author} cho người tạo.",
+  "Only {name} and {author} are supported placeholders.": "Chỉ hỗ trợ các biến giữ chỗ {name} và {author}.",
   "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "Dùng mã có quyền đọc và ghi danh sách phát. Dán mã mà không có tiền tố Bearer.",
   "When the token expires, reconnect with a new token.": "Khi mã hết hạn, hãy kết nối lại bằng mã mới.",
   "Anghami session token": "Mã phiên Anghami",
@@ -1165,6 +1168,7 @@
   "Your services": "Dịch vụ của bạn",
   "Your tracks have been appended successfully.": "Các bài hát của bạn đã được thêm thành công.",
   "YouTube Music uses a free Google Cloud OAuth client you set up once.": "YouTube Music sử dụng ứng dụng khách Google Cloud OAuth miễn phí mà bạn đã thiết lập một lần.",
+  "{author} - {name}": "{author} - {name}",
   "{{accountName}} (not connected)": "{{accountName}} (không được kết nối)",
   "{{accountName}} has catalog-only access and cannot be a sync source.": "{{accountName}} chỉ có quyền truy cập vào danh mục và không thể là nguồn đồng bộ hóa.",
   "{{accountName}} has catalog-only access and cannot participate in syncing.": "{{accountName}} chỉ có quyền truy cập vào danh mục và không thể tham gia đồng bộ hóa.",

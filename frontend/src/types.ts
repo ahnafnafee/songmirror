@@ -347,6 +347,7 @@ export interface SyncJob {
   authorities: string
   providers: string
   playlists: string
+  playlist_name_template?: string
   /** Whether ordinary playlists participate; false represents a liked-only job. */
   sync_playlists: boolean
   /** Include one provider's built-in liked/favorite track collection. */

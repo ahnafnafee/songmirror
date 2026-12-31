@@ -1,5 +1,8 @@
 {
   "Connect with a Beatport API access token.": "Beatport API のアクセストークンで接続します。",
+  "Destination playlist name template": "コピー先のプレイリスト名テンプレート",
+  "Leave blank to keep the source name. Use {name} for the playlist name and {author} for its creator.": "元の名前を使うには空欄のままにします。プレイリスト名には {name}、作成者には {author} を使います。",
+  "Only {name} and {author} are supported placeholders.": "使用できるプレースホルダーは {name} と {author} のみです。",
   "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "プレイリストの読み書きができるトークンを使用してください。先頭の Bearer を除いて貼り付けます。",
   "When the token expires, reconnect with a new token.": "トークンの有効期限が切れたら、新しいトークンで再接続してください。",
   "Anghami session token": "Anghami セッショントークン",
@@ -1165,6 +1168,7 @@
   "Your services": "あなたのサービス",
   "Your tracks have been appended successfully.": "曲が正常に追加されました。",
   "YouTube Music uses a free Google Cloud OAuth client you set up once.": "YouTube Music は、一度セットアップした無料の Google Cloud OAuth クライアントを使用します。",
+  "{author} - {name}": "{author} - {name}",
   "{{accountName}} (not connected)": "{{accountName}} (未接続)",
   "{{accountName}} has catalog-only access and cannot be a sync source.": "{{accountName}} はカタログのみにアクセスできるため、同期ソースにすることはできません。",
   "{{accountName}} has catalog-only access and cannot participate in syncing.": "{{accountName}} にはカタログのみのアクセス権があり、同期には参加できません。",

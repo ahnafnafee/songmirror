@@ -1,5 +1,8 @@
 {
   "Connect with a Beatport API access token.": "اتصل باستخدام رمز وصول واجهة Beatport API.",
+  "Destination playlist name template": "قالب اسم قائمة التشغيل الوجهة",
+  "Leave blank to keep the source name. Use {name} for the playlist name and {author} for its creator.": "اترك الحقل فارغًا للاحتفاظ باسم المصدر. استخدم {name} لاسم قائمة التشغيل و{author} لمنشئها.",
+  "Only {name} and {author} are supported placeholders.": "العنصران النائبان المدعومان هما {name} و{author} فقط.",
   "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "استخدم رمزًا يتيح قراءة قوائم التشغيل وتعديلها. الصق الرمز بدون البادئة Bearer.",
   "When the token expires, reconnect with a new token.": "عند انتهاء صلاحية الرمز، أعد الاتصال برمز جديد.",
   "Anghami session token": "رمز جلسة Anghami",
@@ -1213,6 +1216,7 @@
   "Your services": "خدماتك",
   "Your tracks have been appended successfully.": "تمت إضافة مقاطعك بنجاح.",
   "YouTube Music uses a free Google Cloud OAuth client you set up once.": "يستخدم YouTube Music عميل Google Cloud OAuth المجاني الذي قمت بإعداده مرة واحدة.",
+  "{author} - {name}": "{author} - {name}",
   "{{accountName}} (not connected)": "{{accountName}} (غير متصل)",
   "{{accountName}} has catalog-only access and cannot be a sync source.": "{{accountName}} لديه حق الوصول للكتالوج فقط ولا يمكن أن يكون مصدر مزامنة.",
   "{{accountName}} has catalog-only access and cannot participate in syncing.": "يتمتع {{accountName}} بإمكانية الوصول إلى الكتالوج فقط ولا يمكنه المشاركة في المزامنة.",

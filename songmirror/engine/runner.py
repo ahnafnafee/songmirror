@@ -20,6 +20,7 @@ from . import archive, spotify, spotify_cookie
 from .aggregation import AggregateSourceSnapshot, aggregate_source_tracks
 from .config import cache_file_path, spotify_write_backend
 from .logs import fmt_counts, fmt_secs, log, log_note, log_section, log_summary, log_warn, paint
+from .playlist_names import render_playlist_name
 from .resolve_cache import MATCHING_CACHE_VERSION, load_cache, load_target_cache, save_cache
 from .targets import (
     TargetAuthError,
@@ -550,15 +551,33 @@ def run_target(target, selected, get_source_tracks, songs, opts, links=None, sou
         tgt_by_name = target.list_playlists() if needs_playlist_directory else {}
         target_links = [link for link in (links or []) if target.source in link.members]
         full_directories = {}
+
+        def source_links(name, source_id):
+            return [link for link in target_links if src_key in link.members and (
+                str(link.members[src_key]) == str(source_id) if link.members[src_key] is not None
+                else link.name.strip().casefold() == name.strip().casefold()
+            )]
+
+        template = getattr(opts, "playlist_name_template", "")
+        rendered_names = {}
+        if template:
+            for playlist in selected:
+                name = source.playlist_name(playlist)
+                source_id = source.playlist_id(playlist)
+                if not source_links(name, source_id):
+                    author = source.playlist_author(playlist) if "{author}" in template else ""
+                    rendered_names[source_id] = render_playlist_name(template, name, author)
+        name_counts = Counter(name.strip().casefold() for name in rendered_names.values())
+
+        def named_state_key(source_id, destination):
+            return "named:" + json.dumps([src_key, str(source_id), str(target.playlist_id(destination))])
+
         for sp_playlist in selected:
             if should_continue and should_continue() != "run":
                 break  # Stop/Pause requested — leave the rest for a re-run
             name = source.playlist_name(sp_playlist)
             source_id = source.playlist_id(sp_playlist)
-            linked = [link for link in target_links if src_key in link.members and (
-                str(link.members[src_key]) == str(source_id) if link.members[src_key] is not None
-                else link.name.strip().casefold() == name.strip().casefold()
-            )]
+            linked = source_links(name, source_id)
             allowed = [link for link in linked if link.enabled and link.direction == "oneway" and link.source == src_key]
             if linked and not allowed:
                 log_note(f"{name}: pairing is paused or requires a different sync direction or source", tag=target.tag)
@@ -571,7 +590,13 @@ def run_target(target, selected, get_source_tracks, songs, opts, links=None, sou
             link = allowed[0] if allowed else None
             state_key = link.id if link else name.strip().casefold()
             paired_id = link.members.get(target.source) if link else None
-            target_name = link.name if link else name
+            target_name = link.name if link else rendered_names.get(source_id, name)
+            target_key = target_name.strip().casefold()
+            if not link and name_counts[target_key] > 1:
+                error = f"multiple source playlists render as '{target_name}'"
+                _collect_failure(agg, agg["failures"], name, error)
+                log_warn(f"{name}: {error}", tag=target.tag)
+                continue
             if paired_id is not None:
                 tgt = _library_playlist_by_id(target, paired_id, tgt_by_name, full_directories)
                 if not tgt:
@@ -587,7 +612,7 @@ def run_target(target, selected, get_source_tracks, songs, opts, links=None, sou
                     log_warn(f"{name}: {exc}", tag=target.tag)
                     continue
             else:
-                tgt = tgt_by_name.get(target_name.strip().casefold())
+                tgt = tgt_by_name.get(target_key)
             if target_links:
                 target_id = target.playlist_id(tgt) if tgt else None
                 other_links = [other for other in target_links if other is not link and (
@@ -602,8 +627,14 @@ def run_target(target, selected, get_source_tracks, songs, opts, links=None, sou
                     log_note(f"{target_name}: no {target.name} playlist yet - would create on --execute", tag=target.tag)
                     continue
                 try:
-                    seed = {"name": target_name, "description": source.playlist_description(sp_playlist)} if link else sp_playlist
+                    seed = sp_playlist
+                    if link:
+                        seed = {"name": target_name, "description": source.playlist_description(sp_playlist)}
+                    elif target_name != name:
+                        seed = {**sp_playlist, "name": target_name}
                     tgt = target.create(seed)
+                    if template and not link:
+                        state_key = named_state_key(source_id, tgt)
                     archive.reset_playlist_peer_state(songs, state_key, target.source)
                     created_id = target.playlist_id(tgt)
                     if created_id is not None:
@@ -618,6 +649,9 @@ def run_target(target, selected, get_source_tracks, songs, opts, links=None, sou
                     _collect_failure(agg, agg["failures"], name, e)
                     log_warn(f"create '{name}' failed: {e!r}", tag=target.tag)
                     continue
+
+            if template and not link:
+                state_key = named_state_key(source_id, tgt)
 
             if link is not None and (not opts.execute or paired_id is None) and not target.is_editable(tgt):
                 error = f"paired {target.name} playlist is not editable"

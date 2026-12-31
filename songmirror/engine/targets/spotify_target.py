@@ -122,6 +122,9 @@ class SpotifyTarget(MirrorTarget):
         owner = (playlist.get("owner") or {}).get("id")
         return owner is None or owner == self._user()
 
+    def playlist_author(self, playlist):
+        return ((playlist.get("owner") or {}).get("id") or "").strip()
+
     def playlist_count(self, playlist):
         return spotify.track_total(playlist)
 

@@ -1,5 +1,8 @@
 {
   "Connect with a Beatport API access token.": "Conéctate con un token de acceso a la API de Beatport.",
+  "Destination playlist name template": "Plantilla de nombre de la lista de destino",
+  "Leave blank to keep the source name. Use {name} for the playlist name and {author} for its creator.": "Deja el campo vacío para conservar el nombre original. Usa {name} para el nombre de la lista y {author} para su creador.",
+  "Only {name} and {author} are supported placeholders.": "Solo se admiten los marcadores {name} y {author}.",
   "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "Usa un token con acceso de lectura y escritura a las listas. Pégalo sin el prefijo Bearer.",
   "When the token expires, reconnect with a new token.": "Cuando caduque, vuelve a conectarte con un token nuevo.",
   "Anghami session token": "Token de sesión de Anghami",
@@ -1177,6 +1180,7 @@
   "Your services": "Tus servicios",
   "Your tracks have been appended successfully.": "Tus pistas se han añadido correctamente.",
   "YouTube Music uses a free Google Cloud OAuth client you set up once.": "YouTube Music utiliza un cliente Google Cloud OAuth gratuito que configuras una vez.",
+  "{author} - {name}": "{author} - {name}",
   "{{accountName}} (not connected)": "{{accountName}} (no conectado)",
   "{{accountName}} has catalog-only access and cannot be a sync source.": "{{accountName}} tiene acceso solo al catálogo y no puede ser una fuente de sincronización.",
   "{{accountName}} has catalog-only access and cannot participate in syncing.": "{{accountName}} tiene acceso solo al catálogo y no puede participar en la sincronización.",

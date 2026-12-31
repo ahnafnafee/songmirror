@@ -1,5 +1,8 @@
 {
   "Connect with a Beatport API access token.": "Beatport API অ্যাক্সেস টোকেন দিয়ে সংযোগ করুন।",
+  "Destination playlist name template": "গন্তব্য প্লেলিস্টের নামের টেমপ্লেট",
+  "Leave blank to keep the source name. Use {name} for the playlist name and {author} for its creator.": "উৎসের নাম রাখতে খালি রাখুন। প্লেলিস্টের নামের জন্য {name} এবং নির্মাতার জন্য {author} ব্যবহার করুন।",
+  "Only {name} and {author} are supported placeholders.": "শুধু {name} ও {author} প্লেসহোল্ডার সমর্থিত।",
   "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "প্লেলিস্ট পড়া ও সম্পাদনার অনুমতিসহ টোকেন ব্যবহার করুন। শুরুতে Bearer ছাড়া টোকেনটি পেস্ট করুন।",
   "When the token expires, reconnect with a new token.": "টোকেনের মেয়াদ শেষ হলে নতুন টোকেন দিয়ে আবার সংযোগ করুন।",
   "Anghami session token": "Anghami সেশন টোকেন",
@@ -1165,6 +1168,7 @@
   "Your services": "আপনার সেবা",
   "Your tracks have been appended successfully.": "আপনার ট্র্যাক সফলভাবে যোগ করা হয়েছে।",
   "YouTube Music uses a free Google Cloud OAuth client you set up once.": "YouTube Music একটি বিনামূল্যের Google Cloud OAuth ক্লায়েন্ট ব্যবহার করে আপনি একবার সেট আপ করেন।",
+  "{author} - {name}": "{author} - {name}",
   "{{accountName}} (not connected)": "{{accountName}} (সংযুক্ত নয়)",
   "{{accountName}} has catalog-only access and cannot be a sync source.": "{{accountName}}-এর ক্যাটালগ-কেবল অ্যাক্সেস রয়েছে এবং এটি একটি সিঙ্ক উত্স হতে পারে না।",
   "{{accountName}} has catalog-only access and cannot participate in syncing.": "{{accountName}} শুধুমাত্র ক্যাটালগ অ্যাক্সেস আছে এবং সিঙ্কিংয়ে অংশগ্রহণ করতে পারে না।",

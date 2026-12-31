@@ -1,5 +1,8 @@
 {
   "Connect with a Beatport API access token.": "Beatport API 액세스 토큰으로 연결하세요.",
+  "Destination playlist name template": "대상 재생목록 이름 템플릿",
+  "Leave blank to keep the source name. Use {name} for the playlist name and {author} for its creator.": "원본 이름을 유지하려면 비워 두세요. 재생목록 이름에는 {name}, 만든 사람에는 {author}를 사용하세요.",
+  "Only {name} and {author} are supported placeholders.": "{name} 및 {author} 자리표시자만 지원됩니다.",
   "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "재생목록을 읽고 쓸 수 있는 토큰을 사용하세요. Bearer 접두사 없이 토큰을 붙여넣으세요.",
   "When the token expires, reconnect with a new token.": "토큰이 만료되면 새 토큰으로 다시 연결하세요.",
   "Anghami session token": "Anghami 세션 토큰",
@@ -1165,6 +1168,7 @@
   "Your services": "귀하의 서비스",
   "Your tracks have been appended successfully.": "트랙이 성공적으로 추가되었습니다.",
   "YouTube Music uses a free Google Cloud OAuth client you set up once.": "YouTube Music는 한 번 설정한 무료 Google Cloud OAuth 클라이언트를 사용합니다.",
+  "{author} - {name}": "{author} - {name}",
   "{{accountName}} (not connected)": "{{accountName}} (연결되지 않음)",
   "{{accountName}} has catalog-only access and cannot be a sync source.": "{{accountName}}는 카탈로그 전용 액세스 권한을 가지며 동기화 소스가 될 수 없습니다.",
   "{{accountName}} has catalog-only access and cannot participate in syncing.": "{{accountName}}는 카탈로그 전용 액세스 권한을 가지며 동기화에 참여할 수 없습니다.",

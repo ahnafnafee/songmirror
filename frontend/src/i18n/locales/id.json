@@ -1,5 +1,8 @@
 {
   "Connect with a Beatport API access token.": "Hubungkan dengan token akses API Beatport.",
+  "Destination playlist name template": "Templat nama daftar putar tujuan",
+  "Leave blank to keep the source name. Use {name} for the playlist name and {author} for its creator.": "Kosongkan untuk mempertahankan nama sumber. Gunakan {name} untuk nama daftar putar dan {author} untuk pembuatnya.",
+  "Only {name} and {author} are supported placeholders.": "Hanya penanda {name} dan {author} yang didukung.",
   "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "Gunakan token dengan akses baca dan tulis daftar putar. Tempel token tanpa awalan Bearer.",
   "When the token expires, reconnect with a new token.": "Saat token kedaluwarsa, hubungkan kembali dengan token baru.",
   "Anghami session token": "Token sesi Anghami",
@@ -1165,6 +1168,7 @@
   "Your services": "Layanan Anda",
   "Your tracks have been appended successfully.": "Lagu Anda berhasil ditambahkan.",
   "YouTube Music uses a free Google Cloud OAuth client you set up once.": "YouTube Music menggunakan klien Google Cloud OAuth gratis yang Anda siapkan satu kali.",
+  "{author} - {name}": "{author} - {name}",
   "{{accountName}} (not connected)": "{{accountName}} (tidak terhubung)",
   "{{accountName}} has catalog-only access and cannot be a sync source.": "{{accountName}} memiliki akses hanya katalog dan tidak dapat menjadi sumber sinkronisasi.",
   "{{accountName}} has catalog-only access and cannot participate in syncing.": "{{accountName}} memiliki akses hanya katalog dan tidak dapat berpartisipasi dalam sinkronisasi.",

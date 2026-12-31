@@ -1,5 +1,8 @@
 {
   "Connect with a Beatport API access token.": "Connect with a Beatport API access token.",
+  "Destination playlist name template": "Destination playlist name template",
+  "Leave blank to keep the source name. Use {name} for the playlist name and {author} for its creator.": "Leave blank to keep the source name. Use {name} for the playlist name and {author} for its creator.",
+  "Only {name} and {author} are supported placeholders.": "Only {name} and {author} are supported placeholders.",
   "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "Use a token with playlist read and write access. Paste the token without the Bearer prefix.",
   "When the token expires, reconnect with a new token.": "When the token expires, reconnect with a new token.",
   "Anghami session token": "Anghami session token",
@@ -1292,6 +1295,7 @@
   "unmatched": "unmatched",
   "unresolved": "unresolved",
   "your connected services": "your connected services",
+  "{author} - {name}": "{author} - {name}",
   "{{aName}} connection error": "{{aName}} connection error",
   "{{aName}} isn't set up": "{{aName}} isn't set up",
   "{{aName}} sign-in expired": "{{aName}} sign-in expired",
