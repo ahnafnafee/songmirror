@@ -1,5 +1,8 @@
 {
   "Connect with a Beatport API access token.": "使用 Beatport API 访问令牌连接。",
+  "Destination playlist name template": "目标播放列表名称模板",
+  "Leave blank to keep the source name. Use {name} for the playlist name and {author} for its creator.": "留空以保留原名称。使用 {name} 代表播放列表名称，使用 {author} 代表创建者。",
+  "Only {name} and {author} are supported placeholders.": "仅支持 {name} 和 {author} 占位符。",
   "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "请使用具有播放列表读写权限的令牌。粘贴时请去掉 Bearer 前缀。",
   "When the token expires, reconnect with a new token.": "令牌过期后，请使用新令牌重新连接。",
   "Anghami session token": "Anghami 会话令牌",
@@ -1165,6 +1168,7 @@
   "Your services": "您的服务\n添加了",
   "Your tracks have been appended successfully.": "曲目已成功追加。",
   "YouTube Music uses a free Google Cloud OAuth client you set up once.": "YouTube Music 使用您设置过一次的免费 Google Cloud OAuth 客户端。",
+  "{author} - {name}": "{author} - {name}",
   "{{accountName}} (not connected)": "{{accountName}}（未连接）",
   "{{accountName}} has catalog-only access and cannot be a sync source.": "{{accountName}} 仅具有目录访问权限，不能作为同步源。",
   "{{accountName}} has catalog-only access and cannot participate in syncing.": "{{accountName}} 仅具有目录访问权限，无法参与同步。",

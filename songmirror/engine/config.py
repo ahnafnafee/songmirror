@@ -127,9 +127,11 @@ class Options:
     destination: dict | None = None
     removal_strategy: str = "append_only"
     sync_job_id: str = ""
+    playlist_name_template: str = ""
 
 
 def parse_args(argv=None):
+    from .playlist_names import validate_playlist_name_template
     from .targets import provider_ids, target_class
 
     p = argparse.ArgumentParser(
@@ -142,6 +144,8 @@ def parse_args(argv=None):
                    help=f"Loop sleep, e.g. 900, 15m, 1h (default: {DEFAULT_INTERVAL}).")
     p.add_argument("--playlists", default=os.getenv("PLAYLISTS", ""),
                    help="Comma-separated playlist names to sync (default: every same-named pair).")
+    p.add_argument("--playlist-name-template", default="", type=validate_playlist_name_template,
+                   help="Destination name in one-way syncs, with {name} and {author} placeholders (default: source name).")
     p.add_argument("--max-removals", type=int, default=int(os.getenv("MAX_REMOVALS", DEFAULT_MAX_REMOVALS)),
                    help="Per-playlist removal cap per pass; more than this skips removals. 0 never propagates "
                         f"removals — a track gone from one service is kept everywhere else (default: {DEFAULT_MAX_REMOVALS}).")
@@ -183,6 +187,8 @@ def parse_args(argv=None):
     p.add_argument("--spotify-cache-file",
                    help=f"Spotify resolution cache for N-way writes (default: {DEFAULT_SPOTIFY_CACHE_FILE}).")
     a = p.parse_args(argv)
+    if a.playlist_name_template and a.sync_mode != "oneway":
+        p.error("--playlist-name-template requires --sync-mode oneway")
     if a.cache_file is None:
         a.cache_file = cache_file_path("APPLE_CACHE_FILE", DEFAULT_CACHE_FILE)
     if a.spotify_cache_file is None:
@@ -212,4 +218,5 @@ def parse_args(argv=None):
         spotify_cache_file=a.spotify_cache_file,
         apply_large_removals=a.apply_large_removals,
         match_originals=a.match_originals, release_days=a.release_days,
+        playlist_name_template=a.playlist_name_template,
     )

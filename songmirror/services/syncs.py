@@ -15,6 +15,8 @@ pair; the engine therefore has one durable representation for both kinds.
 import json
 import uuid
 from dataclasses import asdict, dataclass, field
+
+from ..engine.playlist_names import validate_playlist_name_template
 from pathlib import Path
 
 from ..engine.config import (
@@ -86,6 +88,7 @@ class SyncJob:
     destination: SyncDestination | None = None               # merge's one writable target
     removal_strategy: str = "append_only"                    # append_only | mirror
     id: str = ""
+    playlist_name_template: str = ""
 
 
 VALID_SYNC_MODES = {"oneway", "group", "nway", "merge"}
@@ -212,6 +215,9 @@ def validate_sync_job(job, profiles=None):
     job.removal_strategy = str(job.removal_strategy or "append_only").strip()
     if job.mode not in VALID_SYNC_MODES:
         raise ValueError(f"mode must be one of: {', '.join(sorted(VALID_SYNC_MODES))}")
+    job.playlist_name_template = validate_playlist_name_template(job.playlist_name_template)
+    if job.playlist_name_template and (job.mode != "oneway" or not job.sync_playlists or job.saved_albums):
+        raise ValueError("playlist_name_template requires one-way playlist sync")
     if job.release_days is not None:
         if type(job.release_days) is not int or job.release_days < 1:
             raise ValueError("release_days must be a positive integer")

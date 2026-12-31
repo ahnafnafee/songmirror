@@ -1,5 +1,8 @@
 {
   "Connect with a Beatport API access token.": "Beatport API erişim belirteciyle bağlanın.",
+  "Destination playlist name template": "Hedef çalma listesi adı şablonu",
+  "Leave blank to keep the source name. Use {name} for the playlist name and {author} for its creator.": "Kaynak adını korumak için boş bırakın. Çalma listesi adı için {name}, listeyi oluşturan kişi için {author} kullanın.",
+  "Only {name} and {author} are supported placeholders.": "Yalnızca {name} ve {author} yer tutucuları desteklenir.",
   "Use a token with playlist read and write access. Paste the token without the Bearer prefix.": "Çalma listelerini okuyup düzenleyebilen bir belirteç kullanın. Belirteci Bearer ön eki olmadan yapıştırın.",
   "When the token expires, reconnect with a new token.": "Belirtecin süresi dolduğunda yeni bir belirteçle tekrar bağlanın.",
   "Anghami session token": "Anghami oturum belirteci",
@@ -1165,6 +1168,7 @@
   "Your services": "Servisleriniz",
   "Your tracks have been appended successfully.": "Şarkılarınız başarıyla eklendi.",
   "YouTube Music uses a free Google Cloud OAuth client you set up once.": "YouTube Music, bir kez kuracağınız ücretsiz bir Google Cloud OAuth istemcisini kullanır.",
+  "{author} - {name}": "{author} - {name}",
   "{{accountName}} (not connected)": "{{accountName}} (bağlı değil)",
   "{{accountName}} has catalog-only access and cannot be a sync source.": "{{accountName}} yalnızca katalog erişimine sahip olduğundan senkronizasyon kaynağı olamaz.",
   "{{accountName}} has catalog-only access and cannot participate in syncing.": "{{accountName}} yalnızca katalog erişimine sahiptir ve senkronizasyona katılamaz.",

@@ -389,6 +389,18 @@ class MirrorTarget:
     def playlist_description(self, playlist):
         return playlist.get("description", "")
 
+    def playlist_author(self, playlist):
+        for key in ("owner", "creator", "author", "user"):
+            value = playlist.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+            if isinstance(value, dict):
+                for field in ("username", "login", "display_name", "name"):
+                    label = value.get(field)
+                    if isinstance(label, str) and label.strip():
+                        return label.strip()
+        return ""
+
     def prefetch(self, sp_tracks, cache, *, should_continue=None):
         """Optional batch work before resolving (Apple: bulk ISRC lookup)."""
 
