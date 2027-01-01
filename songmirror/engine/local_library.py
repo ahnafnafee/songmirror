@@ -59,24 +59,43 @@ def _first(tags, key):
     return str(values[0]).strip() if values else ""
 
 
-def index(root, refresh=False):
+def audio_metadata(path):
+    """Metadata for checking the actual recording before sharing a file."""
+    tags = _tags(path)
+    if tags is None:
+        return None
+    duration = getattr(getattr(tags, "info", None), "length", None)
+    return {
+        "name": _first(tags, "title"),
+        "artist": _first(tags, "artist") or _first(tags, "albumartist"),
+        "album": _first(tags, "album"),
+        "album_artist": _first(tags, "albumartist"),
+        "isrc": normalize_isrc(_first(tags, "isrc")),
+        "duration_ms": int(duration * 1000) if duration else None,
+    }
+
+
+def index(root, refresh=False, *, follow_links=True):
     """``{'by_isrc': {...}, 'by_key': {...}}`` over every readable audio file
     under ``root``. First writer wins, so a duplicate leaves the first copy
     found in place."""
     root = str(root)
-    if not refresh and root in _INDEX_CACHE:
-        return _INDEX_CACHE[root]
+    cache_key = root if follow_links else (root, False)
+    if not refresh and cache_key in _INDEX_CACHE:
+        return _INDEX_CACHE[cache_key]
     exts, _ = _downloads()
     by_isrc, by_key = {}, {}
     base = Path(root)
     if not base.is_dir():
         log_warn(f"local library not found: {root}", tag=TAG)
-        _INDEX_CACHE[root] = {"by_isrc": by_isrc, "by_key": by_key}
-        return _INDEX_CACHE[root]
+        _INDEX_CACHE[cache_key] = {"by_isrc": by_isrc, "by_key": by_key}
+        return _INDEX_CACHE[cache_key]
     scanned = 0
     for path in base.rglob("*"):
         try:
             if not path.is_file() or path.suffix.lower() not in exts:
+                continue
+            if not follow_links and (path.is_symlink() or not path.resolve().is_relative_to(base)):
                 continue
         except OSError:
             continue
@@ -92,8 +111,8 @@ def index(root, refresh=False):
             artist = _first(tags, "artist") or _first(tags, "albumartist")
             by_key.setdefault(track_key(title, artist), str(path))
     log_note(f"{scanned} local file(s) indexed from {root}", tag=TAG)
-    _INDEX_CACHE[root] = {"by_isrc": by_isrc, "by_key": by_key}
-    return _INDEX_CACHE[root]
+    _INDEX_CACHE[cache_key] = {"by_isrc": by_isrc, "by_key": by_key}
+    return _INDEX_CACHE[cache_key]
 
 
 def find(track, idx):
